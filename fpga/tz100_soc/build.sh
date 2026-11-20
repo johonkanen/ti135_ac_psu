@@ -1,0 +1,37 @@
+#!/bin/bash
+# The Tz100 card's SoC design (hard RISC-V for Linux), from scripts:
+#   ./build.sh peri      -> gen_peri.py (pins), gen_ips.py (the hard SoC IP, which adds its PLLs, DDR and SoC
+#                           blocks), fix_peri.py (DDR swizzle and drive, design check, constraints), make_project.py
+#   ./build.sh ips [ip]  -> regenerate the IPs only
+#   ./build.sh compile   -> synthesis, place and route, bitstream: outflow/tz100_soc.{hex,bit}
+#   ./build.sh           -> peri, then compile
+set -e
+cd "$(dirname "$0")"
+
+EFINITY_SETUP=${EFINITY_SETUP:-$HOME/efinity/2026.1/bin/setup.sh}
+JAVA_HOME=${JAVA_HOME:-$HOME/.local/opt/temurin17-jre}
+export PATH="$JAVA_HOME/bin:$PATH"
+unset NO_PROXY no_proxy   # Efinity's configparser chokes on both no_proxy and NO_PROXY being set
+source "$EFINITY_SETUP" > /dev/null
+
+peri() {
+    python3 make_project.py           # the IP generator needs the project file
+    python3 gen_peri.py
+    python3 gen_ips.py hard_soc
+    python3 fix_peri.py
+    python3 make_project.py
+}
+
+compile() {
+    [ -f ip/hard_soc/hard_soc.v ] || { echo "no IPs yet: ./build.sh peri" >&2; exit 1; }
+    efx_run --prj tz100_soc.xml --output_dir outflow
+    ls -l outflow/tz100_soc.hex outflow/tz100_soc.bit
+}
+
+case "$1" in
+peri) peri ;;
+ips) shift; python3 gen_ips.py "$@" ;;
+compile) compile ;;
+"") peri; compile ;;
+*) echo "unknown command: $1" >&2; exit 1 ;;
+esac

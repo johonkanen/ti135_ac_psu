@@ -56,9 +56,24 @@ brought up step by step: each step has a test that runs on the bench.
 1. **Repository** (done 2026-11-20): the shared VHDL (`fpga/source`), the PSU logic that sat around the SoC
    (`fpga/psu`), the web pages (`web/`), submodules, `br2-efinix` 2025.02 (`linux/br2-efinix`). `vunit_run.py`:
    167 of 167 testbenches pass.
-2. **Bring-up FPGA design** (`fpga/tz100_soc`): Interface Designer project from the board's pin plan (script in
-   this repo, device Tz100N484 C3), hard SoC + LPDDR4 (600 MHz or lower) + UART + SPI flash + TSEMAC + eMMC host,
-   all J3 outputs held off (translator OE high), an LED heartbeat. Builds through place and route; `soc.h` out.
+2. **Bring-up FPGA design** (`fpga/tz100_soc`, `./build.sh`), in stages that are each a step on the bench:
+   - **A (builds 2026-11-20)**: hard SoC + LPDDR4 + UART0 + SPI0 on the configuration flash + GPIO0 + watchdog +
+     APB slave 0 (for the PSU registers, answers 0 for now), LED0 blinking from the fabric, LED1 on GPIO0 bit 0,
+     J3 translators held off. Scripts: `gen_peri.py` (pins), `gen_ips.py` (the hard SoC IP from Efinix's unified
+     hardware design's settings, `ip_settings.py`; its generator adds the PLLs, DDR and SoC blocks),
+     `fix_peri.py` (the card's DDR swizzle and 40 ohm drive, design check, constraints), `make_project.py`.
+     Clocks: PLL_BL0 (ref N7) CPU 800 MHz, memory 200 MHz (the device's maximum), DDR 400 MHz; PLL_BL1 (ref R3)
+     peripheral 200 MHz. Tz100N484 C3: timing met (peripheral domain 258 MHz possible, setup slack +1.13 ns, hold
+     +0.028 ns); all 13 pins match the card's pin plan; bitstream 4.41 MB. `embedded_sw/.../soc.h`: UART0
+     0xe8010000, SPI0 0xe8030000, GPIO0 0xe8040000, APB0 0xe8100000 (64 kB); PLIC 1 UART0, 2 SPI0, 3/4 GPIO0,
+     5 watchdog; CLINT 200 MHz.
+   - **B**: Ethernet: TSEMAC + its DMA on the SoC's DDR master port, RGMII with the delays in the PHY (as the
+     Ti60 card), 125 MHz from PLL_BL2 (ref L2).
+   - **C**: eMMC host (Efinix's `emmc_host_controller` from the unified design), its 200 MHz tuning clock from
+     PLL_BL2 or a PLL fed from the fabric.
+   Flash layout from br2-efinix's boot loader: bitstream at 0, OpenSBI at 0x600000 (-> DDR 0x02000000), U-Boot at
+   0x680000 (-> 0x02040000). The on-chip boot loader (`OCR_FILE_PATH`) is still Efinix's default, which loads
+   0x400000: phase 3 replaces it with br2-efinix's (`boards/efinix/common/bootloaderConfig.h`).
 3. **Linux for the card** (`linux/br2-external`, external tree beside br2-efinix): board `tz100_psu`: defconfig,
    device tree from `soc.h` (memory 1 GB, UART, SPI flash with partitions, TSEMAC + RTL8211F at its MDIO address,
    eMMC), OpenSBI platform, U-Boot environment. Build output: flash image (bitstream + OpenSBI + U-Boot) and an

@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Generates the IPs of the Tz100 card's SoC design with the Efinity IP Manager API (needs java on PATH;
+build.sh sets it up). ip_settings.py holds Efinix's unified hardware design's parameters for each IP; the changes
+for this card are the overrides below.
+
+    build.sh ips [name ...]
+
+The hard SoC's generator also edits tz100_soc.peri.xml: with the *_RES_ASSIGN parameters set it adds the PLLs
+it needs, the DDR block, the SoC block and the JTAG, so it runs after gen_peri.py (build.sh peri does both).
+"""
+import os
+import sys
+from pathlib import Path
+
+sys.path.append(os.environ["EFXIPM_HOME"] + "/bin")
+from ipm_api_service.design import IPMDesignAPI  # noqa: E402
+
+here = Path(__file__).resolve().parent
+sys.path.insert(0, str(here))
+from ip_settings import ip_settings  # noqa: E402
+
+DEVICE, FAMILY = "Tz100N484", "Topaz"
+
+# Clock plan (PLAN.md). PLL_BL0 and PLL_BL1 have the card's 25 MHz reference on PLLIN0 (balls N7, R3; PLL_BL2's
+# is L2 and stays for Ethernet / eMMC). The generator puts the CPU system clock, the CPU memory clock and the DDR
+# clock on one PLL (PLL_BL0, VCO 2400 MHz: 800 / 200 / 400; the memory clock is 200 MHz at most on this device), the peripheral and AXI master clocks on the other.
+# DDR at 400 MHz for the first bring-up; Topaz allows 600 (efx_hard_soc: DDR_FREQ <= 600 when TOPAZ).
+overrides = {
+    "hard_soc": {
+        "FAMILY_TYPE": '"TOPAZ"',
+        "PACKAGE_TYPE": '"484"',
+        # the card's LPDDR4: SK hynix H9HCNNN8KUMLHR, 1 GB, x32 over both channels, one rank, 4 Gbit a channel
+        # (efinix_soc_board/efinity/pinplan/pinplan.py)
+        "DDR_MEMORY_TYPE": '"LPDDR4"',
+        "DDR_MEMORY_DENSITY": '"4G"',
+        "DDR_DATA_WIDTH": "32",
+        "DDR_PHYSICAL_RANK": "1",
+        "DDR_PIN_NAME": '"ddr_inst1"',
+        "DDR_FREQ": "400",
+        "SYS_FREQ": "800",
+        "SYS_FREQ_HIDDEN": "800",
+        "MEM_FREQ": "200",
+        "PERI_FREQ": "200",
+        "AXIM_FREQ": "200",
+        "PLL_SOC_SYS_RESOURCE": '"PLL_BL0"',
+        "PLL_SOC_SYS_EXT_CLK_SRC": "0",
+        "PLL_SOC_SYS_CLK_REF_FREQ": '"25"',
+        "PLL_SOC_SYS_CLK_REF_FREQ_HIDDEN": '"25"',
+        "PLL_SOC_SYS_CLKOUT0_FREQ": '"100"',
+        "PLL_SOC_MEM_RESOURCE": '"PLL_BL1"',
+        "PLL_SOC_MEM_EXT_CLK_SRC": "0",
+        "PLL_SOC_MEM_CLK_REF_FREQ": '"25"',
+        "PLL_SOC_MEM_CLKOUT0_FREQ": '"100"',
+        # the generator makes the PLLs, the DDR and SoC blocks; the peripherals' pins are gen_peri.py's
+        "PLL_RES_ASSIGN": "1'b1",
+        "PLL_RES_ASSIGN_2": "1'b1",
+        "DDR_RES_ASSIGN": "1'b1",
+        "PERI_RES_ASSIGN": "1'b0",
+        "PERI_PIN_ASSIGN": "1'b0",
+        # no custom instructions
+        "INTF_CI_0": "1'b0", "INTF_CI_1": "1'b0", "INTF_CI_2": "1'b0", "INTF_CI_3": "1'b0",
+        # peripherals in the soft logic block: UART0 (console), SPI0 (configuration flash), GPIO0 (LEDs),
+        # the watchdog, APB slave 0 (the PSU's register bus, later). The unified design's I2C, SPI1 and the
+        # other APB slaves are not on this card.
+        "PERI_UART_0": "1'b1", "PERI_UART_1": "1'b0", "PERI_UART_2": "1'b0",
+        "PERI_SPI_0": "1'b1", "PERI_SPI_1": "1'b0", "PERI_SPI_2": "1'b0",
+        "PERI_I2C_0": "1'b0", "PERI_I2C_1": "1'b0", "PERI_I2C_2": "1'b0",
+        "PERI_GPIO_0": "1'b1", "PERI_GPIO_0_WIDTH": "4", "PERI_GPIO_1": "1'b0",
+        "PERI_WDT_0": "1'b1",
+        "PERI_APB_0": "1'b1", "PERI_APB_0_SIZE": "65536",
+        "PERI_APB_1": "1'b0", "PERI_APB_2": "1'b0", "PERI_APB_3": "1'b0", "PERI_APB_4": "1'b0",
+        "SW_BOARD": '"CUSTOM"',
+    },
+}
+
+# name in the design -> its parameters in ip_settings.py
+ips = {
+    "hard_soc": "EfxSapphireHpSoc_slb",
+}
+
+only = sys.argv[1:]
+design = IPMDesignAPI(DEVICE, FAMILY, str(here), is_verbose=False)
+for name, config in ips.items():
+    if only and name not in only:
+        continue
+    settings = ip_settings[config]
+    conf = dict(settings["conf"], **overrides.get(name, {}))
+    print(f"{name}: {settings['library']}/{settings['name']} (settings from {settings['version']})")
+    design.create_ip(name, settings["vendor"], settings["library"], settings["name"])
+    design.config_ip(name, conf)
+    ok, results, params = design.validate_ip(name)
+    if not ok:
+        errors = results.error_tuple_msg[1] if hasattr(results, "error_tuple_msg") else results
+        sys.exit(f"{name}: validation failed: {errors}")
+    design.generate_ip(name)
