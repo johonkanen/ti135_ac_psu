@@ -67,10 +67,23 @@ brought up step by step: each step has a test that runs on the bench.
      +0.028 ns); all 13 pins match the card's pin plan; bitstream 4.41 MB. `embedded_sw/.../soc.h`: UART0
      0xe8010000, SPI0 0xe8030000, GPIO0 0xe8040000, APB0 0xe8100000 (64 kB); PLIC 1 UART0, 2 SPI0, 3/4 GPIO0,
      5 watchdog; CLINT 200 MHz.
-   - **B**: Ethernet: TSEMAC + its DMA on the SoC's DDR master port, RGMII with the delays in the PHY (as the
-     Ti60 card), 125 MHz from PLL_BL2 (ref L2).
-   - **C**: eMMC host (Efinix's `emmc_host_controller` from the unified design), its 200 MHz tuning clock from
-     PLL_BL2 or a PLL fed from the fabric.
+   - **B and C (build 2026-11-20)**: the top level is now Verilog (`tz100_soc_top.v`), made from Efinix's
+     unified design's `top_soc.v` with its bus layout kept, so br2-efinix's device tree and drivers fit: SoC AXI
+     switch (`gAXIS_1to8_switch`) with the soft logic block at slot 0, the Ethernet MAC (`tseCore`, efx_tsemac)
+     at slot 2 (0xe9100000), the eMMC host at slot 4 (0xe9300000) and its control registers at slot 5; the
+     Ethernet DMA (`gDMA`) on APB slave 2 (0xe8300000), interrupts 17/18; eMMC interrupt 21; the DMA and the
+     eMMC ADMA share the SoC's DDR master port (`axi_interconnect_v1_1`). Efinix's sources come from
+     `fpga/efinix_ess` (submodule, EmbeddedSystem-Solution at 4298c8b, by its own file lists: Efinix's licence,
+     not copied). RGMII as the Ti60 card: DDIO resync registers, receive clocked straight from RX_CLK's global
+     clock pin (every link speed), transmit on io_tseClk, the PHY adding both delays (`phy-mode = "rgmii-id"`).
+     Clocks: PLL_BL2 (ref L2) gives io_tseClk 125 MHz on output 2; **its output 1 cannot be used**, because it
+     shares its slot in the bottom clock mux with the global clock pin CLK1, which is rgmii_rxc on the card; its
+     output 0 is the feedback (M is 1, 2 or 4, so 100 MHz at most). The eMMC clocks come from PLL_BR1 fed by
+     the 200 MHz peripheral clock (core reference and feedback), as the unified design does: clk_200m,
+     clk90_200m (the eMMC clock pin), clk_200m_cal (dynamic phase, tuned by the host, output 2 = its
+     SHIFT_SEL 5'h4). Tz100N484 C3: timing met in every domain (worst setup slack +0.446 ns, eMMC rise-fall;
+     worst hold +0.026 ns); bitstream 4.82 MB. Not yet checked: the board-level RGMII and eMMC timing (bring-up:
+     PHY delays, input delay settings, the eMMC host's tuning).
    Flash layout from br2-efinix's boot loader: bitstream at 0, OpenSBI at 0x600000 (-> DDR 0x02000000), U-Boot at
    0x680000 (-> 0x02040000). The on-chip boot loader (`OCR_FILE_PATH`) is still Efinix's default, which loads
    0x400000: phase 3 replaces it with br2-efinix's (`boards/efinix/common/bootloaderConfig.h`).

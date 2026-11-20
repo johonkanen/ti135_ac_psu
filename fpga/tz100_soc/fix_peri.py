@@ -56,9 +56,15 @@ d.generate(enable_bitstream=False)   # outflow/: constraints, port template, rep
 sdc = open(os.path.join(HERE, "outflow", PROJECT + ".pt.sdc")).read()
 sdc = sdc.replace("# create_clock -period <USER_PERIOD> -name jtagCtrl_tck",
                   "create_clock -period 100.000 -name jtagCtrl_tck")
+# the PHY's receive clock, 125 MHz at 1000 Mb/s
+sdc = sdc.replace("create_clock -period <USER_PERIOD> -name rgmii_rxc", "create_clock -period 8.000 -name rgmii_rxc")
 assert "<USER_PERIOD>" not in "\n".join(l for l in sdc.split("\n") if not l.startswith("#")), "clock without period"
-sdc += ("\n# fix_peri.py: clock domains\n"
+sdc += ("\n# fix_peri.py: clock domains, as Efinix's unified hardware design groups them\n"
         "set_clock_groups -exclusive -group {io_systemClk} -group {io_memoryClk} -group {io_peripheralClk}"
-        " -group {io_ddrMasters_0_clk} -group {jtagCtrl_tck}\n")
+        " -group {io_ddrMasters_0_clk} -group {jtagCtrl_tck} -group {io_tseClk} -group {rgmii_rxc}"
+        " -group {tse_emmc_fbClk}\n"
+        "set_clock_groups -asynchronous -group {clk_200m clk90_200m} -group {clk_200m_cal}\n"
+        "set_clock_groups -asynchronous -group {clk_200m clk90_200m clk_200m_cal} -group {io_peripheralClk}"
+        " -group {io_ddrMasters_0_clk}\n")
 open(os.path.join(HERE, PROJECT + ".sdc"), "w").write(sdc)
 print("wrote", PROJECT + ".sdc")

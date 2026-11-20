@@ -1,6 +1,6 @@
 # The IP Manager parameters of Efinix's unified hardware design for the Ti375C529 kit
-# (github.com/Efinix-Inc/EmbeddedSystem-Solution, ip/*/settings.json at 4298c8b), which br2-efinix's
-# Linux targets. gen_ips.py starts from these and changes what the Tz100 card needs.
+# (fpga/efinix_ess = github.com/Efinix-Inc/EmbeddedSystem-Solution at 4298c8b, ip/*/settings.json), which
+# br2-efinix's Linux targets. gen_ips.py starts from these and changes what the Tz100 card needs.
 # Values as the IP Manager takes them (Verilog literals in strings).
 
 ip_settings = {
@@ -117,7 +117,7 @@ ip_settings = {
         },
     },
     'gTSE': {
-        'vendor': 'efinixinc.com', 'library': 'ethernet', 'name': 'efx_tsemac', 'version': '7.3',
+        'vendor': 'efinixinc.com', 'library': 'ethernet', 'name': 'efx_tsemac', 'version': '7.2',
         'conf': {
             'VERSION': '16',
             'TXFIFO_EN': "1'b1",
@@ -135,6 +135,35 @@ ip_settings = {
             'LOOPBACK_EN': "1'b1",
             'APBIF': "1'b0",
             'ONCHIP_PHY': "1'b0",
+        },
+    },
+    'gTSE_1to2_switch': {
+        'vendor': 'efinixinc.com', 'library': 'axi_infra', 'name': 'efx_axi_interconnect', 'version': '5.5',
+        'conf': {
+            'ARB_MODE': '"ROUND_ROBIN_1"',
+            'S_PORTS': '1',
+            'TABLE0_AXI_S0__MIN': "32'd0",
+            'TABLE0_AXI_S1__MIN': "32'd512",
+            'TABLE0_AXI_S2__MIN': "32'd285212672",
+            'TABLE0_AXI_S3__MIN': "32'd286261248",
+            'TABLE0_AXI_S4__MIN': "32'd536870912",
+            'TABLE0_AXI_S5__MIN': "32'd805306368",
+            'TABLE0_AXI_S6__MIN': "32'd1073741824",
+            'TABLE0_AXI_S7__MIN': "32'd1090519040",
+            'TABLE0_AXI_S0__MAX': "32'd9",
+            'TABLE0_AXI_S1__MAX': "32'd8",
+            'TABLE0_AXI_S2__MAX': "32'd12",
+            'TABLE0_AXI_S3__MAX': "32'd20",
+            'TABLE0_AXI_S4__MAX': "32'd28",
+            'TABLE0_AXI_S5__MAX': "32'd28",
+            'TABLE0_AXI_S6__MAX': "32'd24",
+            'TABLE0_AXI_S7__MAX': "32'd20",
+            'DATA_WIDTH': '32',
+            'ADDR_WIDTH': '32',
+            'M_PORTS': '2',
+            'ID_WIDTH': '8',
+            'USER_WIDTH': '3',
+            'PROTOCOL': '"AXI4_LITE"',
         },
     },
     'gDMA': {
@@ -236,6 +265,35 @@ ip_settings = {
             'CH5_MemMode': "1'b0",
             'CH6_MemMode': "1'b0",
             'CH7_MemMode': "1'b0",
+        },
+    },
+    'gAXIS_1to8_switch': {
+        'vendor': 'efinixinc.com', 'library': 'axi_infra', 'name': 'efx_axi_interconnect', 'version': '5.5',
+        'conf': {
+            'ARB_MODE': '"ROUND_ROBIN_1"',
+            'S_PORTS': '1',
+            'TABLE0_AXI_S0__MIN': "32'd0",
+            'TABLE0_AXI_S1__MIN': "32'd16777216",
+            'TABLE0_AXI_S2__MIN': "32'd17825792",
+            'TABLE0_AXI_S3__MIN': "32'd18874368",
+            'TABLE0_AXI_S4__MIN': "32'd19922944",
+            'TABLE0_AXI_S5__MIN': "32'd20971520",
+            'TABLE0_AXI_S6__MIN': "32'd22020096",
+            'TABLE0_AXI_S7__MIN': "32'd23068672",
+            'TABLE0_AXI_S0__MAX': "32'd24",
+            'TABLE0_AXI_S1__MAX': "32'd16",
+            'TABLE0_AXI_S2__MAX': "32'd16",
+            'TABLE0_AXI_S3__MAX': "32'd16",
+            'TABLE0_AXI_S4__MAX': "32'd16",
+            'TABLE0_AXI_S5__MAX': "32'd16",
+            'TABLE0_AXI_S6__MAX': "32'd16",
+            'TABLE0_AXI_S7__MAX': "32'd16",
+            'DATA_WIDTH': '32',
+            'ADDR_WIDTH': '32',
+            'M_PORTS': '8',
+            'ID_WIDTH': '8',
+            'USER_WIDTH': '3',
+            'PROTOCOL': '"AXI4"',
         },
     },
 }

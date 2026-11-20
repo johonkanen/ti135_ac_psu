@@ -20,3 +20,6 @@
 	path = linux/br2-efinix
 	url = https://github.com/Efinix-Inc/br2-efinix.git
 	branch = 2025.02
+[submodule "fpga/efinix_ess"]
+	path = fpga/efinix_ess
+	url = https://github.com/Efinix-Inc/EmbeddedSystem-Solution.git

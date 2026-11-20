@@ -11,20 +11,32 @@ NAME = "tz100_soc"
 DEVICE, FAMILY, TIMING_MODEL = "Tz100N484", "Topaz", "C3"
 TOP = "tz100_soc_top"
 
-# sources in compile order, relative to this directory
+# sources, relative to this directory: the top level, then Efinix's Ethernet, eMMC and common modules from the
+# unified hardware design (fpga/efinix_ess, by its own file lists: Efinix's licence, not copied here)
 SOURCES = [
-    "tz100_soc_top.vhd",
+    "tz100_soc_top.v",
+]
+FILE_LISTS = [
+    "../efinix_ess/source/submodules/eth.f",
+    "../efinix_ess/source/submodules/emmc.f",
+    "../efinix_ess/source/submodules/common.f",
 ]
 
 # IP instance -> its generated top file (ip/<instance>/)
 IPS = {
     "hard_soc": "hard_soc.v",
+    "gTSE": "gTSE.sv",
+    "gTSE_1to2_switch": "gTSE_1to2_switch.v",
+    "gDMA": "gDMA.v",
+    "gAXIS_1to8_switch": "gAXIS_1to8_switch.v",
 }
 
 
 def design_files():
-    return "\n".join(f'        <efx:design_file name="{f}" version="default" library="default" />'
-                     for f in SOURCES if os.path.exists(os.path.join(HERE, f)))
+    lines = [f'        <efx:design_file name="{f}" version="default" library="default" />'
+             for f in SOURCES if os.path.exists(os.path.join(HERE, f))]
+    lines += [f'        <efx:design_file name="{f}" version="na" library="default" />' for f in FILE_LISTS]
+    return "\n".join(lines)
 
 
 def ip_files():
@@ -42,7 +54,7 @@ xml = f"""<?xml version="1.0" encoding="UTF-8"?>
         <efx:device name="{DEVICE}" />
         <efx:timing_model name="{TIMING_MODEL}" />
     </efx:device_info>
-    <efx:design_info def_veri_version="sv_09" def_vhdl_version="vhdl_2008">
+    <efx:design_info def_veri_version="verilog_2k" def_vhdl_version="vhdl_2008">
         <efx:top_module name="{TOP}" />
 {design_files()}
         <efx:top_vhdl_arch name="" />
@@ -65,6 +77,7 @@ xml = f"""<?xml version="1.0" encoding="UTF-8"?>
         <efx:param name="work_dir" value="work_syn" value_type="e_string" />
         <efx:param name="write_efx_verilog" value="on" value_type="e_bool" />
         <efx:param name="mode" value="speed" value_type="e_option" />
+        <efx:param name="hdl-compile-unit" value="1" value_type="e_option" />
         <efx:param name="max_threads" value="-1" value_type="e_integer" />
     </efx:synthesis>
     <efx:place_and_route tool_name="efx_pnr">

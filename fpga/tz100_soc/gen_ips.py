@@ -67,15 +67,30 @@ overrides = {
         "PERI_I2C_0": "1'b0", "PERI_I2C_1": "1'b0", "PERI_I2C_2": "1'b0",
         "PERI_GPIO_0": "1'b1", "PERI_GPIO_0_WIDTH": "4", "PERI_GPIO_1": "1'b0",
         "PERI_WDT_0": "1'b1",
+        # APB slave 2 (0xe8300000): the Ethernet DMA's registers, where the unified design has it
         "PERI_APB_0": "1'b1", "PERI_APB_0_SIZE": "65536",
-        "PERI_APB_1": "1'b0", "PERI_APB_2": "1'b0", "PERI_APB_3": "1'b0", "PERI_APB_4": "1'b0",
+        "PERI_APB_1": "1'b0", "PERI_APB_2": "1'b1", "PERI_APB_2_SIZE": "4096", "PERI_APB_3": "1'b0",
+        "PERI_APB_4": "1'b0",
         "SW_BOARD": '"CUSTOM"',
     },
 }
 
-# name in the design -> its parameters in ip_settings.py
+# the Ethernet MAC: RGMII receive on the DDIO resync inputs clocked by the PHY's RX_CLK, which pair the rising
+# edge nibble with the falling edge one of the same clock (the IP's "rising edge" option, as the Ti60 card);
+# transmit with TXC from a DDIO pin on io_tseClk, the PHY delaying the clock (phy-mode "rgmii-id")
+overrides["gTSE"] = {
+    "RGMII_RXC_EDGE": "1'b0",
+    "RGMII_TXC_DLY": "1'b0",
+}
+
+# name in the design -> its parameters in ip_settings.py. The Efinix sources (fpga/efinix_ess) instantiate the
+# IPs by these names: tseCore.v gTSE and gTSE_1to2_switch, tz100_soc_top.v gDMA and gAXIS_1to8_switch.
 ips = {
     "hard_soc": "EfxSapphireHpSoc_slb",
+    "gTSE": "gTSE",
+    "gTSE_1to2_switch": "gTSE_1to2_switch",
+    "gDMA": "gDMA",
+    "gAXIS_1to8_switch": "gAXIS_1to8_switch",
 }
 
 only = sys.argv[1:]
@@ -93,3 +108,11 @@ for name, config in ips.items():
         errors = results.error_tuple_msg[1] if hasattr(results, "error_tuple_msg") else results
         sys.exit(f"{name}: validation failed: {errors}")
     design.generate_ip(name)
+    if name == "hard_soc":
+        # the generator reports success even when its design check fails and it leaves the interface project
+        # as it was (ipm/log/efxIP.log has the reason): check that its blocks are there
+        peri = (here / "tz100_soc.peri.xml").read_text()
+        missing = [b for b in ('name="ddr_inst1"', 'name="qcrv32_inst1"', 'name="soc_pll_sys_clk"') if b not in peri]
+        if missing:
+            sys.exit(f"hard_soc: the generator did not add {missing} to tz100_soc.peri.xml; "
+                     f"see {os.environ['EFXIPM_HOME']}/log/efxIP.log (BUILDER_INVOKE_HARD_IP)")
