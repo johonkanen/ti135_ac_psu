@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: MIT
+// Linux device tree of the Tz100 card (the SoC in tz100_psu.dtsi).
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/interrupt-controller/irq.h>
+/include/ "tz100_psu.dtsi"
+
+/ {
+	chosen {
+		stdout-path = "serial0:115200n8";
+		/* root on the eMMC's second partition; the PSU registers through UIO */
+		bootargs = "rootwait console=ttySL0,115200 earlycon root=/dev/mmcblk0p2 init=/sbin/init uio_pdrv_genirq.of_id=generic-uio";
+	};
+
+	aliases {
+		serial0 = &uart0;
+		ethernet0 = &tsemac0;
+		spi0 = &spi0;
+		mmc0 = &emmc0;
+	};
+
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		/* OpenSBI, loaded at 0x02000000 by the on-chip boot loader */
+		opensbi@2000000 {
+			reg = <0x02000000 0x80000>;
+			no-map;
+		};
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		led1 {
+			label = "led1";
+			gpios = <&gpio0 0 GPIO_ACTIVE_HIGH>;
+			linux,default-trigger = "heartbeat";
+		};
+	};
+};

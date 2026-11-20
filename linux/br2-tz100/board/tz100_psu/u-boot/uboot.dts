@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: MIT
+// U-Boot device tree of the Tz100 card: tz100_psu.dtsi with the compatibles of U-Boot's drivers (br2-efinix's
+// U-Boot patches; sapphire-soc-dt-generator config/uboot).
+
+#include <config.h>
+/include/ "tz100_psu.dtsi"
+
+/ {
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	aliases {
+		serial0 = &uart0;
+		ethernet0 = &tsemac0;
+		spi0 = &spi0;
+		mmc0 = &emmc0;
+	};
+
+	/* reset through the watchdog */
+	wdt-reboot {
+		compatible = "wdt-reboot";
+		clock-frequency = <200000000>;
+		wdt = <&watchdog0>;
+		status = "okay";
+	};
+};
+
+&plic {
+	compatible = "sifive,plic-1.0.0";
+};
+
+&clint0 {
+	status = "okay";
+};
+
+/* the console through OpenSBI */
+&uart0 {
+	compatible = "riscv_sbi,uart";
+	device_type = "serial";
+};
+
+&spi0 {
+	compatible = "vexriscv,spi";
+};
+
+&flash {
+	spi-max-frequency = <6000000>;
+	disable-auto-4byte-addressing;
+};
+
+&psu_registers {
+	status = "disabled";
+};
+
+&emmc0 {
+	efinix,tuning-algo = "center";
+	efinix,sampling-window = "right_half";
+};

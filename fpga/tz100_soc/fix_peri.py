@@ -37,6 +37,14 @@ for k, v in props.items():
     if k != "PIN_SWIZZLE_EN" and readback.get(k) != v:
         sys.exit(f"DDR readback mismatch for {k}: wrote {v}, read {readback.get(k)}")
 
+# the on-chip boot loader (bootloader/build.sh, OpenSBI and U-Boot from the flash) instead of Efinix's default
+BOOTLOADER = "bootloader/build/bootloader.hex"
+if os.path.exists(os.path.join(HERE, BOOTLOADER)):
+    d.set_property("qcrv32_inst1", {"OCR_FILE_PATH": BOOTLOADER}, block_type="SOC")
+    print("boot loader:", BOOTLOADER)
+else:
+    print("WARNING: no", BOOTLOADER, "- the bitstream gets Efinix's default boot loader (bootloader/build.sh)")
+
 try:
     ok = d.check_design()
 except DesignException.PTDsgCheckException as excp:

@@ -1,0 +1,108 @@
+# Bring-up of the Tz100 card
+
+The order to wake the card up in, each step with what to look for. The board-level checks (rails, sequencing,
+CRESET_N) come from `efinix_soc_board` (STATUS.md, ORDER_CHECKLIST.md); this file starts at the FPGA.
+**Keep the power stage off (baseboard unpowered or disconnected) until step 9.**
+
+Builds: `fpga/tz100_soc/build.sh` (bitstream `outflow/tz100_soc.{bit,hex}`), `linux/build.sh` (images in
+`linux/output/images/`). The JTAG cable is set with `JTAG_URL` (Efinity: `ftdi_program.py -l` lists cables).
+Console: the card's FPGA UART, 115200 8N1.
+
+## 1. Power and JTAG
+
+- Rails and sequence as the board repo's checklist; CDONE low, CRESET_N released.
+- `bringup/load.sh` loads the bitstream over JTAG. The programmer must find IDCODE **0x006C9A79** (Tz100).
+- **LED0 blinks at 1.5 Hz**: configuration done, PLL_BL1 (ref R3) runs, the fabric clocks. It does not need the
+  hard SoC or the DDR.
+- J3 translators stay disabled (`j3_oe_n` high): the gate drive outputs on J3 must not toggle.
+
+If the programmer finds no device: JTAG wiring, VCCIO of bank BR1_BL3 (3.3 V), TEST_N pulled up.
+
+## 2. On-chip boot loader and the console
+
+With the flash still empty (or from step 3 on), the on-chip boot loader prints on the console after `load.sh`:
+
+```
+Tz100 card boot loader, built ...
+OpenSBI: flash 0x600000 -> 0x02000000
+```
+
+- Nothing at all: the hard SoC does not leave reset. PLL_BL0 (ref N7) must lock (it clocks the CPU and the DDR);
+  check the 25 MHz reference on N7 and VCC_SOC.
+- The line `OpenSBI: ...` appears and nothing follows: expected until the flash holds OpenSBI (step 3). If it
+  stops there with the flash written, the DDR is the suspect (step 4).
+
+## 3. The SPI flash
+
+`bringup/flash.sh` writes the bitstream at 0 and OpenSBI + U-Boot at 0x600000 (`flash_boot.bin`), through Efinix's
+flash loader for the Tz100 (`pgm/fli/topaz/u006C9A79.bit`), then loads the design. From now on the card boots
+without JTAG: power-cycle and watch the console.
+
+## 4. DDR, OpenSBI, U-Boot
+
+Expected: the boot loader's three lines, the OpenSBI banner (platform "Tz100 AC PSU card", 4 harts), then U-Boot
+and its prompt.
+
+- No OpenSBI banner: the copy to DDR or the jump failed, so the LPDDR4 is not working. The DDR runs at 400 MHz
+  (gen_ips.py `DDR_FREQ`, PLL_BL0); its calibration is the hard controller's. Things to look at: the swizzle and
+  drive in `fpga/tz100_soc/fix_peri.py` (from the board repo's `lpddr4_swizzle.json`), the 1V1/0V85 rails,
+  DDR_CAL (R801), and the controller status inputs `ddr_inst1_CTRL_*` (bring them to the LEDs or a debug core if
+  needed). The SoC's debug module is on the FPGA JTAG TAP (USER1): OpenOCD with
+  `fpga/tz100_soc/embedded_sw/efx_hard_soc/bsp/efinix/EfxSapphireSoc/openocd` can halt the CPU and read memory.
+- In U-Boot: `sf probe` (the IS25WP128, 16 MB), `mtdparts`, `md 0x08000000` after `mw` to check DDR at a few
+  addresses.
+
+## 5. Ethernet (U-Boot)
+
+```
+mii info                       # the RTL8211F at address 1 (ID 001c c916)
+dhcp                           # or: setenv ipaddr ...; setenv serverip ...
+ping ${serverip}
+```
+
+The PHY comes out of reset when the MAC's reset register releases it (`eth_rst_n`, through U902). Both RGMII delays
+are in the PHY (`phy-mode = "rgmii-id"`); if the link comes up but frames are lost, the receive or transmit
+timing is the suspect: the PHY's delays (RTL8211F page 0xd08), then the FPGA's input delays (gen_peri.py).
+
+## 6. First eMMC programming
+
+The eMMC starts empty. Boot Linux from RAM over the network once, then write the eMMC image from Linux.
+On a TFTP server: `Image`, `linux.dtb`, `rootfs.cpio.uboot` from `linux/output/images/`.
+
+```
+dhcp
+tftpboot 0x08000000 Image
+tftpboot 0x09000000 linux.dtb
+tftpboot 0x0a000000 rootfs.cpio.uboot
+setenv bootargs console=ttySL0,115200 earlycon
+booti 0x08000000 0x0a000000 0x09000000
+```
+
+In that Linux (`root`, no password): `ifup eth0` if DHCP did not run, then
+
+```
+nc -l -p 5000 | dd of=/dev/mmcblk0 bs=1M        # on the card
+nc <card> 5000 < linux/output/images/emmc.img   # on the host
+```
+
+`sync`, reboot: U-Boot's default boot command loads `Image` and `linux.dtb` from the eMMC's FAT partition and
+Linux mounts `/dev/mmcblk0p2`. The eMMC runs HS200 at most (no data strobe for HS400); if tuning fails, take
+`mmc-hs200-1_8v` out of `linux/br2-tz100/board/tz100_psu/tz100_psu.dtsi` to fall back to high speed (52 MHz).
+
+## 7. Linux checks
+
+- `cat /proc/cpuinfo`: 4 harts. `free`: about 1 GB. `memtester 256M 1` for the DDR.
+- `ip link`, `ethtool eth0` (1000 Mb/s full), `iperf3 -c <host>` both ways.
+- `cat /proc/mtd` (the flash partitions), `cat /sys/class/mmc_host/mmc0/mmc0:*/name`.
+- LED1 follows the heartbeat trigger (GPIO0 bit 0).
+- `ls /dev/uio*`: the PSU's register window at 0xe8100000 (reads 0 until the PSU logic is in).
+
+## 8. Updates without JTAG
+
+From U-Boot or Linux, the flash partitions are writable (`sf update`, `flashcp`): the boot images and, later, the
+application FPGA image (remote update, PLAN.md). Keep the golden image at 0 written only over JTAG.
+
+## 9. Power stage
+
+Only after the PSU logic is in the design (PLAN.md phase 6) and its outputs were checked on J3 with the power
+stage unpowered.

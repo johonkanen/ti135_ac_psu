@@ -1,7 +1,8 @@
 #!/bin/bash
 # The Tz100 card's SoC design (hard RISC-V for Linux), from scripts:
 #   ./build.sh peri      -> gen_peri.py (pins), gen_ips.py (the hard SoC IP, which adds its PLLs, DDR and SoC
-#                           blocks), fix_peri.py (DDR swizzle and drive, design check, constraints), make_project.py
+#                           blocks), bootloader/build.sh (the on-chip boot loader), fix_peri.py (DDR swizzle and
+#                           drive, boot loader, design check, constraints), make_project.py
 #   ./build.sh ips [ip]  -> regenerate the IPs only
 #   ./build.sh compile   -> synthesis, place and route, bitstream: outflow/tz100_soc.{hex,bit}
 #   ./build.sh           -> peri, then compile
@@ -18,6 +19,7 @@ peri() {
     python3 make_project.py           # the IP generator needs the project file
     python3 gen_peri.py
     python3 gen_ips.py hard_soc
+    bootloader/build.sh               # the on-chip boot loader, from the BSP the hard SoC IP generates
     python3 fix_peri.py
     python3 make_project.py
 }

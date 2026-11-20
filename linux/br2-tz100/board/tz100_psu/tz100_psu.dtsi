@@ -1,0 +1,338 @@
+// SPDX-License-Identifier: MIT
+//
+// The Tz100 card's SoC: Efinix's hardened quad-core RV32 (efx_hard_soc) and the fabric design of
+// fpga/tz100_soc. Addresses and interrupts from the design's soc.h (board/tz100_psu/soc.h, linux/update_soc_h.sh);
+// the drivers' compatibles and properties as br2-efinix's device tree generator (sapphire-soc-dt-generator v3.4,
+// config/linux and config/uboot) writes them for Efinix's unified hardware design, whose bus layout the card's
+// design keeps. Written by hand: the card's peripheral set differs from the unified design's, and so do the soft
+// logic block's addresses (SPI0 is at 0xe8030000 here, 0xe8020000 there).
+//
+// Linux compatibles; uboot.dts overrides the ones U-Boot's drivers name differently.
+//
+//   PLIC user interrupts (soc.h; tz100_soc_top.v): 1 UART0, 2 SPI0, 3/4 GPIO0, 5 watchdog,
+//   17/18 Ethernet DMA (receive, transmit), 21 eMMC.
+
+/dts-v1/;
+
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+	model = "Tz100 AC PSU card";
+	compatible = "tz100,psu-card", "efinix,sapphire";
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		timebase-frequency = <200000000>;	/* SYSTEM_CLINT_HZ: the peripheral clock */
+
+		cpu0: cpu@0 {
+			device_type = "cpu";
+			reg = <0>;
+			compatible = "riscv";
+			riscv,isa = "rv32imafdc_zicsr_zifencei";
+			mmu-type = "riscv,sv32";
+			i-cache-size = <16384>;
+			i-cache-sets = <4>;
+			i-cache-block-size = <64>;
+			d-cache-size = <16384>;
+			d-cache-sets = <4>;
+			d-cache-block-size = <64>;
+			tlb-split;
+			status = "okay";
+			cpu0_intc: interrupt-controller {
+				#interrupt-cells = <1>;
+				interrupt-controller;
+				compatible = "riscv,cpu-intc";
+			};
+		};
+
+		cpu1: cpu@1 {
+			device_type = "cpu";
+			reg = <1>;
+			compatible = "riscv";
+			riscv,isa = "rv32imafdc_zicsr_zifencei";
+			mmu-type = "riscv,sv32";
+			i-cache-size = <16384>;
+			i-cache-sets = <4>;
+			i-cache-block-size = <64>;
+			d-cache-size = <16384>;
+			d-cache-sets = <4>;
+			d-cache-block-size = <64>;
+			tlb-split;
+			status = "okay";
+			cpu1_intc: interrupt-controller {
+				#interrupt-cells = <1>;
+				interrupt-controller;
+				compatible = "riscv,cpu-intc";
+			};
+		};
+
+		cpu2: cpu@2 {
+			device_type = "cpu";
+			reg = <2>;
+			compatible = "riscv";
+			riscv,isa = "rv32imafdc_zicsr_zifencei";
+			mmu-type = "riscv,sv32";
+			i-cache-size = <16384>;
+			i-cache-sets = <4>;
+			i-cache-block-size = <64>;
+			d-cache-size = <16384>;
+			d-cache-sets = <4>;
+			d-cache-block-size = <64>;
+			tlb-split;
+			status = "okay";
+			cpu2_intc: interrupt-controller {
+				#interrupt-cells = <1>;
+				interrupt-controller;
+				compatible = "riscv,cpu-intc";
+			};
+		};
+
+		cpu3: cpu@3 {
+			device_type = "cpu";
+			reg = <3>;
+			compatible = "riscv";
+			riscv,isa = "rv32imafdc_zicsr_zifencei";
+			mmu-type = "riscv,sv32";
+			i-cache-size = <16384>;
+			i-cache-sets = <4>;
+			i-cache-block-size = <64>;
+			d-cache-size = <16384>;
+			d-cache-sets = <4>;
+			d-cache-block-size = <64>;
+			tlb-split;
+			status = "okay";
+			cpu3_intc: interrupt-controller {
+				#interrupt-cells = <1>;
+				interrupt-controller;
+				compatible = "riscv,cpu-intc";
+			};
+		};
+	};
+
+	/* 1 GB LPDDR4; the first 4 MB as br2-efinix's memory.json for the Ti375C529's RV32 hard SoC */
+	memory@400000 {
+		device_type = "memory";
+		reg = <0x00400000 0x3fc00000>;
+	};
+
+	/* the soft logic block's peripheral clock (PLL_BL1, io_peripheralClk) */
+	clock: clock-peripheral {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <200000000>;
+	};
+
+	/* the eMMC host's base clock (PLL_BR1, clk_200m) */
+	emmc_clock: clock-emmc {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <200000000>;
+	};
+
+	soc {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		compatible = "simple-bus";
+		ranges;
+
+		plic: interrupt-controller@f8c00000 {
+			compatible = "sifive,plic-1.0.0", "sifive,fu540-c000-plic";
+			reg = <0xf8c00000 0x400000>;
+			#interrupt-cells = <1>;
+			interrupt-controller;
+			/* contexts in soc.h's order: hart n machine 2n, supervisor 2n+1 */
+			interrupts-extended = <&cpu0_intc 11>, <&cpu0_intc 9>,
+					      <&cpu1_intc 11>, <&cpu1_intc 9>,
+					      <&cpu2_intc 11>, <&cpu2_intc 9>,
+					      <&cpu3_intc 11>, <&cpu3_intc 9>;
+			riscv,ndev = <32>;
+			clocks = <&clock>;
+			status = "okay";
+		};
+
+		/* used by OpenSBI; Linux takes the timer through SBI */
+		clint0: timer@f8b00000 {
+			compatible = "riscv,clint0";
+			reg = <0xf8b00000 0x10000>;
+			interrupts-extended = <&cpu0_intc 3>, <&cpu0_intc 7>,
+					      <&cpu1_intc 3>, <&cpu1_intc 7>,
+					      <&cpu2_intc 3>, <&cpu2_intc 7>,
+					      <&cpu3_intc 3>, <&cpu3_intc 7>;
+			status = "disabled";
+		};
+
+		uart0: serial@e8010000 {
+			compatible = "spinal-lib,uart-2.0";
+			reg = <0xe8010000 0x1000>;
+			interrupt-parent = <&plic>;
+			interrupts = <1>;
+			clocks = <&clock>;
+			clock-frequency = <200000000>;
+			current-speed = <115200>;
+			status = "okay";
+		};
+
+		/* the configuration flash, ISSI IS25WP128 (16 MB) */
+		spi0: spi@e8030000 {
+			compatible = "spinal-lib,spi-1.0";
+			reg = <0xe8030000 0x1000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			clocks = <&clock>;
+			clock-frequency = <200000000>;
+			cmd_fifo_depth = <256>;
+			rsp_fifo_depth = <256>;
+			num-cs = <1>;
+			status = "okay";
+
+			flash: flash@0 {
+				compatible = "jedec,spi-nor";
+				reg = <0>;
+				spi-max-frequency = <10000000>;
+
+				partitions {
+					compatible = "fixed-partitions";
+					#address-cells = <1>;
+					#size-cells = <1>;
+
+					partition@0 {
+						label = "fpga_golden";
+						reg = <0x000000 0x600000>;
+					};
+					partition@600000 {
+						label = "opensbi";
+						reg = <0x600000 0x080000>;
+					};
+					partition@680000 {
+						label = "u-boot";
+						reg = <0x680000 0x100000>;
+					};
+					partition@780000 {
+						label = "u-boot-env";
+						reg = <0x780000 0x010000>;
+					};
+					partition@800000 {
+						label = "fpga_application";
+						reg = <0x800000 0x600000>;
+					};
+					partition@e00000 {
+						label = "spare";
+						reg = <0xe00000 0x200000>;
+					};
+				};
+			};
+		};
+
+		/* bit 0: LED1 (led1_n, on when 1); bits 1-3 not wired */
+		gpio0: gpio@e8040000 {
+			compatible = "spinal-lib,gpio-1.0";
+			reg = <0xe8040000 0x100>;
+			#gpio-cells = <2>;
+			gpio-controller;
+			#interrupt-cells = <2>;
+			interrupt-controller;
+			interrupt-parent = <&plic>;
+			interrupts = <3 4>;
+			ngpio = <4>;
+			clocks = <&clock>;
+			clock-frequency = <200000000>;
+			status = "okay";
+		};
+
+		watchdog0: watchdog@e8050000 {
+			compatible = "efx,efx-wdt";
+			reg = <0xe8050000 0x100>;
+			interrupt-parent = <&plic>;
+			interrupts = <5>;
+			clocks = <&clock>;
+			clock-frequency = <200000000>;
+			status = "okay";
+		};
+
+		/* APB slave 0, 64 kB: the PSU's register bus (fpga/psu), mapped by the PSU daemon (UIO) */
+		psu_registers: psu@e8100000 {
+			compatible = "generic-uio";
+			reg = <0xe8100000 0x10000>;
+			status = "okay";
+		};
+
+		/* the Ethernet MAC's scatter-gather DMA (gDMA): channel 0 receive, 1 transmit */
+		dma0: dma@e8300000 {
+			compatible = "spinal,lib-dmasg";
+			reg = <0xe8300000 0x1000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			#dma-cells = <1>;
+			interrupt-parent = <&plic>;
+			interrupts = <17 18>;
+			axistream-connected = <&tsemac0>;
+			axistream-control-connected = <&tsemac0>;
+			status = "okay";
+
+			dma-channel@0 {
+				reg = <0>;
+			};
+			dma-channel@1 {
+				reg = <1>;
+			};
+		};
+
+		/* Ethernet MAC (tseCore: efx_tsemac) to the RTL8211FDI at MDIO address 1. The PHY adds both RGMII
+		 * delays (its RXDLY strap is 1, TXDLY 0: the driver sets TX delay from phy-mode). */
+		tsemac0: ethernet@e9100000 {
+			compatible = "efinix,tsemac-0.01.a";
+			device_type = "network";
+			reg = <0xe9100000 0x10000>;
+			axistream-connected = <&dma0>;
+			axistream-control-connected = <&dma0>;
+			/* locally administered; U-Boot / Linux may replace it */
+			local-mac-address = [ 02 54 5a 31 30 30 ];
+			efx,rxcsum = <0x0>;
+			efx,rxmem = <0x1000>;
+			efx,stats = <0x0>;
+			efx,txcsum = <0x0>;
+			efx,txmem = <0x1000>;
+			phy-handle = <&phy0>;
+			phy-mode = "rgmii-id";
+			clocks = <&clock>;
+			clock-frequency = <200000000>;
+			status = "okay";
+
+			mdio {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				phy0: ethernet-phy@1 {
+					compatible = "ethernet-phy-id001c.c916";
+					reg = <1>;
+					reset-assert-us = <10000>;
+					reset-deassert-us = <30000>;
+				};
+			};
+		};
+
+		/* eMMC host (Efinix's emmc_host_controller): its registers and its control block (system_reg) */
+		emmc0: mmc@e9300000 {
+			compatible = "efinix,emmc-host-controller";
+			reg = <0xe9300000 0x10000>, <0xe9400000 0x10000>;
+			reg-names = "emmc", "syscon";
+			interrupt-parent = <&plic>;
+			interrupts = <21>;
+			clocks = <&emmc_clock>;
+			clock-names = "core";
+			bus-width = <8>;
+			max-frequency = <200000000>;
+			non-removable;
+			no-sd;
+			no-sdio;
+			broken-cd;
+			cap-mmc-highspeed;
+			/* HS200 at most: the card has no data strobe connection for HS400 */
+			mmc-hs200-1_8v;
+			/* as br2-efinix's emmc.json for the same hard SoC */
+			dma-coherent;
+			status = "okay";
+		};
+	};
+};

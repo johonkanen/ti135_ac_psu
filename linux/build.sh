@@ -1,0 +1,25 @@
+#!/bin/bash
+# Linux for the Tz100 card: Buildroot 2025.02.7 (linux/buildroot) with the external trees br2-efinix (Efinix's
+# patches, packages and common configs) and br2-tz100 (the card).
+#   ./build.sh            configure (if needed) and build -> output/images/
+#   ./build.sh config     configure only (tz100_psu_defconfig)
+#   ./build.sh <target>   any Buildroot target, e.g. linux-rebuild, uboot-menuconfig, savedefconfig
+# Images (output/images): emmc.img (eMMC: FAT boot partition with Image and linux.dtb, ext4 root),
+# flash_boot.bin (OpenSBI + U-Boot for SPI flash 0x600000), rootfs.cpio.uboot (initramfs for the first
+# programming), fw_jump.bin, u-boot.bin, Image, linux.dtb.
+set -e
+here="$(cd "$(dirname "$0")" && pwd)"
+O="${O:-$here/output}"
+# Buildroot refuses a PATH with spaces: under WSL, drop the Windows directories
+PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -v -e '[[:space:]]' -e '^/mnt/' | paste -sd: -)"
+export PATH
+make_br() { make -C "$here/buildroot" O="$O" BR2_EXTERNAL="$here/br2-efinix:$here/br2-tz100" "$@"; }
+
+case "$1" in
+config) make_br tz100_psu_defconfig ;;
+"")
+    [ -f "$O/.config" ] || make_br tz100_psu_defconfig
+    make_br
+    ;;
+*) make_br "$@" ;;
+esac

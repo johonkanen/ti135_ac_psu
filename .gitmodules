@@ -23,3 +23,7 @@
 [submodule "fpga/efinix_ess"]
 	path = fpga/efinix_ess
 	url = https://github.com/Efinix-Inc/EmbeddedSystem-Solution.git
+[submodule "linux/buildroot"]
+	shallow = true
+	path = linux/buildroot
+	url = https://github.com/buildroot/buildroot.git

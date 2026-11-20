@@ -87,12 +87,32 @@ brought up step by step: each step has a test that runs on the bench.
    Flash layout from br2-efinix's boot loader: bitstream at 0, OpenSBI at 0x600000 (-> DDR 0x02000000), U-Boot at
    0x680000 (-> 0x02040000). The on-chip boot loader (`OCR_FILE_PATH`) is still Efinix's default, which loads
    0x400000: phase 3 replaces it with br2-efinix's (`boards/efinix/common/bootloaderConfig.h`).
-3. **Linux for the card** (`linux/br2-external`, external tree beside br2-efinix): board `tz100_psu`: defconfig,
-   device tree from `soc.h` (memory 1 GB, UART, SPI flash with partitions, TSEMAC + RTL8211F at its MDIO address,
-   eMMC), OpenSBI platform, U-Boot environment. Build output: flash image (bitstream + OpenSBI + U-Boot) and an
-   eMMC image.
-4. **First programming path without a removable card**: JTAG writes the flash once; U-Boot fetches the eMMC image
-   over TFTP and writes it (`mmc write`). Documented as the bring-up procedure.
+3. **Linux for the card** (builds 2026-11-20): `linux/build.sh`, Buildroot 2025.02.7 (`linux/buildroot`,
+   shallow submodule) with two external trees, br2-efinix 2025.02 (Efinix's kernel, U-Boot and OpenSBI patches,
+   packages, common configs) and `linux/br2-tz100` (the card: `configs/tz100_psu_defconfig`,
+   `board/tz100_psu/`). Linux 6.6.110, U-Boot 2025.01, OpenSBI 1.6, glibc, GCC 14.
+   - Device trees written by hand (`tz100_psu.dtsi`, `linux/linux.dts`, `u-boot/uboot.dts`) from the card's
+     `soc.h` and the compatibles of Efinix's drivers and DT generator configs. The generator itself is not used:
+     the soft logic block's addresses depend on the peripheral set (SPI0 is at 0xe8030000 here, 0xe8020000 on
+     the Ti375C529 design), and a fixed board is better described in a file of its own.
+     `linux/update_soc_h.sh` copies `soc.h` from the FPGA build (adds SYSTEM_CORES_COUNT 4 for OpenSBI).
+   - OpenSBI: br2-efinix's Ti375C529 platform with the card's `soc.h` (4 harts, FW_JUMP at 0x02040000).
+   - U-Boot: environment in the SPI flash at 0x780000, boot command loads `Image` and `linux.dtb` from the
+     eMMC's FAT partition (`mmc 0:1`); `CONFIG_USE_BOOTCOMMAND` must be on (br2-efinix relies on an env file
+     written for the Ti375C529, whose eMMC is `mmc 1`). The EFI capsule tool is off (it needs gnutls headers).
+   - Ethernet `phy-mode = "rgmii-id"`, PHY at MDIO address 1; eMMC HS200 at most (no data strobe for HS400).
+   - The PSU register window (APB slave 0, 0xe8100000) is a `generic-uio` device for the daemon.
+   - Images: `emmc.img` (FAT boot + ext4 root), `flash_boot.bin` (OpenSBI + U-Boot for flash 0x600000),
+     `rootfs.cpio.uboot` (initramfs for the first programming).
+   - Flash layout (16 MB): golden bitstream 0 (6 MB), OpenSBI 0x600000, U-Boot 0x680000, U-Boot env 0x780000,
+     application bitstream 0x800000 (6 MB), spare 0xe00000.
+   - The on-chip boot loader (`fpga/tz100_soc/bootloader`): the BSP's boot loader with the card's
+     `bootloaderConfig.h` (OpenSBI and U-Boot from flash to DDR, then OpenSBI on all harts), built with the Zephyr
+     SDK's RISC-V GCC (picolibc) as RV32IMAC; `build.sh peri` builds it and `fix_peri.py` puts it into the SoC
+     block (OCR file), 1.1 kB of the 16 kB.
+4. **First programming path** (written 2026-11-20, `BRINGUP.md`, `bringup/`): `load.sh` loads a bitstream over
+   JTAG; `flash.sh` writes the bitstream and `flash_boot.bin` through Efinix's flash loader for the Tz100
+   (IDCODE 0x006C9A79); U-Boot boots Linux from TFTP with the initramfs once, which writes `emmc.img`.
 5. **Rust daemon** (`daemon/`): register bus over `/dev/mem`, the web pages, the scope's endpoints, the stream (c),
    the update page. Runs on the host against a simulated register file, so it is tested before the card.
 6. **PSU FPGA design**: `fpga/psu/reference_ti60_top.vhd` becomes the card's top level: the Ti60 pins mapped to the
