@@ -1,0 +1,8 @@
+config BR2_PACKAGE_PSUD
+	bool "psud"
+	depends on BR2_RISCV_32
+	help
+	  The Tz100 card's PSU daemon (daemon/ of tz100_ac_psu): the
+	  oscilloscope and supply web pages, the scope and the supply
+	  over WebSocket, the stream on port 5004. Built with the host's
+	  Rust nightly (daemon/rust-toolchain.toml) through rustup.

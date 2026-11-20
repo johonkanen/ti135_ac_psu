@@ -29,6 +29,13 @@
 			reg = <0x02000000 0x80000>;
 			no-map;
 		};
+
+		/* the scope's capture ring: the FPGA's DMA writes it, the PSU daemon reads it (64 MB,
+		 * 4 M records of eight int16 channels) */
+		scope_ring: scope-ring@3c000000 {
+			reg = <0x3c000000 0x04000000>;
+			no-map;
+		};
 	};
 
 	leds {

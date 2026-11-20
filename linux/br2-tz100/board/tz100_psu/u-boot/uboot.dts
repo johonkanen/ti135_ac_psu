@@ -57,3 +57,7 @@
 	efinix,tuning-algo = "center";
 	efinix,sampling-window = "right_half";
 };
+
+&scope_ring_uio {
+	status = "disabled";
+};

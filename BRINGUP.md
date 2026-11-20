@@ -95,7 +95,12 @@ Linux mounts `/dev/mmcblk0p2`. The eMMC runs HS200 at most (no data strobe for H
 - `ip link`, `ethtool eth0` (1000 Mb/s full), `iperf3 -c <host>` both ways.
 - `cat /proc/mtd` (the flash partitions), `cat /sys/class/mmc_host/mmc0/mmc0:*/name`.
 - LED1 follows the heartbeat trigger (GPIO0 bit 0).
-- `ls /dev/uio*`: the PSU's register window at 0xe8100000 (reads 0 until the PSU logic is in).
+- `ls /sys/class/uio/*/name`: `psu` (the PSU register window at 0xe8100000) and `scope-ring` (the capture ring at
+  0x3c000000).
+- psud runs (`/etc/init.d/S90psud`, log in `/var/log/psud.log`): `http://<card>/` shows the scope page. Until the
+  PSU logic is in the FPGA its registers read 0: no source names, no captures. `daemon/tests/test_end_to_end.py
+  <card>:80` checks the pages, /files and, once the scope is in, the captures and the stream (test signal
+  sources selected).
 
 ## 8. Updates without JTAG
 

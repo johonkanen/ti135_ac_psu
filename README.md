@@ -14,6 +14,7 @@ Status: being set up, see **[PLAN.md](PLAN.md)**.
 | `fpga/efinix_ess/` | Efinix's unified hardware design (submodule): the Ethernet and eMMC sources the SoC design uses |
 | `web/` | the web pages (oscilloscope, data collection, waveform, update) |
 | `linux/` | Linux: `build.sh`, Buildroot 2025.02.7 (`buildroot/`), Efinix's external tree (`br2-efinix/`) and the card's (`br2-tz100/`) |
+| `daemon/` | psud, the PSU daemon in Rust: the web pages, the scope and supply over WebSocket, the stream |
 | `bringup/` | JTAG load and flash scripts; the procedure is in [BRINGUP.md](BRINGUP.md) |
 | `vunit_run.py` | the VHDL testbenches |
 
@@ -36,6 +37,14 @@ generates all IPs, about 8 minutes). The bitstream is `outflow/tz100_soc.hex`.
 `linux/build.sh` (Buildroot; the first build takes about half an hour). Images in `linux/output/images/`. Host
 packages as Buildroot's manual lists them; the Zephyr SDK 1.0.1 (`~/zephyr-sdk-1.0.1`) builds the FPGA's on-chip
 boot loader.
+
+## Daemon
+
+In `daemon/`: `cargo test`; `cargo run -- --sim --http 127.0.0.1:18080 --stream 127.0.0.1:15004 --web ../web
+--files /tmp/psud` serves the pages with a simulated card; `python3 tests/test_end_to_end.py localhost:18080`
+(`STREAM_PORT=15004`) checks it. The card's build: `linux/build.sh` (Buildroot package `psud`), or
+`cargo build --release --target riscv32gc-unknown-linux-gnu` after a Buildroot build (its linker and glibc).
+Rust: rustup with the nightly of `daemon/rust-toolchain.toml`.
 
 ## Testbenches
 

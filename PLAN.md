@@ -113,8 +113,22 @@ brought up step by step: each step has a test that runs on the bench.
 4. **First programming path** (written 2026-11-20, `BRINGUP.md`, `bringup/`): `load.sh` loads a bitstream over
    JTAG; `flash.sh` writes the bitstream and `flash_boot.bin` through Efinix's flash loader for the Tz100
    (IDCODE 0x006C9A79); U-Boot boots Linux from TFTP with the initramfs once, which writes `emmc.img`.
-5. **Rust daemon** (`daemon/`): register bus over `/dev/mem`, the web pages, the scope's endpoints, the stream (c),
-   the update page. Runs on the host against a simulated register file, so it is tested before the card.
+5. **Rust daemon** (`daemon/`, psud; written 2026-11-20): the port of the Zephyr firmware's scope app. Tokio +
+   axum. Modules: `bus` (the register window: UIO `psu` map 0 on the card, a register file with `--sim`), `fpga`
+   (capture_hw.c's register functions: ADCs, sigma-delta, gate supplies, DHB, scaler, observer, control, output
+   tests, waveform player, boost, sequencer, LCD/touch), `config` (the settings, limits and JSON of scope.c),
+   `capture` (the FPGA scope with its ring in DDR, UIO `scope-ring`, its DMA on UIO `psu` map 1; and capture_sim.c's
+   test signals), `scope` (/ws: hello, config, status, captures, run/single/stop/force, the supply's commands and
+   watchdog kicks, kept settings), `web` (pages with .gz, the /files store), `stream` (port 5004, option (c):
+   read from the ring, 1 MB messages, overrun and takeover as the page expects). Long captures go inline on /ws
+   (no download detour). 17 unit tests; `tests/test_end_to_end.py` (the Ti60 test_scope.py plus files and stream)
+   passes against `psud --sim` on the PC and against the RV32 build under qemu-riscv32 with Buildroot's glibc.
+   Buildroot package `psud` (linux/br2-tz100/package/psud: built in place with the pinned nightly,
+   daemon/rust-toolchain.toml), started by S90psud; pages in /usr/share/psud/web, settings and uploads in
+   /var/lib/psud. Device tree: UIO `psu` (APB slave 0: registers 0..0x7fff, scope DMA 0x8000) and `scope-ring`
+   (reserved 64 MB at 0x3c000000).
+   Not ported yet: the face panel (panel.c: LCD text, buttons, touch calibration), /update (the Linux update
+   scheme: FPGA application image in flash, root filesystem on the eMMC), the network and crash counters.
 6. **PSU FPGA design**: `fpga/psu/reference_ti60_top.vhd` becomes the card's top level: the Ti60 pins mapped to the
    card's pin plan names (J3 through the translators, ADC, LCD/touch on HVIO), the APB bridge to the hard SoC, the
    scope DMA writing a ring in reserved DDR. Gate outputs safe while unconfigured and while the CPU is not up.

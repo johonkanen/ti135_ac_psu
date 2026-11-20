@@ -1,1 +1,1 @@
-# packages of the Tz100 card (the PSU daemon comes here)
+source "$BR2_EXTERNAL_TZ100_PATH/package/psud/Config.in"

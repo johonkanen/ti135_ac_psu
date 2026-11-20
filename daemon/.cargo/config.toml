@@ -1,0 +1,9 @@
+# Cross build for the card: riscv32gc-unknown-linux-gnu is a tier 3 target (no prebuilt std), so std is built
+# from source (nightly, rust-src), linked with Buildroot's toolchain and its glibc (linux/output, linux/build.sh).
+#   cargo build --release --target riscv32gc-unknown-linux-gnu      (or daemon/build.sh)
+# Host builds (tests, the simulated card) use the default target.
+[unstable]
+build-std = ["std", "panic_abort"]
+
+[target.riscv32gc-unknown-linux-gnu]
+linker = "../linux/output/host/bin/riscv32-buildroot-linux-gnu-gcc"

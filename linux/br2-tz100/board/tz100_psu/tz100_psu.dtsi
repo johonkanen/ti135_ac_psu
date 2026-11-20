@@ -250,10 +250,18 @@
 			status = "okay";
 		};
 
-		/* APB slave 0, 64 kB: the PSU's register bus (fpga/psu), mapped by the PSU daemon (UIO) */
+		/* APB slave 0, 64 kB, for the PSU daemon (daemon/, UIO "psu"): map 0 the PSU's register bus
+		 * (fpga/psu, register r at 4 r), map 1 the scope's DMA (its capture into scope_ring) */
 		psu_registers: psu@e8100000 {
 			compatible = "generic-uio";
-			reg = <0xe8100000 0x10000>;
+			reg = <0xe8100000 0x8000>, <0xe8108000 0x1000>;
+			status = "okay";
+		};
+
+		/* the scope's capture ring in DDR (reserved-memory scope_ring), for the PSU daemon (UIO "scope-ring") */
+		scope_ring_uio: scope-ring@3c000000 {
+			compatible = "generic-uio";
+			reg = <0x3c000000 0x04000000>;
 			status = "okay";
 		};
 

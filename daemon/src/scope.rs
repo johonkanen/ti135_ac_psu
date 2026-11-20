@@ -1,0 +1,768 @@
+//! The scope and the supply behind the pages' /ws WebSocket, the protocol of ti60_ac_inout_psu's firmware
+//! (scope.c) and of fpga/scripts/scope/scope_server.py:
+//!   page -> board  JSON {"type": "config", "config": {...}}, run, single, stop, force, heartbeat, and the
+//!                  supply's commands (supply_run, supply_stop, supply_power, output_on, output_off, the tests)
+//!   board -> page  JSON hello (the settings, source names, clock), config and status messages, and binary
+//!                  captures: u32 header length (little endian), the JSON header padded with spaces, then the
+//!                  int16 samples, little endian, sample-major.
+//!
+//! An acquisition thread takes the captures, a housekeeping thread kicks the FPGA's watchdogs, sends the status
+//! when nothing else does and runs the delayed actions. Messages to every page go through a broadcast channel.
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use axum::body::Bytes;
+use serde_json::{Value, json};
+use tokio::sync::broadcast;
+
+use crate::capture::{CLOCK_HZ, Capture, NotYet};
+use crate::config::{CHANNELS, MAX_LENGTH, Mode, ScopeConfig};
+use crate::fpga::{self, ADCS, Fpga, WAVEFORM_POINTS};
+
+/// a page redraws at most this often anyway
+const DISPLAY_INTERVAL: Duration = Duration::from_millis(33);
+/// an idle board sends its status this often, so the pages follow the supply without asking
+const STATUS_IDLE: Duration = Duration::from_millis(500);
+/// the output's and the boost's watchdogs (1 s in the FPGA) are kicked this often while someone is there
+const WATCHDOG_KICK: Duration = Duration::from_millis(200);
+/// someone is there: a message (a page's heartbeat each second, a script's request) within this
+const CLIENT_SILENCE: Duration = Duration::from_millis(3000);
+/// the acquisition's waits are in slices of this: new settings, a stop or a force take effect within one
+const WAIT_SLICE: Duration = Duration::from_millis(10);
+const HEADER_MAX: usize = 512;
+/// the DHB's run when the supply starts: held running by the sequencer
+const SUPPLY_DHB_RUN_MS: u32 = 100;
+
+#[derive(Clone, Debug)]
+pub enum Out {
+    Text(Arc<str>),
+    Binary(Bytes),
+}
+
+struct State {
+    config: ScopeConfig,
+    config_version: u32, // bumped on every config that changes something
+    armed_version: u32,  // the config_version the scope last armed with
+    running: bool,
+    single: bool,
+    force: bool,
+    captures: u32,
+    forced: bool,
+    state: &'static str,
+    waveform_loaded: u32,
+    adc_at: Option<Instant>,
+    adc_conversions: [u32; ADCS],
+    adc_rates: [u32; ADCS],
+    sdm_results: u32,
+    sdm_rate: u32,
+    copy_us: u32,
+    send_us: u32,
+    last_status: Instant,
+    heard: Instant,
+    panel_started: bool,
+    power_off_at: Option<Instant>,
+    power_settled_at: Option<Instant>,
+    save_at: Option<Instant>,
+    saved: String,
+    streaming: bool,
+    stream_lost: u32,
+    stream_end: &'static str,
+}
+
+pub struct Scope {
+    pub fpga: Fpga,
+    pub capture: Mutex<Box<dyn Capture>>,
+    state: Mutex<State>,
+    names: Vec<String>,
+    tx: broadcast::Sender<Out>,
+    last_capture: Mutex<Option<Bytes>>,
+    settings_file: PathBuf,
+}
+
+impl Scope {
+    /// The board's start: the source names, the settings kept from before (not the gate driver supplies),
+    /// everything written to the FPGA with the supplies and the DHB's control off.
+    pub fn new(fpga: Fpga, mut capture: Box<dyn Capture>, settings_file: PathBuf) -> Arc<Scope> {
+        let names = capture.source_names();
+        let mut config = ScopeConfig::default();
+        let saved = fs::read_to_string(&settings_file).unwrap_or_default();
+        if let Ok(kept) = serde_json::from_str::<Value>(&saved) {
+            config.apply(&kept, false);
+            eprintln!("psud: kept settings from {}", settings_file.display());
+        }
+        let (tx, _) = broadcast::channel(64);
+        let now = Instant::now();
+        let scope = Scope {
+            fpga,
+            capture: Mutex::new(capture),
+            state: Mutex::new(State {
+                config,
+                config_version: 0,
+                armed_version: 0,
+                running: false,
+                single: false,
+                force: false,
+                captures: 0,
+                forced: false,
+                state: "stopped",
+                waveform_loaded: 0,
+                adc_at: None,
+                adc_conversions: [0; ADCS],
+                adc_rates: [0; ADCS],
+                sdm_results: 0,
+                sdm_rate: 0,
+                copy_us: 0,
+                send_us: 0,
+                last_status: now,
+                heard: now - CLIENT_SILENCE * 2,
+                panel_started: false,
+                power_off_at: None,
+                power_settled_at: None,
+                save_at: None,
+                saved,
+                streaming: false,
+                stream_lost: 0,
+                stream_end: "none",
+            }),
+            names,
+            tx,
+            last_capture: Mutex::new(None),
+            settings_file,
+        };
+        scope.fpga.scaler_init();
+        {
+            let s = scope.state.lock().unwrap();
+            scope.apply_hardware(&s.config);
+        }
+        Arc::new(scope)
+    }
+
+    pub fn subscribe(&self) -> broadcast::Receiver<Out> {
+        self.tx.subscribe()
+    }
+
+    fn send_all(&self, out: Out) {
+        let _ = self.tx.send(out); // no pages: nobody to tell
+    }
+
+    /// the settings into the FPGA's blocks (the scope's own at its next arm)
+    fn apply_hardware(&self, c: &ScopeConfig) {
+        let f = &self.fpga;
+        f.set_adc_masks(c.adc_masks);
+        f.set_adc_settle(c.adc_settle_ns);
+        f.set_sdm(c.sdm_log2, c.sdm_phase);
+        f.set_gate_power(c.gate_power);
+        f.set_dhb_control(c.dhb_control, c.dhb_kp, c.dhb_ki, c.dhb_limit_high, c.dhb_limit_low);
+        f.set_dhb_protection(c.dhb_overcurrent, c.dhb_overvoltage, c.dhb_overvoltage_readings);
+        f.set_dhb_filter(c.dhb_filter);
+        f.set_observer(c.observer, c.observer_l, c.observer_c, c.observer_r, c.observer_current_hz,
+                       c.observer_voltage_hz);
+        f.set_control(c.control, c.observer_l, c.observer_c, c.observer_r, c.control_current_hz,
+                      c.control_voltage_hz, c.control_b, c.control_voltage_zero, c.control_du_hz, c.control_i_max,
+                      c.control_vl_max, c.control_u_max, c.control_prefilter_hz, c.control_feedforward);
+    }
+
+    // ------------------------------------------------------------------------------------------- messages
+
+    pub fn hello(&self) -> String {
+        let s = self.state.lock().unwrap();
+        let mut hello = json!({
+            "type": "hello",
+            "config_version": s.config_version,
+            "config": s.config.to_json(),
+            "source_names": self.names,
+            "clock_hz": CLOCK_HZ,
+            "max_length": MAX_LENGTH,
+        });
+        hello["waveform"] = json!({"capacity": WAVEFORM_POINTS});
+        hello.to_string()
+    }
+
+    pub fn last_capture(&self) -> Option<Bytes> {
+        self.last_capture.lock().unwrap().clone()
+    }
+
+    fn broadcast_config(&self) {
+        let message = {
+            let s = self.state.lock().unwrap();
+            json!({"type": "config", "version": s.config_version, "config": s.config.to_json()}).to_string()
+        };
+        self.send_all(Out::Text(message.into()));
+    }
+
+    /// The supply's state as the pages' banner shows it: starting (the sequencer bringing up the supplies, the
+    /// boost, the DHB), idle (all up, the output off), running (the output on, or a test's run), stopping, off
+    /// (the gate driver supplies off), tripped (the DHB's protection), stopped (supplies on, nothing switching).
+    pub fn supply_state(&self) -> &'static str {
+        let f = &self.fpga;
+        match f.sequencer_state() & 0xf {
+            1..=5 => return "starting",
+            6 => return "idle",
+            7 | 8 => return "running",
+            9 => return "stopping",
+            _ => {}
+        }
+        if f.gate_power_on() == 0 {
+            "off"
+        } else if f.dhb_trips() != 0 {
+            "tripped"
+        } else if f.dhb_status() & 3 != 0 || f.output_status() & 5 != 0 || f.boost_state()[0] & 1 != 0 {
+            "running"
+        } else {
+            "stopped"
+        }
+    }
+
+    pub fn broadcast_status(&self) {
+        let f = &self.fpga;
+        let mut s = self.state.lock().unwrap();
+        let now = Instant::now();
+        s.last_status = now;
+        if s.adc_at.is_none_or(|at| now - at >= Duration::from_millis(500)) {
+            let ms = s.adc_at.map(|at| (now - at).as_millis() as u64).unwrap_or(0);
+            for a in 0..ADCS {
+                let conversions = f.adc_conversions(a);
+                s.adc_rates[a] = if ms == 0 { 0 } else {
+                    (conversions.wrapping_sub(s.adc_conversions[a]) as u64 * 1000 / ms) as u32
+                };
+                s.adc_conversions[a] = conversions;
+            }
+            let results = f.sdm_results();
+            s.sdm_rate = if ms == 0 { 0 } else { (results.wrapping_sub(s.sdm_results) as u64 * 1000 / ms) as u32 };
+            s.sdm_results = results;
+            s.adc_at = Some(now);
+        }
+        let boost = f.boost_state();
+        let touch = f.touch_state();
+        let message = json!({
+            "type": "status",
+            "state": s.state,
+            "captures": s.captures,
+            "forced": s.forced,
+            "error": "",
+            "running": s.running,
+            "lost_words": s.stream_lost,
+            "pacing": 0,
+            "adc_rates": s.adc_rates,
+            "sdm_rate": s.sdm_rate,
+            "gate_power_on": f.gate_power_on(),
+            "capture_us": s.copy_us,
+            "send_us": s.send_us,
+            "dhb": [f.dhb_status(), f.dhb_periods(), f.dhb_run_periods()],
+            "dc_links": [f.scaled(fpga::SCALER_PRI_VDC_IN), f.scaled(fpga::SCALER_SEC_VDC_OUT)],
+            "dhb_control": [f.dhb_command(), f.dhb_phase(), f.dhb_updates()],
+            "dhb_trip": [f.dhb_trips(), f.dhb_trip_current(), f.dhb_trip_voltage()],
+            "dhb_filtered": [f.dhb_filtered(false), f.dhb_filtered(true)],
+            "output": [f.output_status(), f.output_periods()],
+            "observer": [f.observer(0), f.observer(1), f.observer(2), f.observer(3), f.observer_steps()],
+            "control": [f.control(0), f.control(1), f.control(2), f.control(3), f.control_flags(), f.control_steps()],
+            "waveform": [s.waveform_loaded, f.waveform_status()],
+            "boost": [boost[0], f.boost_value(0), f.boost_value(1), f.boost_value(2), f.boost_value(3),
+                      f.boost_value(4), f.boost_value(5), f.boost_value(6), boost[1]],
+            // the face panel (its touch to pixels and calibration) is not ported yet: no position
+            "touch": [touch[0], touch[1], touch[2], touch[3], -1, -1, 0, f.touch_presses()],
+            "supply": self.supply_state(),
+            "gate_power": s.config.gate_power,
+            "sequencer": f.sequencer_state(),
+            "stream_end": s.stream_end,
+            "armed_version": s.armed_version,
+        });
+        drop(s);
+        self.send_all(Out::Text(message.to_string().into()));
+    }
+
+    // ------------------------------------------------------------------------------------------- the supply
+
+    /// everything switching stopped, the supplies left on: the sequencer's stop and the same directly for a
+    /// run the sequencer did not start
+    fn supply_stop(&self) {
+        let f = &self.fpga;
+        f.sequencer_stop();
+        f.output_stop();
+        f.boost_stop();
+        if f.output_status() & 5 == 0 {
+            f.dhb_stop();
+        }
+    }
+
+    /// start from off or stopped: the boost and the DHB's control set up, then the sequencer brings up the
+    /// supplies, the boost to its reference, the DHB: idle, the output off
+    fn supply_run(&self, s: &mut State) {
+        let state = self.supply_state();
+        if state != "stopped" && state != "off" {
+            eprintln!("psud: start refused: the supply is {state}");
+            return;
+        }
+        let f = &self.fpga;
+        f.boost_set(1, s.config.boost_v_ref);
+        f.boost_set(7, s.config.boost_d_max);
+        f.boost_set(8, s.config.boost_limit);
+        s.config.dhb_control = true;
+        let c = &s.config;
+        f.set_dhb_control(true, c.dhb_kp, c.dhb_ki, c.dhb_limit_high, c.dhb_limit_low);
+        f.dhb_prepare(75000, 40, 124, SUPPLY_DHB_RUN_MS * 150, true);
+        s.power_off_at = None;
+        s.config.gate_power = 0x3f;
+        f.set_gate_power(0x3f);
+        eprintln!("psud: start: the gate driver supplies, the boost to {:.1} V, then the DHB", s.config.boost_v_ref);
+        f.sequencer_start();
+    }
+
+    /// the output on from idle, in closed loop on the loaded waveform (none loaded: 0 V held)
+    fn output_on(&self, s: &mut State) {
+        let state = self.supply_state();
+        if state != "idle" {
+            eprintln!("psud: output on refused: the supply is {state}, not idle");
+            return;
+        }
+        if s.waveform_loaded == 0 {
+            self.fpga.waveform_load(&[0.0], &[40], 0);
+            s.waveform_loaded = 1;
+        }
+        self.fpga.output_waveform_prepare(0);
+        self.fpga.sequencer_output_on();
+    }
+
+    fn supply_power(&self, s: &mut State, on: bool) {
+        if on {
+            s.power_off_at = None;
+            s.config.gate_power = 0x3f;
+            self.fpga.set_gate_power(0x3f);
+            // the trip latched while the supplies were off cleared once they are up
+            s.power_settled_at = Some(Instant::now() + Duration::from_millis(500));
+        } else {
+            self.supply_stop();
+            self.fpga.sequencer_power_off();
+            s.power_off_at = Some(Instant::now() + Duration::from_millis(100));
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------- commands
+
+    /// a page's or a script's message
+    pub fn handle_command(&self, text: &str) {
+        let Ok(message) = serde_json::from_str::<Value>(text) else { return };
+        let kind = message.get("type").and_then(Value::as_str).unwrap_or("");
+        let number = |key: &str, default: f64| message.get(key).and_then(Value::as_f64).unwrap_or(default);
+        let mut configured = false;
+        let mut s = self.state.lock().unwrap();
+        s.heard = Instant::now();
+        if kind == "heartbeat" {
+            return; // a page still there
+        }
+        let f = &self.fpga;
+        match kind {
+            "config" => {
+                let before = s.config.clone();
+                s.config.apply(&message, true);
+                if s.config != before {
+                    s.config_version = s.config_version.wrapping_add(1);
+                    configured = true;
+                    s.save_at = Some(Instant::now() + Duration::from_secs(2));
+                    self.apply_hardware(&s.config);
+                }
+            }
+            "run" => {
+                s.running = true;
+                s.single = false;
+            }
+            "single" => {
+                s.running = true;
+                s.single = true;
+            }
+            "stop" => {
+                s.running = false;
+                s.state = "stopped";
+            }
+            "force" => s.force = true,
+            "dhb_test" => f.dhb_test(number("periods", 3000.0) as u32, number("pulse", 40.0) as u32,
+                                     number("ramp", 0.0) as u32, number("run", 0.0) as u32,
+                                     number("invert", 0.0) != 0.0),
+            "waveform_load" => {
+                let passes = number("passes", 1.0).max(0.0) as u32;
+                let (mut volts, mut periods) = (Vec::new(), Vec::new());
+                if let Some(points) = message.get("points").and_then(Value::as_array) {
+                    for point in points.iter().take(WAVEFORM_POINTS as usize) {
+                        let (Some(v), Some(n)) = (point.get(0).and_then(Value::as_f64),
+                                                  point.get(1).and_then(Value::as_f64)) else { break };
+                        volts.push(v.clamp(-450.0, 450.0));
+                        periods.push(n.clamp(1.0, 4.0e9) as u32);
+                    }
+                }
+                if !volts.is_empty() {
+                    f.waveform_load(&volts, &periods, passes);
+                }
+                s.waveform_loaded = volts.len() as u32;
+            }
+            "waveform_run" => f.output_waveform_test(number("periods", 4000.0).clamp(0.0, 1073741824.0) as u32),
+            "boost_start" | "boost_set" => {
+                // each given setting limited; the prefilter follows the PI's zero (ki / kp) when the gains are
+                // given without it
+                const SETTINGS: [(&str, u32, f64, f64); 7] = [
+                    ("v_ref", 1, 0.0, 400.0), ("kp", 2, 0.0, 0.1), ("ki", 3, 0.0, 0.001), ("d_max", 7, 0.0, 0.4),
+                    ("limit", 8, 0.0, 450.0), ("ramp", 16, 0.0, 10.0), ("prefilter", 19, 0.0, 1.0),
+                ];
+                let (mut gains, mut prefilter) = (false, false);
+                for (name, register, low, high) in SETTINGS {
+                    if let Some(v) = message.get(name).and_then(Value::as_f64) {
+                        f.boost_set(register, v.clamp(low, high));
+                        gains |= register == 2 || register == 3;
+                        prefilter |= register == 19;
+                    }
+                }
+                if gains && !prefilter {
+                    let (kp, ki) = (f.boost_gain(2), f.boost_gain(3));
+                    f.boost_set(19, if kp > 0.0 { (ki / kp).clamp(0.0, 1.0) } else { 1.0 });
+                }
+                if kind == "boost_start" {
+                    f.boost_start();
+                }
+            }
+            "boost_stop" => f.boost_stop(),
+            "waveform_stop" | "output_stop" => f.output_stop(),
+            "output_test" => {
+                let periods = number("periods", 2200.0) as u32;
+                match message.get("mode").and_then(Value::as_str) {
+                    Some("control") => f.output_control_test(number("amplitude", 20.0).clamp(-400.0, 400.0),
+                                                             number("half", 200.0) as u32, periods),
+                    Some("voltage") => f.output_voltage_test(number("before", 0.5).clamp(-450.0, 450.0),
+                                                             number("after", 0.5).clamp(-450.0, 450.0),
+                                                             number("step", 1100.0) as u32, periods),
+                    _ => f.output_test(number("before", 0.5).clamp(0.0, 1.0), number("after", 0.5).clamp(0.0, 1.0),
+                                       number("step", 1100.0) as u32, periods),
+                }
+            }
+            "supply_power" => self.supply_power(&mut s, number("on", 0.0) != 0.0),
+            "output_on" => self.output_on(&mut s),
+            "output_off" => f.sequencer_output_off(),
+            "supply_run" => self.supply_run(&mut s),
+            "supply_stop" => self.supply_stop(),
+            "dhb_clear_trip" => f.dhb_clear_trips(),
+            "dhb_stop" => f.dhb_stop(),
+            "touch_calibrate" => eprintln!("psud: touch calibration: the face panel is not ported yet"),
+            _ => {}
+        }
+        drop(s);
+        if configured {
+            self.broadcast_config();
+        }
+        self.broadcast_status();
+    }
+
+    /// the face panel's buttons (START, OUTPUT on and off), once the panel is ported
+    #[allow(dead_code)]
+    pub fn panel_command(&self, kind: &str) {
+        let mut s = self.state.lock().unwrap();
+        match kind {
+            "supply_run" => {
+                self.supply_run(&mut s);
+                if self.fpga.sequencer_state() & 0xf != 0 {
+                    s.panel_started = true;
+                }
+            }
+            "output_on" => self.output_on(&mut s),
+            "output_off" => self.fpga.sequencer_output_off(),
+            _ => {}
+        }
+        drop(s);
+        self.broadcast_status();
+    }
+
+    // ------------------------------------------------------------------------------------------- the stream
+
+    pub fn config(&self) -> ScopeConfig {
+        self.state.lock().unwrap().config.clone()
+    }
+
+    pub fn set_streaming(&self, streaming: bool, end: Option<&'static str>) {
+        let mut s = self.state.lock().unwrap();
+        s.streaming = streaming;
+        if let Some(end) = end {
+            s.stream_end = end;
+        }
+    }
+
+    pub fn stream_overrun(&self) {
+        self.state.lock().unwrap().stream_lost += 1;
+    }
+
+    // ------------------------------------------------------------------------------------------- threads
+
+    pub fn start_threads(self: &Arc<Scope>) {
+        let scope = self.clone();
+        thread::Builder::new().name("acquisition".into()).spawn(move || scope.acquisition()).unwrap();
+        let scope = self.clone();
+        thread::Builder::new().name("housekeeping".into()).spawn(move || scope.housekeeping()).unwrap();
+    }
+
+    fn housekeeping(&self) {
+        let mut last_kick = Instant::now();
+        loop {
+            thread::sleep(Duration::from_millis(20));
+            let now = Instant::now();
+            let (status_due, save) = {
+                let mut s = self.state.lock().unwrap();
+                if now - last_kick >= WATCHDOG_KICK {
+                    last_kick = now;
+                    let step = self.fpga.sequencer_state() & 0xf;
+                    if step == 0 || step == 9 {
+                        s.panel_started = false;
+                    }
+                    if now - s.heard < CLIENT_SILENCE || s.panel_started {
+                        self.fpga.output_kick();
+                        self.fpga.boost_kick();
+                    }
+                }
+                if s.power_off_at.is_some_and(|at| now >= at) {
+                    s.power_off_at = None;
+                    s.config.gate_power = 0;
+                    self.fpga.set_gate_power(0);
+                }
+                if s.power_settled_at.is_some_and(|at| now >= at) {
+                    s.power_settled_at = None;
+                    if self.fpga.gate_power_on() == 0x3f {
+                        self.fpga.dhb_clear_trips();
+                    }
+                }
+                let save = if s.save_at.is_some_and(|at| now >= at) {
+                    s.save_at = None;
+                    let text = s.config.to_json().to_string();
+                    if text != s.saved { Some(text) } else { None }
+                } else {
+                    None
+                };
+                (now - s.last_status >= STATUS_IDLE, save)
+            };
+            if let Some(text) = save {
+                self.save_settings(text);
+            }
+            if status_due {
+                self.broadcast_status();
+            }
+        }
+    }
+
+    fn save_settings(&self, text: String) {
+        let new = self.settings_file.with_extension("json.new");
+        let result = fs::write(&new, &text).and_then(|_| fs::rename(&new, &self.settings_file));
+        match result {
+            Ok(()) => self.state.lock().unwrap().saved = text,
+            Err(e) => eprintln!("psud: settings not kept: {e}"),
+        }
+    }
+
+    /// sleeps up to `wait`, back early when the settings change, the scope stops or a force comes
+    fn wait_unless_changed(&self, wait: Duration, version: u32) {
+        let until = Instant::now() + wait;
+        loop {
+            let now = Instant::now();
+            {
+                let s = self.state.lock().unwrap();
+                if now >= until || s.config_version != version || !s.running || s.force {
+                    return;
+                }
+            }
+            thread::sleep(WAIT_SLICE.min(until - now));
+        }
+    }
+
+    fn acquisition(&self) {
+        let mut last_publish = Instant::now() - Duration::from_secs(1);
+        loop {
+            let (config, version, running, streaming) = {
+                let mut s = self.state.lock().unwrap();
+                if s.streaming && s.state != "streaming" {
+                    s.state = "streaming";
+                } else if !s.streaming && s.state == "streaming" {
+                    s.state = if s.running { "waiting" } else { "stopped" };
+                }
+                (s.config.clone(), s.config_version, s.running, s.streaming)
+            };
+            if streaming || !running {
+                thread::sleep(Duration::from_millis(50));
+                continue;
+            }
+            // a capture takes at least its record time, the display needs no more; new settings end the wait
+            let record = Duration::from_secs_f64(config.length as f64 * (config.divider as f64 + 1.0) / CLOCK_HZ);
+            let next = last_publish + DISPLAY_INTERVAL.max(record);
+            if let Some(wait) = next.checked_duration_since(Instant::now()) {
+                self.wait_unless_changed(wait, version);
+            }
+            let (config, version) = {
+                let mut s = self.state.lock().unwrap();
+                s.state = "waiting";
+                (s.config.clone(), s.config_version)
+            };
+            let armed = Instant::now();
+            let started = Instant::now();
+            let result = loop {
+                let force = {
+                    let mut s = self.state.lock().unwrap();
+                    let force = s.force
+                        || (config.mode == Mode::Auto
+                            && armed.elapsed() > Duration::from_millis(100).max(record * 2));
+                    s.force = false;
+                    force
+                };
+                let result = self.capture.lock().unwrap().run(&config, force);
+                let (still_running, changed) = {
+                    let mut s = self.state.lock().unwrap();
+                    let announce = !matches!(result, Err(NotYet::Busy)) && s.armed_version != version;
+                    if announce {
+                        s.armed_version = version; // a script waits for this before it starts what it captures
+                    }
+                    let state = (s.running, s.config_version != version);
+                    drop(s);
+                    if announce {
+                        self.broadcast_status();
+                    }
+                    state
+                };
+                if result.is_ok() || matches!(result, Err(NotYet::Busy)) || !still_running || changed {
+                    break result;
+                }
+                self.wait_unless_changed(Duration::from_millis(10).max(record / 4), version);
+            };
+            let Ok(captured) = result else { continue };
+            let copy_us = started.elapsed().as_micros() as u32;
+
+            let header = {
+                let mut s = self.state.lock().unwrap();
+                if s.config_version != version {
+                    continue; // taken with settings that no longer apply
+                }
+                s.captures = s.captures.wrapping_add(1);
+                s.forced = captured.forced;
+                s.state = "done";
+                if s.single {
+                    s.running = false;
+                    s.state = "stopped";
+                }
+                json!({
+                    "type": "capture",
+                    "channels": CHANNELS,
+                    "length": captured.length,
+                    "pre": captured.pre,
+                    "sample_rate": CLOCK_HZ / (config.divider as f64 + 1.0),
+                    "sources": config.sources,
+                    "forced": captured.forced,
+                    "capture": s.captures,
+                    "trigger_channel": config.trigger_channel,
+                    "trigger_level": config.trigger_level,
+                    "lost": captured.lost,
+                    "download": false,
+                })
+                .to_string()
+            };
+            let sent = Instant::now();
+            let message = capture_message(&header, &captured.samples);
+            *self.last_capture.lock().unwrap() = Some(message.clone());
+            self.send_all(Out::Binary(message));
+            {
+                let mut s = self.state.lock().unwrap();
+                s.copy_us = copy_us;
+                s.send_us = sent.elapsed().as_micros() as u32;
+            }
+            last_publish = Instant::now();
+            self.broadcast_status();
+        }
+    }
+}
+
+/// u32 header length, the JSON header padded with spaces (to HEADER_MAX, so the samples are aligned), the
+/// samples little endian
+pub fn capture_message(header: &str, samples: &[i16]) -> Bytes {
+    let header_len = header.len().max(HEADER_MAX).next_multiple_of(4);
+    let mut message = Vec::with_capacity(4 + header_len + 2 * samples.len());
+    message.extend_from_slice(&(header_len as u32).to_le_bytes());
+    message.extend_from_slice(header.as_bytes());
+    message.resize(4 + header_len, b' ');
+    for s in samples {
+        message.extend_from_slice(&s.to_le_bytes());
+    }
+    Bytes::from(message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bus::SimBus;
+    use crate::capture::SimCapture;
+
+    fn scope() -> Arc<Scope> {
+        let dir = std::env::temp_dir().join(format!("psud-test-{}-{:?}", std::process::id(), thread::current().id()));
+        fs::create_dir_all(&dir).unwrap();
+        let bus = Arc::new(SimBus::default());
+        Scope::new(Fpga::new(bus), Box::new(SimCapture::default()), dir.join(".scope_settings.json"))
+    }
+
+    #[test]
+    fn a_capture_message_is_header_then_samples() {
+        let m = capture_message("{\"type\":\"capture\"}", &[1, -2]);
+        let len = u32::from_le_bytes(m[..4].try_into().unwrap()) as usize;
+        assert_eq!(len, HEADER_MAX);
+        let header: Value = serde_json::from_slice(&m[4..4 + len]).unwrap();
+        assert_eq!(header["type"], "capture");
+        assert_eq!(&m[4 + len..], &[1, 0, 0xfe, 0xff]);
+    }
+
+    #[test]
+    fn hello_has_the_settings_and_the_names() {
+        let hello: Value = serde_json::from_str(&scope().hello()).unwrap();
+        assert_eq!(hello["type"], "hello");
+        assert_eq!(hello["config"]["divider"], 124);
+        assert_eq!(hello["source_names"][0], "sine");
+        assert_eq!(hello["source_names"].as_array().unwrap().len(), 64);
+    }
+
+    #[test]
+    fn a_config_command_is_broadcast_and_reaches_the_fpga() {
+        let scope = scope();
+        let mut rx = scope.subscribe();
+        scope.handle_command(r#"{"type":"config","config":{"adc_masks":[3,5],"gate_power":1}}"#);
+        let Out::Text(config) = rx.try_recv().unwrap() else { panic!() };
+        let config: Value = serde_json::from_str(&config).unwrap();
+        assert_eq!((config["type"].as_str(), config["version"].as_u64()), (Some("config"), Some(1)));
+        let Out::Text(status) = rx.try_recv().unwrap() else { panic!() };
+        assert!(status.contains("\"type\":\"status\""));
+        assert_eq!(scope.fpga.read(700) >> 8 & 0xff, 3);
+        assert_eq!(scope.fpga.read(760), 1);
+    }
+
+    #[test]
+    fn the_supply_starts_only_from_off_or_stopped() {
+        let scope = scope();
+        assert_eq!(scope.supply_state(), "off");
+        scope.handle_command(r#"{"type":"supply_run"}"#);
+        assert_eq!(scope.fpga.read(1340), 1, "the sequencer started");
+        assert_eq!(scope.fpga.read(760), 0x3f, "the gate driver supplies asked on");
+        scope.fpga.write(1340, 6); // the sequencer at idle
+        scope.handle_command(r#"{"type":"supply_run"}"#);
+        assert_eq!(scope.fpga.read(1340), 6, "refused while idle");
+    }
+
+    #[test]
+    fn run_takes_captures() {
+        let scope = scope();
+        scope.start_threads();
+        let mut rx = scope.subscribe();
+        scope.handle_command(r#"{"type":"config","config":{"length":256}}"#);
+        scope.handle_command(r#"{"type":"run"}"#);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if let Ok(Out::Binary(m)) = rx.try_recv() {
+                let len = u32::from_le_bytes(m[..4].try_into().unwrap()) as usize;
+                let header: Value = serde_json::from_slice(&m[4..4 + len]).unwrap();
+                assert_eq!(header["length"], 256);
+                assert_eq!(m.len(), 4 + len + 256 * CHANNELS * 2);
+                return;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        panic!("no capture in 5 s");
+    }
+}
