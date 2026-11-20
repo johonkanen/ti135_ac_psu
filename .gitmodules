@@ -1,0 +1,22 @@
+[submodule "fpga/source/fpga_communication"]
+	path = fpga/source/fpga_communication
+	url = https://github.com/johonkanen/fpga_communication.git
+[submodule "fpga/source/fpga_scope"]
+	path = fpga/source/fpga_scope
+	url = https://github.com/johonkanen/fpga_scope
+[submodule "fpga/source/hVHDL_fixed_point"]
+	path = fpga/source/hVHDL_fixed_point
+	url = https://github.com/hVHDL/hVHDL_fixed_point.git
+[submodule "fpga/source/hVHDL_memory_library"]
+	path = fpga/source/hVHDL_memory_library
+	url = https://github.com/hVHDL/hVHDL_memory_library.git
+[submodule "fpga/source/hVHDL_microprogram_processor"]
+	path = fpga/source/hVHDL_microprogram_processor
+	url = https://github.com/hVHDL/hVHDL_microprogram_processor.git
+[submodule "fpga/source/hVHDL_ode"]
+	path = fpga/source/hVHDL_ode
+	url = https://github.com/hVHDL/hVHDL_ode.git
+[submodule "linux/br2-efinix"]
+	path = linux/br2-efinix
+	url = https://github.com/Efinix-Inc/br2-efinix.git
+	branch = 2025.02
