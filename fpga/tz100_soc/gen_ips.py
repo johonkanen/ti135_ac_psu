@@ -83,6 +83,21 @@ overrides["gTSE"] = {
     "RGMII_TXC_DLY": "1'b0",
 }
 
+# the scope's DMA (fpga/psu: scope_subsystem's records into the capture ring in DDR, daemon/src/capture.rs): one
+# stream input channel in direct mode around a circular buffer (self restart), 64 bit records in the PSU logic's
+# clock, as the Ti60 design's dma_scope
+overrides["dma_scope"] = {
+    "CH0_SGMode": "1'b0",
+    "CH0_SR": "1'b1",
+    "CH0_Width": "64",
+    "CH0_Input": "1'b1",
+    "CH0_Output": "1'b0",
+    "CH0_AsyncMode": "1'b1",
+    "CH0_BurstSize": "256",
+    "CH0_BufferSize": "2048",
+    "CH1_Enable": "1'b0",
+}
+
 # name in the design -> its parameters in ip_settings.py. The Efinix sources (fpga/efinix_ess) instantiate the
 # IPs by these names: tseCore.v gTSE and gTSE_1to2_switch, tz100_soc_top.v gDMA and gAXIS_1to8_switch.
 ips = {
@@ -91,6 +106,7 @@ ips = {
     "gTSE_1to2_switch": "gTSE_1to2_switch",
     "gDMA": "gDMA",
     "gAXIS_1to8_switch": "gAXIS_1to8_switch",
+    "dma_scope": "gDMA",
 }
 
 only = sys.argv[1:]

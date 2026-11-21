@@ -109,5 +109,14 @@ application FPGA image (remote update, PLAN.md). Keep the golden image at 0 writ
 
 ## 9. Power stage
 
-Only after the PSU logic is in the design (PLAN.md phase 6) and its outputs were checked on J3 with the power
-stage unpowered.
+With the PSU logic in the design (PLAN.md phase 6), before the power stage is connected or powered:
+
+- `fpga/tz100_soc/check_card_pins.py` passes (the pins against the card's PCB).
+- J3 with the power board disconnected: every gate drive (PWM_G1..G4, PWM_Q5..Q8, DAB_PWM_*) low, the gate supply
+  PWMs (PWM_TRANS1..6) off, the relays off; j3_oe_n goes low about 10 ms after configuration, high (pull-up)
+  while unconfigured and during JTAG loads.
+- psud's scope shows source names and takes captures (the generator sources); the ADCs' conversion rates in the
+  status (adc_rates, sdm_rate).
+- The supply's tests one at a time on a current-limited source, as on the Ti60 card (ti60_ac_inout_psu's
+  OPEN_ITEMS.md): gate supplies, DHB precharge, boost, output. The leg mapping follows the Ti60 card's schematic;
+  check the output's polarity against the measured current before closing the loop.

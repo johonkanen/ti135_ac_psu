@@ -24,8 +24,25 @@ peri() {
     python3 make_project.py
 }
 
+# the commit built, for the PSU logic's version register (1335): 7 hex digits of its hash, dirty when the tree had
+# changes
+build_info() {
+    local hash dirty=0
+    hash=$(git rev-parse HEAD 2>/dev/null | cut -c1-7)
+    [ -n "$hash" ] || hash=0000000
+    git diff --quiet HEAD -- .. 2>/dev/null || dirty=1
+    printf '%s\n' "-- written by build.sh: the commit this bitstream was built from" \
+        "package build_info_pkg is" \
+        "    constant build_git_hash  : natural := 16#$hash#;" \
+        "    constant build_git_dirty : natural := $dirty;" \
+        "end package build_info_pkg;" > build_info_pkg.vhd
+}
+
 compile() {
     [ -f ip/hard_soc/hard_soc.v ] || { echo "no IPs yet: ./build.sh peri" >&2; exit 1; }
+    build_info
+    rm -f outflow/tz100_soc.err.log    # Efinity writes it only on errors: no stale one
+    python3 make_project.py
     efx_run --prj tz100_soc.xml --output_dir outflow
     ls -l outflow/tz100_soc.hex outflow/tz100_soc.bit
 }

@@ -15,3 +15,4 @@ tz100_soc.sdc
 *.lock
 *.log
 __pycache__/
+build_info_pkg.vhd

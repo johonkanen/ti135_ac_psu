@@ -75,6 +75,15 @@ lib.add_source_files(psu / "scope" / "*.vhd")
 lib.add_source_files(psu / "scope" / "sim" / "*.vhd")
 lib.add_source_files(psu / "remote_update" / "*.vhd")
 lib.add_source_files(psu / "remote_update" / "sim" / "*.vhd")
+# the card's PSU logic and its register bus crossing; build_info_pkg as fpga/tz100_soc/build.sh writes it, fixed
+(Path(__file__).parent / "vunit_out").mkdir(exist_ok=True)
+build_info = Path(__file__).parent / "vunit_out" / "build_info_pkg.vhd"
+build_info.write_text("package build_info_pkg is\n    constant build_git_hash : natural := 16#1234567#;\n"
+                      "    constant build_git_dirty : natural := 0;\nend package build_info_pkg;\n")
+lib.add_source_files(build_info)
+lib.add_source_files(root / "source" / "lcd" / "lcd_font_pkg.vhd", allow_empty=True)
+lib.add_source_files(psu / "apb_cdc.vhd")
+lib.add_source_files(psu / "psu_core.vhd")
 # work.fpga_registers_pkg.<name> written as a selected name is not seen by VUnit's dependency scan
 registers_pkg = lib.get_source_file(str(psu / "fpga_registers_pkg.vhd"))
 for user in (psu / "scope" / "scope_subsystem.vhd", psu / "sim" / "fpga_registers_tb.vhd"):

@@ -75,9 +75,10 @@ for i, pad in enumerate(["GPIOB_N_27", "GPIOB_P_27", "GPIOB_N_26", "GPIOB_P_25"]
     })
     d.assign_resource(name, pad)
 
-# ---- stage B clock: PLL_BL2 on the card's third 25 MHz reference (ball L2) ----
+# ---- stage B and PSU clocks: PLL_BL2 on the card's third 25 MHz reference (ball L2) ----
 #   0 tse_emmc_fbClk 100 MHz  local feedback only (M is 1, 2 or 4: output 0 runs at 25 MHz x M)
-#   2 io_tseClk      125 MHz  Ethernet MAC and RGMII transmit
+#   2 io_tseClk      125 MHz  Ethernet MAC and RGMII transmit; the PSU logic's clock (psu_core)
+#   3 psu_clk_200    200 MHz  the PSU logic's ADCs and DHB modulator (as the Ti60's ram_clk to its io_tseClk)
 # Output 1 stays unused: it shares its slot in the bottom clock mux (GCLKMUX_B) with the global clock pin CLK1,
 # which is rgmii_rxc on the card (ball of GPIOB_P_14_CLK1_P).
 PLL = "tse_emmc_pll"
@@ -89,11 +90,12 @@ d.set_property(PLL, {
     "CLKOUT0_EN": "1", "CLKOUT0_PIN": "tse_emmc_fbClk",
     "CLKOUT1_EN": "0",
     "CLKOUT2_EN": "1", "CLKOUT2_PIN": "io_tseClk",
+    "CLKOUT3_EN": "1", "CLKOUT3_PIN": "psu_clk_200",
 }, block_type="PLL")
-d.auto_calc_pll_clock(PLL, {"CLKOUT0_FREQ": "100", "CLKOUT2_FREQ": "125"})
+d.auto_calc_pll_clock(PLL, {"CLKOUT0_FREQ": "100", "CLKOUT2_FREQ": "125", "CLKOUT3_FREQ": "200"})
 pll_clocks = d.calc_pll_clock(PLL)
 print(PLL, pll_clocks)
-assert float(pll_clocks["CLKOUT2_FREQ"]) == 125, pll_clocks
+assert (float(pll_clocks["CLKOUT2_FREQ"]), float(pll_clocks["CLKOUT3_FREQ"])) == (125, 200), pll_clocks
 
 # ---- stage C clocks: PLL_BR1 from the peripheral clock (200 MHz, core reference and feedback), as Efinix's
 # unified design makes its eMMC clocks ----
@@ -187,6 +189,70 @@ for i, pad in enumerate(["GPIOB_N_22", "GPIOB_N_24", "GPIOB_P_24", "GPIOB_P_22",
                          "GPIOB_P_23", "GPIOB_N_23", "GPIOB_N_21", "GPIOB_P_18"]):
     emmc_io(f"emmc_dat{i}", pad, "emmc_dat", suffix=f"[{i}]")
 output("emmc_rstn", "GPIOB_P_28", HSIO)
+
+# ---- the PSU logic's pins (fpga/psu/psu_core.vhd) ----
+# By the card's net names, which are the power board's J11 signals (J3 pin n = J11 pin n). The function behind
+# each net is the Ti60 card's (ti60f225_psu_control_card schematic, 2023-04-19: its FPGA pins through its
+# translators to J11), the ball the ordered card's (check_card_pins.py traces it in efinix_soc_board's PCB).
+# Outputs to J3 go through the SN74AXC8T245s (1.8 V side, A to B, enabled by j3_oe_n); the power board's 3.3 V
+# inputs and the LCD / touch are on HVIO.
+#            card net                    pad                        dir    psu_core port (Ti60 name)
+PSU_PINS = [
+    ("pwm_g1_iso",               "GPIOT_N_04",  "out"),     # grid_inu_leg1_hi
+    ("pwm_g2_iso",               "GPIOT_N_22",  "out"),     # grid_inu_leg1_low
+    ("pwm_g3_iso",               "GPIOT_N_02",  "out"),     # grid_inu_leg2_hi
+    ("pwm_g4_iso",               "GPIOT_P_19",  "out"),     # grid_inu_leg2_low
+    ("pwm_q5",                   "GPIOT_P_00",  "out"),     # output_inu_leg1_hi
+    ("pwm_q6",                   "GPIOT_N_25",  "out"),     # output_inu_leg1_low
+    ("pwm_q7",                   "GPIOT_P_01",  "out"),     # output_inu_leg2_hi
+    ("pwm_q8",                   "GPIOT_N_23",  "out"),     # output_inu_leg2_low
+    ("dab_pwm_pri_hi_iso",       "GPIOT_P_02",  "out"),     # dab_primary_hi
+    ("dab_pwm_pri_lo_iso",       "GPIOT_P_17",  "out"),     # dab_primary_low
+    ("dab_pwm_hi_sec",           "GPIOT_P_20",  "out"),     # dab_secondary_hi
+    ("dab_pwm_lo_sec",           "GPIOT_N_17",  "out"),     # dab_secondary_low
+    ("pwm_trans1_iso",           "GPIOT_N_19",  "out"),     # gate_power_pwm(1)
+    ("pwm_trans2_iso",           "GPIOT_N_37",  "out"),     # gate_power_pwm(2)
+    ("pwm_trans3_iso",           "GPIOT_N_18",  "out"),     # gate_power_pwm(3)
+    ("pwm_trans4",               "GPIOT_P_04",  "out"),     # gate_power_pwm(4)
+    ("pwm_trans5",               "GPIOT_P_23",  "out"),     # gate_power_pwm(5)
+    ("pwm_trans6",               "GPIOT_N_01",  "out"),     # gate_power_pwm(6)
+    ("gpio_bypass_rly_iso",      "GPIOT_N_24",  "out"),     # primary_bypass_relay (held off)
+    ("gpio_bypass_rly_isolated", "GPIOT_P_39",  "out"),     # secondary_bypass_relay (held off)
+    ("adclk_iso",                "GPIOT_P_34",  "out"),     # sdm_clock: the grid current's modulator
+    ("inu_adclk",                "GPIOT_P_25",  "out"),     # sdm_clock: the output current's
+    ("adclk_dab",                "GPIOT_P_18",  "out"),     # sdm_clock: the DHB current's
+    ("mdata_iso",                "GPIOR_80",    "in"),      # grid_inu_sdm_data
+    ("mdata_inu",                "GPIOR_78",    "in"),      # output_inu_sdm_data
+    ("mdata_dab",                "GPIOR_79",    "in"),      # dab_sdm_data
+    ("cs1_iso",                  "GPIOT_N_20",  "out"),     # adc_pri_cs_n (the power board's isolated ADC)
+    ("clk1_iso",                 "GPIOT_P_37",  "out"),     # adc_pri_sclk
+    ("sdata1_iso",               "GPIOR_81",    "in"),      # adc_pri_sdo
+    ("adasel0_iso",              "GPIOT_N_35",  "out"),     # adc_pri_mux(0)
+    ("adasel1_iso",              "GPIOT_N_34",  "out"),     # adc_pri_mux(1)
+    ("adasel2_iso",              "GPIOT_P_35",  "out"),     # adc_pri_mux(2)
+    ("adc_cs_n",                 "GPIOB_P_04",  "out"),     # adc_cs_n (the card's ADS7056, sec)
+    ("adc_sclk",                 "GPIOT_P_24",  "out"),     # adc_sclk
+    ("adc_sdo",                  "GPIOT_N_39",  "in"),      # adc_sdo
+    ("adbsel0",                  "GPIOT_P_22",  "out"),     # adc_mux(0) (the card's TMUX1308)
+    ("adbsel1",                  "GPIOT_P_21",  "out"),     # adc_mux(1)
+    ("adbsel2",                  "GPIOT_N_21",  "out"),     # adc_mux(2)
+    ("lcd_cs_n",                 "GPIOR_84",    "out"),     # lcd_cs
+    ("lcd_reset_n",              "GPIOR_83",    "out"),     # lcd_reset
+    ("lcd_dc",                   "GPIOL_32",    "out"),     # lcd_dc
+    ("lcd_sck",                  "GPIOL_33",    "out"),     # lcd_sck
+    ("lcd_mosi",                 "GPIOR_130",   "out"),     # lcd_mosi
+    ("lcd_led",                  "GPIOL_31",    "out"),     # lcd_led
+    ("t_cs_n",                   "GPIOL_34",    "out"),     # touch_cs
+    ("t_clk",                    "GPIOR_131",   "out"),     # touch_clk
+    ("t_din",                    "GPIOR_132",   "out"),     # touch_din
+    ("t_do",                     "GPIOL_26",    "in"),      # touch_dout
+]
+for name, pad, direction in PSU_PINS:
+    standard = HVIO if pad.startswith(("GPIOL", "GPIOR")) else HSIO
+    if direction == "out":
+        output(name, pad, standard)
+    else:
+        input_(name, pad, standard)
 
 d.save()
 print("wrote", os.path.join(HERE, PROJECT + ".peri.xml"))

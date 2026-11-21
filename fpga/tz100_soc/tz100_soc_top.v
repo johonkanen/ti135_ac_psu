@@ -10,7 +10,9 @@
 //     slot 4  0x1300000  eMMC host controller
 //     slot 5  0x1400000  eMMC control (system_reg: device and controller resets)
 //     slots 1, 3, 6, 7   (the unified design's SD host, accelerator, SDIO): not here, never accessed
-//   Ethernet DMA (gDMA) and eMMC host ADMA -> axi_interconnect_v1_1 -> the SoC's DDR master port
+//   APB slave 0 (0xe8100000, 64 kB): 0x0000..0x7fff the PSU logic's register bus (psu_core, through apb_cdc
+//               into its 125 MHz domain), 0x8000.. the scope's DMA (dma_scope), the daemon's UIO "psu" maps
+//   Ethernet DMA (gDMA), eMMC host ADMA and the scope's DMA -> axi_interconnect_v1_1 -> the SoC's DDR master port
 //   interrupts: A UART0, B SPI0, C/D GPIO0, E watchdog (hard_soc), Q/R Ethernet DMA (PLIC 17, 18),
 //               U eMMC (PLIC 21), as the unified design
 //
@@ -33,6 +35,7 @@ module tz100_soc_top (
     input           clk_200m_cal,
     input           clk90_200m,
     input           tse_emmc_fbClk,
+    input           psu_clk_200,
     input           pll_system_locked,
     input           pll_peripheral_locked,
     input           pll_tse_locked,
@@ -220,7 +223,26 @@ module tz100_soc_top (
     input  [7:0]    emmc_dat_IN_LO,
     output [7:0]    emmc_dat_OUT_HI,
     output [7:0]    emmc_dat_OUT_LO,
-    output [7:0]    emmc_dat_OE
+    output [7:0]    emmc_dat_OE,
+
+    // the PSU logic's pins (fpga/psu/psu_core.vhd), by the card's net names = the power board's J11 signals;
+    // outputs to J3 through the translators (j3_oe_n)
+    output          pwm_g1_iso, pwm_g2_iso, pwm_g3_iso, pwm_g4_iso,
+    output          pwm_q5, pwm_q6, pwm_q7, pwm_q8,
+    output          dab_pwm_pri_hi_iso, dab_pwm_pri_lo_iso, dab_pwm_hi_sec, dab_pwm_lo_sec,
+    output          pwm_trans1_iso, pwm_trans2_iso, pwm_trans3_iso, pwm_trans4, pwm_trans5, pwm_trans6,
+    output          gpio_bypass_rly_iso, gpio_bypass_rly_isolated,
+    output          adclk_iso, inu_adclk, adclk_dab,
+    input           mdata_iso, mdata_inu, mdata_dab,
+    output          cs1_iso, clk1_iso,
+    input           sdata1_iso,
+    output          adasel0_iso, adasel1_iso, adasel2_iso,
+    output          adc_cs_n, adc_sclk,
+    input           adc_sdo,
+    output          adbsel0, adbsel1, adbsel2,
+    output          lcd_cs_n, lcd_reset_n, lcd_dc, lcd_sck, lcd_mosi, lcd_led,
+    output          t_cs_n, t_clk, t_din,
+    input           t_do
 );
 
 localparam FAMILY = "TITANIUM";   // Topaz has Titanium's fabric (the FIFO and RAM primitives)
@@ -232,9 +254,10 @@ localparam TSE       = 2;
 localparam S_EMMC_HC = 4;
 localparam S_REG_SYS = 5;
 // DDR master interconnect ports
-localparam AXIM_DEV  = 2;
+localparam AXIM_DEV  = 3;
 localparam MTSE      = 0;
 localparam M_EMMC_HC = 1;
+localparam M_SCOPE   = 2;
 localparam ADMA_DATA_WIDTH = 128;
 
 // ---------------------------------------------------------------------------------------------- resets
@@ -530,12 +553,12 @@ axi4_id_seq #(
     .axi_clk        ( io_ddrMasters_0_clk ),
     .axi_rstn       ( ~io_ddrMasters_0_reset ),
     .s_axi_awaddr   ( gAXIM_s_awaddr ),
-    .s_axi_awid     ( {4'h1, 4'h0} ),
+    .s_axi_awid     ( {4'h2, 4'h1, 4'h0} ),
     .s_axi_awlen    ( gAXIM_s_awlen ),
     .s_axi_awvalid  ( gAXIM_s_awvalid ),
     .s_axi_awready  ( gAXIM_s_awready ),
     .s_axi_araddr   ( gAXIM_s_araddr ),
-    .s_axi_arid     ( {4'h1, 4'h0} ),
+    .s_axi_arid     ( {4'h2, 4'h1, 4'h0} ),
     .s_axi_arlen    ( gAXIM_s_arlen ),
     .s_axi_arvalid  ( gAXIM_s_arvalid ),
     .s_axi_arready  ( gAXIM_s_arready ),
@@ -873,6 +896,9 @@ wire        psu_apb_PSEL;
 wire        psu_apb_PENABLE;
 wire        psu_apb_PWRITE;
 wire [31:0] psu_apb_PWDATA;
+wire [31:0] psu_apb_PRDATA;
+wire        psu_apb_PREADY;
+wire        psu_apb_PSLVERROR;
 
 assign system_spi_0_io_ss[0] = spi_ss[0];
 assign axiAInterrupt         = axiAInterrupt_slb;
@@ -962,13 +988,13 @@ hard_soc u_hard_soc (
     .userInterruptC                     ( userInterruptC ),
     .userInterruptD                     ( userInterruptD ),
     .userInterruptE                     ( userInterruptE ),
-    // APB slave 0: the PSU's register bus comes here; until then it answers 0
+    // APB slave 0: the PSU's register bus and the scope's DMA
     .io_apbSlave_0_PADDR                ( psu_apb_PADDR ),
     .io_apbSlave_0_PENABLE              ( psu_apb_PENABLE ),
-    .io_apbSlave_0_PRDATA               ( 32'h0 ),
-    .io_apbSlave_0_PREADY               ( 1'b1 ),
+    .io_apbSlave_0_PRDATA               ( psu_apb_PRDATA ),
+    .io_apbSlave_0_PREADY               ( psu_apb_PREADY ),
     .io_apbSlave_0_PSEL                 ( psu_apb_PSEL ),
-    .io_apbSlave_0_PSLVERROR            ( 1'b0 ),
+    .io_apbSlave_0_PSLVERROR            ( psu_apb_PSLVERROR ),
     .io_apbSlave_0_PWDATA               ( psu_apb_PWDATA ),
     .io_apbSlave_0_PWRITE               ( psu_apb_PWRITE ),
     // APB slave 2: the Ethernet DMA's registers
@@ -1005,8 +1031,172 @@ assign userInterruptW = 1'b0;
 assign userInterruptX = 1'b0;
 
 // ---------------------------------------------------------------------------------------------- board
-// power stage outputs off: the translators to J3 disabled
-assign j3_oe_n = 1'b1;
+// ---------------------------------------------------------------------------------------------- the PSU logic
+// APB slave 0 split on address bit 15: the register bus (through the clock domain crossing) or the scope's DMA
+wire        to_dma = psu_apb_PADDR[15];
+wire [31:0] regs_PRDATA, scope_dma_PRDATA;
+wire        regs_PREADY, regs_PSLVERROR, scope_dma_PREADY, scope_dma_PSLVERROR;
+assign psu_apb_PRDATA    = to_dma ? scope_dma_PRDATA : regs_PRDATA;
+assign psu_apb_PREADY    = to_dma ? scope_dma_PREADY : regs_PREADY;
+assign psu_apb_PSLVERROR = to_dma ? scope_dma_PSLVERROR : regs_PSLVERROR;
+
+wire        bus_psel, bus_penable, bus_pwrite, bus_pready, bus_pslverror;
+wire [15:0] bus_paddr;
+wire [31:0] bus_pwdata, bus_prdata;
+
+apb_cdc #(
+    .g_addr_width ( 16 )
+) u_apb_cdc (
+    .s_clock     ( io_peripheralClk ),
+    .s_reset     ( io_peripheralReset ),
+    .s_psel      ( psu_apb_PSEL & ~to_dma ),
+    .s_penable   ( psu_apb_PENABLE ),
+    .s_pwrite    ( psu_apb_PWRITE ),
+    .s_paddr     ( {1'b0, psu_apb_PADDR[14:0]} ),
+    .s_pwdata    ( psu_apb_PWDATA ),
+    .s_prdata    ( regs_PRDATA ),
+    .s_pready    ( regs_PREADY ),
+    .s_pslverror ( regs_PSLVERROR ),
+    .m_clock     ( io_tseClk ),
+    .m_psel      ( bus_psel ),
+    .m_penable   ( bus_penable ),
+    .m_pwrite    ( bus_pwrite ),
+    .m_paddr     ( bus_paddr ),
+    .m_pwdata    ( bus_pwdata ),
+    .m_prdata    ( bus_prdata ),
+    .m_pready    ( bus_pready ),
+    .m_pslverror ( bus_pslverror )
+);
+
+wire        scope_tvalid, scope_tready, scope_tlast;
+wire [63:0] scope_tdata;
+wire [7:0]  scope_tkeep;
+wire [5:0]  gate_power_pwm;
+wire [2:0]  adc_mux, adc_pri_mux;
+wire        sdm_clock, outputs_enable;
+wire        primary_bypass_relay, secondary_bypass_relay;
+
+// the functions of the Ti60 design (psu_core's ports) on the card's nets, as the Ti60 card's schematic has them
+// (gen_peri.py PSU_PINS, checked against the ordered card by check_card_pins.py)
+psu_core u_psu_core (
+    .clock                  ( io_tseClk ),
+    .clock_200              ( psu_clk_200 ),
+    .psel                   ( bus_psel ),
+    .penable                ( bus_penable ),
+    .pwrite                 ( bus_pwrite ),
+    .paddr                  ( bus_paddr ),
+    .pwdata                 ( bus_pwdata ),
+    .prdata                 ( bus_prdata ),
+    .pready                 ( bus_pready ),
+    .pslverror              ( bus_pslverror ),
+    .scope_tvalid           ( scope_tvalid ),
+    .scope_tready           ( scope_tready ),
+    .scope_tdata            ( scope_tdata ),
+    .scope_tkeep            ( scope_tkeep ),
+    .scope_tlast            ( scope_tlast ),
+    .status_in              ( {12'h000, pll_tse_locked, emmc_pll_locked, eth_rst_n, 1'b0} ),
+    .adc_sclk               ( adc_sclk ),
+    .adc_cs_n               ( adc_cs_n ),
+    .adc_sdo                ( adc_sdo ),
+    .adc_mux                ( adc_mux ),
+    .adc_pri_sclk           ( clk1_iso ),
+    .adc_pri_cs_n           ( cs1_iso ),
+    .adc_pri_sdo            ( sdata1_iso ),
+    .adc_pri_mux            ( adc_pri_mux ),
+    .dab_primary_hi         ( dab_pwm_pri_hi_iso ),
+    .dab_primary_low        ( dab_pwm_pri_lo_iso ),
+    .dab_secondary_hi       ( dab_pwm_hi_sec ),
+    .dab_secondary_low      ( dab_pwm_lo_sec ),
+    .output_inu_leg1_hi     ( pwm_q5 ),
+    .output_inu_leg1_low    ( pwm_q6 ),
+    .output_inu_leg2_hi     ( pwm_q7 ),
+    .output_inu_leg2_low    ( pwm_q8 ),
+    .grid_inu_leg1_hi       ( pwm_g1_iso ),
+    .grid_inu_leg1_low      ( pwm_g2_iso ),
+    .grid_inu_leg2_hi       ( pwm_g3_iso ),
+    .grid_inu_leg2_low      ( pwm_g4_iso ),
+    .primary_bypass_relay   ( primary_bypass_relay ),
+    .secondary_bypass_relay ( secondary_bypass_relay ),
+    .gate_power_pwm         ( gate_power_pwm ),
+    .sdm_clock              ( sdm_clock ),
+    .grid_inu_sdm_data      ( mdata_iso ),
+    .output_inu_sdm_data    ( mdata_inu ),
+    .dab_sdm_data           ( mdata_dab ),
+    .lcd_cs                 ( lcd_cs_n ),
+    .lcd_reset              ( lcd_reset_n ),
+    .lcd_dc                 ( lcd_dc ),
+    .lcd_sck                ( lcd_sck ),
+    .lcd_mosi               ( lcd_mosi ),
+    .lcd_led                ( lcd_led ),
+    .touch_cs               ( t_cs_n ),
+    .touch_clk              ( t_clk ),
+    .touch_din              ( t_din ),
+    .touch_dout             ( t_do ),
+    .outputs_enable         ( outputs_enable )
+);
+// gate_power_pwm is (1 to 6) in VHDL: bit 5 here is supply 1
+assign {pwm_trans1_iso, pwm_trans2_iso, pwm_trans3_iso, pwm_trans4, pwm_trans5, pwm_trans6} = gate_power_pwm;
+assign gpio_bypass_rly_iso      = primary_bypass_relay;
+assign gpio_bypass_rly_isolated = secondary_bypass_relay;
+assign {adasel2_iso, adasel1_iso, adasel0_iso} = adc_pri_mux;
+assign {adbsel2, adbsel1, adbsel0} = adc_mux;
+assign adclk_iso = sdm_clock;
+assign inu_adclk = sdm_clock;
+assign adclk_dab = sdm_clock;
+
+// the J3 translators on once the PSU logic has driven its outputs for 10 ms (off while unconfigured: pull-up)
+assign j3_oe_n = ~outputs_enable;
+
+// the scope's DMA: its records into the capture ring in DDR (write only)
+dma_scope u_dma_scope (
+    .clk             ( io_ddrMasters_0_clk ),
+    .reset           ( io_ddrMasters_0_reset ),
+    .ctrl_clk        ( io_peripheralClk ),
+    .ctrl_reset      ( io_peripheralReset ),
+    .ctrl_PADDR      ( psu_apb_PADDR[13:0] ),
+    .ctrl_PREADY     ( scope_dma_PREADY ),
+    .ctrl_PENABLE    ( psu_apb_PENABLE ),
+    .ctrl_PSEL       ( psu_apb_PSEL & to_dma ),
+    .ctrl_PWRITE     ( psu_apb_PWRITE ),
+    .ctrl_PWDATA     ( psu_apb_PWDATA ),
+    .ctrl_PRDATA     ( scope_dma_PRDATA ),
+    .ctrl_PSLVERROR  ( scope_dma_PSLVERROR ),
+    .ctrl_interrupts ( ),
+    .write_awvalid   ( gAXIM_s_awvalid[M_SCOPE] ),
+    .write_awready   ( gAXIM_s_awready[M_SCOPE] ),
+    .write_awaddr    ( gAXIM_s_awaddr[M_SCOPE*32 +: 32] ),
+    .write_awregion  ( gAXIM_s_awregion[M_SCOPE*4 +: 4] ),
+    .write_awlen     ( gAXIM_s_awlen[M_SCOPE*8 +: 8] ),
+    .write_awsize    ( gAXIM_s_awsize[M_SCOPE*3 +: 3] ),
+    .write_awburst   ( gAXIM_s_awburst[M_SCOPE*2 +: 2] ),
+    .write_awlock    ( gAXIM_s_awlock[M_SCOPE*2] ),
+    .write_awcache   ( gAXIM_s_awcache[M_SCOPE*4 +: 4] ),
+    .write_awqos     ( gAXIM_s_awqos[M_SCOPE*4 +: 4] ),
+    .write_awprot    ( gAXIM_s_awprot[M_SCOPE*4 +: 3] ),
+    .write_wvalid    ( gAXIM_s_wvalid[M_SCOPE] ),
+    .write_wready    ( gAXIM_s_wready[M_SCOPE] ),
+    .write_wdata     ( gAXIM_s_wdata[M_SCOPE*128 +: 128] ),
+    .write_wstrb     ( gAXIM_s_wstrb[M_SCOPE*16 +: 16] ),
+    .write_wlast     ( gAXIM_s_wlast[M_SCOPE] ),
+    .write_bvalid    ( gAXIM_s_bvalid[M_SCOPE] ),
+    .write_bready    ( gAXIM_s_bready[M_SCOPE] ),
+    .write_bresp     ( gAXIM_s_bresp[M_SCOPE*2 +: 2] ),
+    .dat0_i_clk      ( io_tseClk ),
+    .dat0_i_reset    ( ~pll_tse_locked ),
+    .dat0_i_tvalid   ( scope_tvalid ),
+    .dat0_i_tready   ( scope_tready ),
+    .dat0_i_tdata    ( scope_tdata ),
+    .dat0_i_tkeep    ( scope_tkeep ),
+    .dat0_i_tdest    ( 4'h0 ),
+    .dat0_i_tlast    ( scope_tlast )
+);
+// it only writes: its read channel idle
+assign gAXIM_s_arvalid[M_SCOPE]           = 1'b0;
+assign gAXIM_s_araddr[M_SCOPE*32 +: 32]   = 32'h0;
+assign gAXIM_s_arlen[M_SCOPE*8 +: 8]      = 8'h0;
+assign gAXIM_s_rready[M_SCOPE]            = 1'b1;
+assign gAXIM_s_awprot[M_SCOPE*4 + 3]      = 1'b0;
+assign gAXIM_s_awlock[M_SCOPE*2 + 1]      = 1'b0;
 
 // LED0 blinks at 1.5 Hz from the peripheral clock (configured, PLL_BL1 running); LED1 is GPIO0 bit 0
 reg [26:0] blink_counter = 27'd0;

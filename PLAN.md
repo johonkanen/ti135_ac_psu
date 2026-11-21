@@ -129,9 +129,31 @@ brought up step by step: each step has a test that runs on the bench.
    (reserved 64 MB at 0x3c000000).
    Not ported yet: the face panel (panel.c: LCD text, buttons, touch calibration), /update (the Linux update
    scheme: FPGA application image in flash, root filesystem on the eMMC), the network and crash counters.
-6. **PSU FPGA design**: `fpga/psu/reference_ti60_top.vhd` becomes the card's top level: the Ti60 pins mapped to the
-   card's pin plan names (J3 through the translators, ADC, LCD/touch on HVIO), the APB bridge to the hard SoC, the
-   scope DMA writing a ring in reserved DDR. Gate outputs safe while unconfigured and while the CPU is not up.
+6. **PSU FPGA design** (builds 2026-11-20): `fpga/psu/psu_core.vhd` is the Ti60 top level's power supply half
+   (scope, ADCs and sigma-delta, gate supplies, DHB test / control / protection, scaler, output bridge, observer
+   and control processor, waveform player, input boost, LCD, touch, sequencer, panel stop, version register), the
+   same register map. In `tz100_soc_top.v`: APB slave 0 split on address bit 15, the lower half through
+   `fpga/psu/apb_cdc.vhd` (200 MHz SoC side to the 125 MHz logic) into psu_core's apb_bus_bridge, the upper half
+   the scope's DMA (`dma_scope`, efx_dma: one 64 bit stream channel, direct mode, self restart, as the Ti60's)
+   writing the capture ring through the DDR master interconnect (third port). Clocks: io_tseClk 125 MHz and
+   psu_clk_200 200 MHz, both PLL_BL2 (outputs 2, 3). The J3 translators enabled (j3_oe_n low) 10 ms after the
+   logic starts.
+   **Pins from the actual hardware**: the function behind each J11 signal from the Ti60 card's schematic
+   (ti60f225_psu_control_card, 2023-04-19: grid legs PWM_G1/G2 and G3/G4, output legs PWM_Q5/Q6 and Q7/Q8,
+   gate supplies PWM_TRANS1..6, sigma-delta ISO = grid, INU = output, DAB; pri ADC = the power board's isolated
+   CS1/CLK1/SDATA1/ADASEL, sec = the card's ADS7056 with ADBSEL); the ball of each from the ordered card's PCB:
+   `fpga/tz100_soc/check_card_pins.py` traces every net of `gen_peri.py`'s PSU_PINS in efinix_soc_board's
+   ti135_card.kicad_pcb from J3 / J5 / the ADC through the translators to U501 and checks the translators'
+   direction and OE (48 pins, 0 problems). Differences from the Ti60 card: the touch data out on T_DO (the Ti60
+   read it on T_IRQ through a flywire), the three sigma-delta clocks on their own pins from one clock.
+   `psu_core_tb` (APB at 200 MHz through apb_cdc into psu_core: register writes and reads, the version and the
+   scope's information registers, the gate drives low): pass; 168 of 168 testbenches. Tz100N484 C3: timing met
+   (the PSU logic's 125 MHz domain 157 MHz possible, worst setup slack +0.59 ns, hold +0.026 ns); 23 % of the
+   logic, 39 % of the memory blocks, 15 % of the DSPs. **The bitstream is 5.89 MB of the 6 MB below OpenSBI at
+   0x600000**: the flash layout gets tight as logic grows (a larger golden partition moves OpenSBI and U-Boot,
+   which the on-chip boot loader, U-Boot and the device tree all name).
+   Not in yet: the remote update (internal reconfiguration, registers at 800; the Tz100's oscillator and
+   reconfiguration blocks), the relays (held off as on the Ti60).
 7. **Bring-up on the card** (`BRINGUP.md`, written in phase 2-4): rails and sequencing, JTAG ID, flash, DDR
    calibration, U-Boot, Linux, Ethernet, eMMC, ADCs, header I/O, then the power stage.
 8. **Stream rate**: measure (c) on the card; if short of 62.5 MB/s, (a).
