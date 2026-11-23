@@ -64,6 +64,7 @@ async fn ws(State(web): State<Web>, upgrade: WebSocketUpgrade) -> Response {
 
 async fn client(scope: Arc<Scope>, socket: WebSocket) {
     let mut rx = scope.subscribe();
+    let _client = scope.client();
     let (mut sink, mut stream) = socket.split();
     if sink.send(Message::Text(scope.hello().into())).await.is_err() {
         return;

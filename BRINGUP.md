@@ -136,6 +136,11 @@ With the PSU logic in the design (PLAN.md phase 6), before the power stage is co
   while unconfigured and during JTAG loads.
 - psud's scope shows source names and takes captures (the generator sources); the ADCs' conversion rates in the
   status (adc_rates, sdm_rate).
+- The face panel (J5): the LCD shows the title, link, address, state, psud's and the FPGA's commits. Touching
+  shows "touch raw x y" until calibrated: send `{"type": "touch_calibrate"}` on /ws (the browser console on the
+  scope page: `send({type: 'touch_calibrate'})`), touch and hold each "+", the result in
+  pixels of error; then the touch row in pixels, START green with the supply off. STOP pressed: "stopped
+  (panel)", the presses counter in the status's touch (its last number) up.
 - The supply's tests one at a time on a current-limited source, as on the Ti60 card (ti60_ac_inout_psu's
   OPEN_ITEMS.md): gate supplies, DHB precharge, boost, output. The leg mapping follows the Ti60 card's schematic;
   check the output's polarity against the measured current before closing the loop.

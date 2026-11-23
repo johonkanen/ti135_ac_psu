@@ -11,6 +11,7 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -22,6 +23,7 @@ use tokio::sync::broadcast;
 use crate::capture::{CLOCK_HZ, Capture, NotYet};
 use crate::config::{CHANNELS, MAX_LENGTH, Mode, ScopeConfig};
 use crate::fpga::{self, ADCS, Fpga, WAVEFORM_POINTS};
+use crate::panel::Touch;
 
 /// a page redraws at most this often anyway
 const DISPLAY_INTERVAL: Duration = Duration::from_millis(33);
@@ -73,8 +75,19 @@ struct State {
     stream_end: &'static str,
 }
 
+pub struct ClientGuard(Arc<Scope>);
+
+impl Drop for ClientGuard {
+    fn drop(&mut self) {
+        self.0.clients.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
 pub struct Scope {
     pub fpga: Fpga,
+    /// the face panel's touch screen calibration (panel.rs)
+    pub touch: Touch,
+    clients: AtomicUsize,
     pub capture: Mutex<Box<dyn Capture>>,
     state: Mutex<State>,
     names: Vec<String>,
@@ -98,6 +111,8 @@ impl Scope {
         let now = Instant::now();
         let scope = Scope {
             fpga,
+            touch: Touch::default(),
+            clients: AtomicUsize::new(0),
             capture: Mutex::new(capture),
             state: Mutex::new(State {
                 config,
@@ -143,6 +158,16 @@ impl Scope {
 
     pub fn subscribe(&self) -> broadcast::Receiver<Out> {
         self.tx.subscribe()
+    }
+
+    /// a /ws client for as long as the guard lives (the face panel shows how many)
+    pub fn client(self: &Arc<Scope>) -> ClientGuard {
+        self.clients.fetch_add(1, Ordering::Relaxed);
+        ClientGuard(self.clone())
+    }
+
+    pub fn client_count(&self) -> usize {
+        self.clients.load(Ordering::Relaxed)
     }
 
     fn send_all(&self, out: Out) {
@@ -238,6 +263,7 @@ impl Scope {
         }
         let boost = f.boost_state();
         let touch = f.touch_state();
+        let pixels = self.touch.pixels(touch).unwrap_or((-1, -1));
         let message = json!({
             "type": "status",
             "state": s.state,
@@ -263,8 +289,9 @@ impl Scope {
             "waveform": [s.waveform_loaded, f.waveform_status()],
             "boost": [boost[0], f.boost_value(0), f.boost_value(1), f.boost_value(2), f.boost_value(3),
                       f.boost_value(4), f.boost_value(5), f.boost_value(6), boost[1]],
-            // the face panel (its touch to pixels and calibration) is not ported yet: no position
-            "touch": [touch[0], touch[1], touch[2], touch[3], -1, -1, 0, f.touch_presses()],
+            // touch_reader's state, the touch in pixels through the face panel's calibration (none: -1)
+            "touch": [touch[0], touch[1], touch[2], touch[3], pixels.0, pixels.1, self.touch.calibrating() as u32,
+                      f.touch_presses()],
             "supply": self.supply_state(),
             "gate_power": s.config.gate_power,
             "sequencer": f.sequencer_state(),
@@ -443,7 +470,7 @@ impl Scope {
             "supply_stop" => self.supply_stop(),
             "dhb_clear_trip" => f.dhb_clear_trips(),
             "dhb_stop" => f.dhb_stop(),
-            "touch_calibrate" => eprintln!("psud: touch calibration: the face panel is not ported yet"),
+            "touch_calibrate" => self.touch.request_calibration(),
             _ => {}
         }
         drop(s);
@@ -453,8 +480,7 @@ impl Scope {
         self.broadcast_status();
     }
 
-    /// the face panel's buttons (START, OUTPUT on and off), once the panel is ported
-    #[allow(dead_code)]
+    /// the face panel's buttons (START, OUTPUT on and off)
     pub fn panel_command(&self, kind: &str) {
         let mut s = self.state.lock().unwrap();
         match kind {

@@ -127,8 +127,8 @@ brought up step by step: each step has a test that runs on the bench.
    daemon/rust-toolchain.toml), started by S90psud; pages in /usr/share/psud/web, settings and uploads in
    /var/lib/psud. Device tree: UIO `psu` (APB slave 0: registers 0..0x7fff, scope DMA 0x8000) and `scope-ring`
    (reserved 64 MB at 0x3c000000).
-   Not ported yet: the face panel (panel.c: LCD text, buttons, touch calibration), Linux / psud updates (root
-   filesystem on the eMMC), the network and crash counters. The FPGA's /update: phase 6b.
+   Not ported yet: Linux / psud updates (root filesystem on the eMMC), the network and crash counters. The FPGA's
+   /update: phase 6b; the face panel: 6c.
 6. **PSU FPGA design** (builds 2026-11-20): `fpga/psu/psu_core.vhd` is the Ti60 top level's power supply half
    (scope, ADCs and sigma-delta, gate supplies, DHB test / control / protection, scaler, output bridge, observer
    and control processor, waveform player, input boost, LCD, touch, sequencer, panel stop, version register), the
@@ -172,6 +172,19 @@ brought up step by step: each step has a test that runs on the bench.
    +0.26 ns, hold +0.022 ns). **To check on the card**: that a reconfiguration restarts the hard SoC (Efinix's
    documents say nothing about the hard SoC and internal reconfiguration; its boot loader is in the bitstream),
    and Linux's boot time against the 180 s fallback.
+6c. **Face panel** (2026-11-23): psud `panel.rs`, the port of panel.c, a thread of 50 ms ticks. The LCD's text
+   (lcd_display, registers 1300): the title, the link, its speed and the /ws clients, the address (the first
+   IPv4 interface other than loopback, getifaddrs; carrier and speed from /sys/class/net), the supply's state and
+   DC links, the last touch (pixels, or raw without a calibration), the commits of psud (`build.rs`: git hash, "+"
+   for a changed tree) and of the FPGA image with its role (golden / app / fallback, from update.rs); a changed
+   line rewritten, the screen redrawn. The touch calibration (`{"type": "touch_calibrate"}` on /ws, as on the
+   Ti60: four "+" targets, a least squares affine fit, kept in /var/lib/psud/.touch_calibration), the STOP
+   button's area through it into touch_reader (the STOP itself is the FPGA's alone), START and OUTPUT
+   (lcd_display's buttons 1 and 2: two looks 50 ms apart, then a release; grey when they would do nothing; a start
+   from the panel keeps the watchdogs kicked). The status message's touch now carries the pixels and the
+   calibrating flag. Tests: 5 unit tests on a register bus that keeps the LCD's text as a screen (the screen's
+   lines, a calibration by simulated touches on a controller with swapped and mirrored axes: fit, file, STOP area
+   in raw readings, button colours; giving up after 30 s; START taken once per press); the end-to-end test passes.
 7. **Bring-up on the card** (`BRINGUP.md`, written in phase 2-4): rails and sequencing, JTAG ID, flash, DDR
    calibration, U-Boot, Linux, Ethernet, eMMC, ADCs, header I/O, then the power stage.
 8. **Stream rate**: measure (c) on the card; if short of 62.5 MB/s, (a).

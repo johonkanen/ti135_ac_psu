@@ -1,6 +1,7 @@
 //! psud: the Tz100 card's PSU daemon. Serves the pages (the oscilloscope, data collection, waveform and update
 //! pages of web/), the scope and the supply over the pages' /ws WebSocket and the stream on port 5004, from the
-//! PSU logic's registers (fpga/psu, UIO "psu") and the scope's capture ring in DDR (UIO "scope-ring").
+//! PSU logic's registers (fpga/psu, UIO "psu") and the scope's capture ring in DDR (UIO "scope-ring"), and keeps
+//! the face panel's LCD and touch screen (panel.rs).
 //! The port of ti60_ac_inout_psu's Zephyr firmware (firmware/apps/scope) to Linux.
 //!
 //!   psud [--sim] [--http ADDRESS] [--stream ADDRESS] [--web DIR] [--files DIR] [--flash DIR]
@@ -17,6 +18,7 @@ mod bus;
 mod capture;
 mod config;
 mod fpga;
+mod panel;
 mod scope;
 mod stream;
 mod update;
@@ -114,6 +116,8 @@ async fn main() {
 
     let scope = scope::Scope::new(Fpga::new(bus), capture, o.files_dir.join(".scope_settings.json"));
     scope.start_threads();
+    panel::Panel::new(scope.clone(), Some(update.clone()), o.files_dir.join(".touch_calibration"), panel::card_net)
+        .start();
 
     let web = web::router(web::Web {
         scope: scope.clone(), update, web_dir: o.web_dir.clone(), files_dir: o.files_dir,

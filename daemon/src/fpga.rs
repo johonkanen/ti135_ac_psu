@@ -35,12 +35,10 @@ const OBSERVER: u32 = 1160;
 const CONTROL: u32 = 1180;
 const WAVEFORM: u32 = 1200;
 const BOOST: u32 = 1260;
-#[allow(dead_code)] // the face panel's (panel.c), not ported yet
 const LCD: u32 = 1300;
 const TOUCH: u32 = 1320;
 const FPGA_VERSION: u32 = 1335;
 const SEQUENCER: u32 = 1340;
-#[allow(dead_code)]
 const LCD_BUTTONS: u32 = 1360;
 
 const ADC_CONTROL: u32 = 0;
@@ -435,27 +433,23 @@ impl Fpga {
     }
 
     // ---------------------------------------------------------------- LCD and touch (lcd_display.vhd, touch_reader.vhd)
-    // the face panel (panel.c) is not ported yet: its drawing and buttons are kept for it
+    // the face panel's (panel.rs)
 
-    #[allow(dead_code)]
     pub fn lcd_text(&self, place: u32, text: &str) {
         for (n, byte) in text.bytes().enumerate() {
             self.write(LCD + 4, (place + n as u32) << 16 | byte as u32);
         }
     }
 
-    #[allow(dead_code)]
     pub fn lcd_draw(&self) {
         self.write(LCD, 2);
     }
 
-    #[allow(dead_code)]
     pub fn lcd_cols(&self) -> u32 {
         self.read(LCD + 7) & 0xff
     }
 
     /// button 0 at the LCD's registers 8..13, buttons 1 and 2 from 1360
-    #[allow(dead_code)]
     pub fn lcd_button(&self, button: u32, area: [u32; 4], text_rgb: u32, background_rgb: u32) {
         let base = if button == 0 { LCD + 8 } else { LCD_BUTTONS + 6 * (button - 1) };
         for (r, a) in area.iter().enumerate() {
@@ -465,7 +459,6 @@ impl Fpga {
         self.write(base + 5, background_rgb);
     }
 
-    #[allow(dead_code)]
     pub fn touch_button(&self, x_from: u32, x_to: u32, y_from: u32, y_to: u32) {
         self.write(TOUCH + 7, x_from);
         self.write(TOUCH + 8, x_to);
