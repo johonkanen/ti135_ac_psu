@@ -254,5 +254,16 @@ for name, pad, direction in PSU_PINS:
     else:
         input_(name, pad, standard)
 
+# ---- internal reconfiguration (remote update, fpga/psu/remote_update): the FPGA reloads itself from image
+# CBSEL of the flash (golden at 0, application at 0x800000, make_images.py). Its clock at most 100 MHz: the
+# high precision oscillator at 10 MHz (its ENA held high by the top level). On a failed image the FPGA retries
+# REMOTE_UPDATE_RETRIES times, then loads the golden image with cfg_ERROR set.
+d.create_block("osc", block_type="OSC")
+d.assign_resource("osc", "OSC_0", block_type="OSC")
+d.set_property("osc", {"FREQ": "10", "CLKOUT_PIN": "cfg_clk", "ENA_PIN": "osc_ena"}, block_type="OSC")
+for key, value in [("RECONFIG_EN", "1"), ("CLK_PIN", "cfg_clk"), ("CBSEL_PIN", "cfg_CBSEL"),
+                   ("ENA_PIN", "cfg_ENA"), ("CONFIG_PIN", "cfg_CONFIG"), ("ERROR_PIN", "cfg_ERROR")]:
+    d.set_device_property("cfg", key, value, "RU")
+
 d.save()
 print("wrote", os.path.join(HERE, PROJECT + ".peri.xml"))

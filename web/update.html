@@ -3,29 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ti60 Update</title>
+<title>Tz100 Update</title>
 <link rel="stylesheet" href="scope.css">
 </head>
 <body>
 <header>
-  <h1>Ti60 Update</h1>
+  <h1>Tz100 Update</h1>
   <nav><a href="index.html">Scope</a> · <a href="collect.html">Data collection</a> · <a href="waveform.html">Waveform</a></nav>
 </header>
 <main class="page">
   <section>
-    <h2>Firmware</h2>
-    <p class="note">The image goes into the slot that is not running and is checked before
-      the board boots it; until then the old one stays the one that boots, so a failed upload
-      or a power cut leaves the board running as before. Takes zephyr.bin of the scope app
-      (build/scope_psu/zephyr/zephyr.bin), the loader (build/loader/loader.bin) or an FPGA
-      image (fpga/tsemac_soc/images/application_update.bin).</p>
-    <p class="note">FPGA: the golden image at power-up switches to the application image, which
-      an upload replaces. A new application image is tried once and counts as working after it
-      has run 10 s; if it fails to load or hangs, the golden image stays (after a power cycle
-      for a hang), and it can take another upload. The golden image itself is never written
-      over the network.</p>
+    <h2>FPGA</h2>
+    <p class="note">Takes the FPGA application image, fpga/tz100_soc/images/application_update.bin. It goes into
+      the flash's application partition and is checked; then the FPGA reloads from it and the card restarts
+      (Linux too, about a minute). The golden image at power-up switches to the application image, which an
+      upload replaces. A new application image is tried once and counts as working 10 s after its network has
+      served a request; if it fails to load or hangs, the golden image comes back (by itself within 3 minutes for
+      a hang) and the card takes another upload. The golden image itself is never written over the network.
+      Linux and psud (on the eMMC) are not updated here.</p>
     <div id="fpga" class="status"></div>
-    <table id="slots">
+    <table id="slots" hidden>
       <thead><tr><th>Slot</th><th>State</th><th>Sequence</th><th>Size</th><th>CRC-32</th></tr></thead>
       <tbody></tbody>
     </table>

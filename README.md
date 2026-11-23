@@ -29,8 +29,10 @@ generator), nvc and VUnit for the testbenches.
 
 ## FPGA
 
-In `fpga/tz100_soc`: `./build.sh` (the interface project, the IPs and the bitstream; `./build.sh ips` once first
-generates all IPs, about 8 minutes). The bitstream is `outflow/tz100_soc.hex`.
+In `fpga/tz100_soc`: `./build.sh` (the interface project, the IPs, the golden and application images at once and
+the flash images; `./build.sh ips` once first generates all IPs, about 8 minutes). In `images/`: `golden.bit` and
+`application.bit` (JTAG), `flash.hex` (`bringup/flash.sh`), `application_update.bin` (the update page).
+`./build.sh compile` rebuilds the application image only, `./build.sh images` the flash images.
 
 ## Linux
 

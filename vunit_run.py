@@ -79,7 +79,9 @@ lib.add_source_files(psu / "remote_update" / "sim" / "*.vhd")
 (Path(__file__).parent / "vunit_out").mkdir(exist_ok=True)
 build_info = Path(__file__).parent / "vunit_out" / "build_info_pkg.vhd"
 build_info.write_text("package build_info_pkg is\n    constant build_git_hash : natural := 16#1234567#;\n"
-                      "    constant build_git_dirty : natural := 0;\nend package build_info_pkg;\n")
+                      "    constant build_git_dirty : natural := 0;\n"
+                      "    constant image_role : natural := 1;\n"
+                      "    constant image_fallback_seconds : natural := 180;\nend package build_info_pkg;\n")
 lib.add_source_files(build_info)
 lib.add_source_files(root / "source" / "lcd" / "lcd_font_pkg.vhd", allow_empty=True)
 lib.add_source_files(psu / "apb_cdc.vhd")

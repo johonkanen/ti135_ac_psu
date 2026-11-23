@@ -4,14 +4,16 @@ The order to wake the card up in, each step with what to look for. The board-lev
 CRESET_N) come from `efinix_soc_board` (STATUS.md, ORDER_CHECKLIST.md); this file starts at the FPGA.
 **Keep the power stage off (baseboard unpowered or disconnected) until step 9.**
 
-Builds: `fpga/tz100_soc/build.sh` (bitstream `outflow/tz100_soc.{bit,hex}`), `linux/build.sh` (images in
+Builds: `fpga/tz100_soc/build.sh` (the golden and application images and the flash image in `images/`),
+`linux/build.sh` (images in
 `linux/output/images/`). The JTAG cable is set with `JTAG_URL` (Efinity: `ftdi_program.py -l` lists cables).
 Console: the card's FPGA UART, 115200 8N1.
 
 ## 1. Power and JTAG
 
 - Rails and sequence as the board repo's checklist; CDONE low, CRESET_N released.
-- `bringup/load.sh` loads the bitstream over JTAG. The programmer must find IDCODE **0x006C9A79** (Tz100).
+- `bringup/load.sh` loads the golden image over JTAG (the application image would go back to the golden one
+  from the flash after 180 s without psud). The programmer must find IDCODE **0x006C9A79** (Tz100).
 - **LED0 blinks at 1.5 Hz**: configuration done, PLL_BL1 (ref R3) runs, the fabric clocks. It does not need the
   hard SoC or the DDR.
 - J3 translators stay disabled (`j3_oe_n` high): the gate drive outputs on J3 must not toggle.
@@ -34,8 +36,9 @@ OpenSBI: flash 0x600000 -> 0x02000000
 
 ## 3. The SPI flash
 
-`bringup/flash.sh` writes the bitstream at 0 and OpenSBI + U-Boot at 0x600000 (`flash_boot.bin`), through Efinix's
-flash loader for the Tz100 (`pgm/fli/topaz/u006C9A79.bit`), then loads the design. From now on the card boots
+`bringup/flash.sh` writes `images/flash.hex` (the golden image at 0, the application image at 0x800000, psud's
+record of it at 0xe00000) and OpenSBI + U-Boot at 0x600000 (`flash_boot.bin`), through Efinix's flash loader for
+the Tz100 (`pgm/fli/topaz/u006C9A79.bit`), then loads the golden image. From now on the card boots
 without JTAG: power-cycle and watch the console.
 
 ## 4. DDR, OpenSBI, U-Boot
@@ -104,8 +107,24 @@ Linux mounts `/dev/mmcblk0p2`. The eMMC runs HS200 at most (no data strobe for H
 
 ## 8. Updates without JTAG
 
-From U-Boot or Linux, the flash partitions are writable (`sf update`, `flashcp`): the boot images and, later, the
-application FPGA image (remote update, PLAN.md). Keep the golden image at 0 written only over JTAG.
+The FPGA's remote update (PLAN.md phase 6b, `daemon/src/update.rs`), in this order:
+
+- Golden image from the flash at power-up: `/var/log/psud.log` says "golden FPGA image: switching to application
+  image 1, a first try", and the console shows **the boot loader, OpenSBI, U-Boot and Linux again**: the internal
+  reconfiguration restarts the hard SoC. If Linux hangs instead (the SoC not restarted), the scheme needs a
+  reset of the SoC around the reconfiguration: stop here.
+- The application image: `curl http://<card>/update` shows `"role":"application"` and the fallback seconds
+  counting down until the first request, then 10 s later the image confirmed and `fallback_s` 0. Time Linux's
+  boot to psud: it must stay well within the 180 s fallback (`FALLBACK_SECONDS` in `fpga/tz100_soc/build.sh`).
+- An upload from the update page (`images/application_update.bin`): written, the card restarts on it.
+- A hang: stop psud before its confirmation (`/etc/init.d/S90psud stop` within 10 s of the first request); 180 s
+  after the start the FPGA goes back to the golden image, which then stays ("tried and never confirmed").
+- A bad image (the application partition corrupted on purpose: zeros over its first 4 kB, `dd if=/dev/zero
+  of=/dev/mtdN bs=4k count=1` on fpga_application, mtdN from /proc/mtd):
+  the FPGA retries, then loads the golden image with its error flag; GET /update shows `"fell_back":true`.
+
+U-Boot and Linux can write the other partitions (`sf update`, `flashcp`): the boot images. The golden image at 0
+is written only over JTAG.
 
 ## 9. Power stage
 

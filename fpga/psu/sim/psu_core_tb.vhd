@@ -31,6 +31,8 @@ architecture vunit_simulation of psu_core_tb is
     signal gates : std_logic_vector(11 downto 0);
     signal gate_power_pwm : std_logic_vector(1 to 6);
     signal outputs_enable : std_logic;
+    signal cfg_CBSEL : std_logic_vector(1 downto 0);
+    signal cfg_ENA, cfg_CONFIG : std_logic;
 
 begin
 
@@ -86,6 +88,15 @@ begin
         read_register(1335, value);
         check_equal(value mod 2**28, 16#1234567#, "version");
 
+        -- the remote update (800): "RU", the application role of the testbench's build_info_pkg, its fallback timer
+        -- running with 180 s
+        read_register(800, value);
+        check_equal(value, 16#5255_0001#, "remote update role");
+        read_register(803, value);
+        check_equal(value mod 2, 1, "fallback timer runs");
+        check_equal(value / 2**16, 180, "fallback seconds");
+        check_equal(cfg_CONFIG, '0', "no reconfiguration");
+
         -- registers of several blocks written and read back through the crossing
         write_register(1101, 16#0001_2345#);            -- DHB control's kp
         read_register(1101, value);
@@ -135,7 +146,8 @@ begin
         sdm_clock => open, grid_inu_sdm_data => '0', output_inu_sdm_data => '0', dab_sdm_data => '0',
         lcd_cs => open, lcd_reset => open, lcd_dc => open, lcd_sck => open, lcd_mosi => open, lcd_led => open,
         touch_cs => open, touch_clk => open, touch_din => open, touch_dout => '0',
-        outputs_enable => outputs_enable
+        outputs_enable => outputs_enable,
+        cfg_CBSEL => cfg_CBSEL, cfg_ENA => cfg_ENA, cfg_CONFIG => cfg_CONFIG, cfg_ERROR => '0'
     );
 
 end vunit_simulation;

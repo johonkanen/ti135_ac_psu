@@ -4,8 +4,14 @@
 #                           blocks), bootloader/build.sh (the on-chip boot loader), fix_peri.py (DDR swizzle and
 #                           drive, boot loader, design check, constraints), make_project.py
 #   ./build.sh ips [ip]  -> regenerate the IPs only
-#   ./build.sh compile   -> synthesis, place and route, bitstream: outflow/tz100_soc.{hex,bit}
-#   ./build.sh           -> peri, then compile
+#   ./build.sh compile   -> synthesis, place and route, bitstream of the application image: images/application.*
+#   ./build.sh golden    -> the same for the golden image: images/golden.{hex,bit}
+#   ./build.sh images    -> make_images.py: images/flash.hex (both images and the state record, for
+#                           bringup/flash.sh) and images/application_update.bin (for psud's /update)
+#   ./build.sh both      -> both images at once, then images
+#   ./build.sh           -> peri, then both
+# The two images are the same design, built as golden (flash 0, loaded at power-up, written only over JTAG) or
+# application (flash 0x800000, replaced over the network): fpga/psu/remote_update, daemon/src/update.rs.
 set -e
 cd "$(dirname "$0")"
 
@@ -24,33 +30,58 @@ peri() {
     python3 make_project.py
 }
 
-# the commit built, for the PSU logic's version register (1335): 7 hex digits of its hash, dirty when the tree had
-# changes
-build_info() {
-    local hash dirty=0
+# the image of a role (fpga/psu/remote_update): its build_info_pkg (the commit built, for the version register 1335:
+# 7 hex digits of its hash, dirty when the tree had changes; the role; the application's fallback time), its
+# interface file and project (make_project.py)
+FALLBACK_SECONDS=180    # Linux and psud up and serving within this, or the application image goes back to golden
+project_of() {
+    local role=$1 number=0 fallback=0 hash dirty=0
+    [ "$role" = application ] && { number=1; fallback=$FALLBACK_SECONDS; }
     hash=$(git rev-parse HEAD 2>/dev/null | cut -c1-7)
     [ -n "$hash" ] || hash=0000000
     git diff --quiet HEAD -- .. 2>/dev/null || dirty=1
-    printf '%s\n' "-- written by build.sh: the commit this bitstream was built from" \
+    printf '%s\n' "-- written by build.sh: the image this bitstream is and the commit it was built from" \
         "package build_info_pkg is" \
         "    constant build_git_hash  : natural := 16#$hash#;" \
         "    constant build_git_dirty : natural := $dirty;" \
-        "end package build_info_pkg;" > build_info_pkg.vhd
+        "    constant image_role : natural := $number;  -- $role" \
+        "    constant image_fallback_seconds : natural := $fallback;" \
+        "end package build_info_pkg;" > "build_info_pkg_$role.vhd"
+    sed -e "s/name=\"tz100_soc\"/name=\"tz100_soc_$role\"/" tz100_soc.peri.xml > "tz100_soc_$role.peri.xml"
+    python3 make_project.py "$role"
 }
 
 compile() {
+    local role=$1
     [ -f ip/hard_soc/hard_soc.v ] || { echo "no IPs yet: ./build.sh peri" >&2; exit 1; }
-    build_info
-    rm -f outflow/tz100_soc.err.log    # Efinity writes it only on errors: no stale one
-    python3 make_project.py
-    efx_run --prj tz100_soc.xml --output_dir outflow
-    ls -l outflow/tz100_soc.hex outflow/tz100_soc.bit
+    project_of "$role"
+    rm -f "outflow_$role/tz100_soc_$role.err.log"    # Efinity writes it only on errors: no stale one
+    efx_run --prj "tz100_soc_$role.xml" --output_dir "outflow_$role"
+    mkdir -p images
+    cp "outflow_$role/tz100_soc_$role.hex" "images/$role.hex"
+    cp "outflow_$role/tz100_soc_$role.bit" "images/$role.bit"
+    ls -l "images/$role.hex" "images/$role.bit"
+}
+
+# both roles at once, each in its own log
+compile_both() {
+    local start status=0 golden application
+    start=$(date +%s)
+    compile golden > build_golden.log 2>&1 & golden=$!
+    compile application > build_application.log 2>&1 & application=$!
+    wait $golden || { echo "the golden image failed: build_golden.log" >&2; status=1; }
+    wait $application || { echo "the application image failed: build_application.log" >&2; status=1; }
+    [ $status = 0 ] || exit 1
+    echo "both images in $(( $(date +%s) - start )) s"
 }
 
 case "$1" in
 peri) peri ;;
 ips) shift; python3 gen_ips.py "$@" ;;
-compile) compile ;;
-"") peri; compile ;;
+compile) compile application ;;
+golden) compile golden ;;
+both) compile_both; python3 make_images.py ;;
+images) python3 make_images.py ;;
+"") peri; compile_both; python3 make_images.py ;;
 *) echo "unknown command: $1" >&2; exit 1 ;;
 esac

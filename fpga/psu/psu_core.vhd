@@ -22,7 +22,8 @@ library ieee;
 -- Register blocks (fpga_registers_pkg): scope 600, ADCs 700 (sec) and 720 (pri), sigma-delta 740, gate driver
 -- supplies 760, DHB test 780, scaler 900, DHB control 1100, protection 1120, output bridge 1140, observer 1160,
 -- output control 1180, waveform 1200, input boost 1260, LCD 1300, touch 1320, version 1335, sequencer 1340, LCD
--- buttons 1360. The remote update block (800) is not here yet.
+-- buttons 1360, remote update 800 (remote_update/remote_update.vhd: the golden or application image, from
+-- build_info_pkg's image_role, and switching between them through the FPGA's internal reconfiguration, cfg_*).
 --
 -- Clocks: clock 125 MHz (the scope, the register bus, the controls, as the Ti60's io_tseClk), clock_200 200 MHz
 -- from the same PLL (the ADCs, 50 MHz SCLK; the DHB's modulator, 150 kHz with 100 ns dead time).
@@ -77,6 +78,12 @@ entity psu_core is
 
         -- the J3 translators may be enabled
         ;outputs_enable : out std_logic
+
+        -- the FPGA's internal reconfiguration (remote update): levels, steady long before they matter
+        ;cfg_CBSEL  : out std_logic_vector(1 downto 0)
+        ;cfg_ENA    : out std_logic
+        ;cfg_CONFIG : out std_logic
+        ;cfg_ERROR  : in std_logic
     );
 end entity psu_core;
 
@@ -132,6 +139,7 @@ architecture rtl of psu_core is
     signal panel_stop, panel_stopping, panel_stop_dhb : boolean := false;
     signal touch_stop           : boolean;
     signal bus_from_sequencer   : fpga_interconnect_record := init_fpga_interconnect;
+    signal bus_from_update      : fpga_interconnect_record := init_fpga_interconnect;
     signal seq_gates_on, gates_all_on, seq_clear_trip, seq_dhb_start, seq_output_arm, seq_stop : boolean;
     signal seq_boost_start, seq_dhb_hold, seq_output_stop, boost_at_reference : boolean;
     signal panel_count          : natural range 0 to panel_hold_clocks := 0;
@@ -178,7 +186,7 @@ begin
                        and bus_from_protection and bus_from_output and bus_from_output_control
                        and bus_from_waveform and bus_from_boost
                        and bus_from_lcd and bus_from_touch and bus_from_version
-                       and bus_from_sequencer;
+                       and bus_from_sequencer and bus_from_update;
 ------------------------------------------------------------------------
     u_scope : entity work.scope_subsystem
     port map(
@@ -540,5 +548,21 @@ begin
         end if;
     end process;
     outputs_enable <= '1' when enable_count = enable_delay else '0';
+------------------------------------------------------------------------
+    -- the golden or application image (build_info_pkg, written by fpga/tz100_soc/build.sh), and switching between
+    -- them, registers at 800..; the application image goes back to the golden one unless psud stops its fallback
+    -- timer within image_fallback_seconds (once its network works)
+    u_remote_update : entity work.remote_update
+    generic map(g_base_address => remote_update_registers.base, g_role => image_role,
+                g_fallback_seconds => image_fallback_seconds, g_clock_frequency => 125_000_000)
+    port map(
+        clock       => clock
+        ,bus_in     => bus_to_slaves
+        ,bus_out    => bus_from_update
+        ,cfg_CBSEL  => cfg_CBSEL
+        ,cfg_ENA    => cfg_ENA
+        ,cfg_CONFIG => cfg_CONFIG
+        ,cfg_ERROR  => cfg_ERROR
+    );
 ------------------------------------------------------------------------
 end rtl;

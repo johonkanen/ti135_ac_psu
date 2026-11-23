@@ -2,12 +2,22 @@
 """Writes tz100_soc.xml, the Efinity project of the Tz100 card's SoC design: device, sources, IPs, the
 interface and constraint files, and the tool settings (bitstream for the card's SPI flash, active x4).
 
-    build.sh project     (build.sh peri and build.sh compile run it too)
+    make_project.py [golden|application]
+
+Without a role: tz100_soc.xml, the project the IP generator and Interface Designer work on (build.sh peri). With
+one: tz100_soc_<role>.xml, the image of that role (fpga/psu/remote_update), compiled by build.sh into
+outflow_<role>/: its own interface file (a copy of tz100_soc.peri.xml under the project's name, or the bitstream
+lacks the remote update settings), build_info_pkg_<role>.vhd and work directories, so both roles can build at once.
 """
 import os
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-NAME = "tz100_soc"
+BASE = "tz100_soc"
+ROLE = sys.argv[1] if len(sys.argv) > 1 else None
+assert ROLE in (None, "golden", "application"), "make_project.py [golden|application]"
+NAME = f"{BASE}_{ROLE}" if ROLE else BASE
+SUFFIX = f"_{ROLE}" if ROLE else ""
 DEVICE, FAMILY, TIMING_MODEL = "Tz100N484", "Topaz", "C3"
 TOP = "tz100_soc_top"
 
@@ -19,7 +29,7 @@ SOURCES = [
     "../source/fpga_communication/hVHDL_fpga_interconnect/fpga_interconnect_generic_pkg.vhd",
     "../source/fpga_communication/fpga_interconnect_16bit_pkg.vhd",
     "../psu/fpga_registers_pkg.vhd",
-    "build_info_pkg.vhd",
+    f"build_info_pkg{SUFFIX}.vhd",
     "../source/fpga_scope/source/scope_pkg.vhd",
     "../source/fpga_scope/source/sine_table_pkg.vhd",
     "../source/fpga_scope/source/test_signal_generator.vhd",
@@ -84,6 +94,7 @@ SOURCES = [
     "../source/lcd/lcd_font_pkg.vhd",
     "../source/lcd/lcd_display.vhd",
     "../source/lcd/touch_reader.vhd",
+    "../psu/remote_update/remote_update.vhd",
     "../psu/apb_cdc.vhd",
     "../psu/psu_core.vhd",
 ]
@@ -136,7 +147,7 @@ xml = f"""<?xml version="1.0" encoding="UTF-8"?>
         <efx:peri_file name="{NAME}.peri.xml" />
     </efx:interface_info>
     <efx:constraint_info>
-        <efx:sdc_file name="{NAME}.sdc" />
+        <efx:sdc_file name="{BASE}.sdc" />
         <efx:inter_file name="" />
     </efx:constraint_info>
     <efx:sim_info />
@@ -146,14 +157,14 @@ xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 {ip_files()}
     </efx:ip_info>
     <efx:synthesis tool_name="efx_map">
-        <efx:param name="work_dir" value="work_syn" value_type="e_string" />
+        <efx:param name="work_dir" value="work_syn{SUFFIX}" value_type="e_string" />
         <efx:param name="write_efx_verilog" value="on" value_type="e_bool" />
         <efx:param name="mode" value="speed" value_type="e_option" />
         <efx:param name="hdl-compile-unit" value="1" value_type="e_option" />
         <efx:param name="max_threads" value="-1" value_type="e_integer" />
     </efx:synthesis>
     <efx:place_and_route tool_name="efx_pnr">
-        <efx:param name="work_dir" value="work_pnr" value_type="e_string" />
+        <efx:param name="work_dir" value="work_pnr{SUFFIX}" value_type="e_string" />
         <efx:param name="verbose" value="off" value_type="e_bool" />
         <efx:param name="optimization_level" value="TIMING_2" value_type="e_option" />
         <efx:param name="seed" value="1" value_type="e_integer" />
@@ -170,7 +181,7 @@ xml = f"""<?xml version="1.0" encoding="UTF-8"?>
         <efx:param name="bitstream_compression" value="on" value_type="e_bool" />
     </efx:bitstream_generation>
     <efx:debugger>
-        <efx:param name="work_dir" value="work_dbg" value_type="e_string" />
+        <efx:param name="work_dir" value="work_dbg{SUFFIX}" value_type="e_string" />
         <efx:param name="auto_instantiation" value="off" value_type="e_bool" />
         <efx:param name="profile" value="NONE" value_type="e_string" />
     </efx:debugger>

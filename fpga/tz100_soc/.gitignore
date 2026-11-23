@@ -16,3 +16,10 @@ tz100_soc.sdc
 *.log
 __pycache__/
 build_info_pkg.vhd
+build_info_pkg_*.vhd
+tz100_soc_golden.*
+tz100_soc_application.*
+outflow_*/
+work_*_golden/
+work_*_application/
+images/

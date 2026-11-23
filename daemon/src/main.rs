@@ -3,9 +3,13 @@
 //! PSU logic's registers (fpga/psu, UIO "psu") and the scope's capture ring in DDR (UIO "scope-ring").
 //! The port of ti60_ac_inout_psu's Zephyr firmware (firmware/apps/scope) to Linux.
 //!
-//!   psud [--sim] [--http ADDRESS] [--stream ADDRESS] [--web DIR] [--files DIR]
+//!   psud [--sim] [--http ADDRESS] [--stream ADDRESS] [--web DIR] [--files DIR] [--flash DIR]
 //!
-//! --sim runs without the card: a register file in memory and the software test signals for the captures.
+//! --sim runs without the card: a register file in memory and the software test signals for the captures, the
+//! FPGA's flash partitions as files in --flash (default the files directory's flash/).
+//!
+//! At start, on the golden FPGA image, psud may switch the FPGA to the application image (update.rs): the card
+//! restarts with it.
 
 #![recursion_limit = "256"]
 
@@ -15,6 +19,7 @@ mod config;
 mod fpga;
 mod scope;
 mod stream;
+mod update;
 mod web;
 
 use std::path::PathBuf;
@@ -31,6 +36,7 @@ struct Options {
     stream: String,
     web_dir: PathBuf,
     files_dir: PathBuf,
+    flash_dir: Option<PathBuf>,
 }
 
 fn options() -> Options {
@@ -40,6 +46,7 @@ fn options() -> Options {
         stream: "0.0.0.0:5004".into(),
         web_dir: "/usr/share/psud/web".into(),
         files_dir: "/var/lib/psud".into(),
+        flash_dir: None,
     };
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -50,8 +57,9 @@ fn options() -> Options {
             "--stream" => o.stream = value(),
             "--web" => o.web_dir = value().into(),
             "--files" => o.files_dir = value().into(),
+            "--flash" => o.flash_dir = Some(value().into()),
             _ => {
-                eprintln!("usage: psud [--sim] [--http ADDRESS] [--stream ADDRESS] [--web DIR] [--files DIR]");
+                eprintln!("usage: psud [--sim] [--http ADDRESS] [--stream ADDRESS] [--web DIR] [--files DIR] [--flash DIR]");
                 exit(2);
             }
         }
@@ -64,6 +72,19 @@ fn open_card() -> std::io::Result<(Arc<dyn RegisterBus>, Box<dyn Capture>)> {
     let dma: Arc<dyn RegisterBus> = Arc::new(UioMap::open("psu", 1)?);
     let ring = UioMap::open("scope-ring", 0)?;
     Ok((registers.clone(), Box::new(HwCapture::new(registers, dma, ring))))
+}
+
+/// the FPGA's flash partitions as files, for --sim
+fn sim_flash(bus: Arc<dyn RegisterBus>, dir: PathBuf) -> update::FpgaUpdate {
+    use update::{FileFlash, Flash};
+    let open = |name: &str, size: u32| -> Option<Box<dyn Flash>> {
+        std::fs::create_dir_all(&dir)
+            .and_then(|_| FileFlash::open(&dir.join(name), size))
+            .map_err(|e| eprintln!("psud: {}/{name}: {e}", dir.display()))
+            .ok()
+            .map(|f| Box::new(f) as Box<dyn Flash>)
+    };
+    update::FpgaUpdate::new(bus, open("fpga_application", 0x60_0000), open("fpga_state", 0x1_0000), false)
 }
 
 #[tokio::main]
@@ -81,10 +102,22 @@ async fn main() {
         eprintln!("psud: {}: {e}", o.files_dir.display());
         exit(1);
     }
+    let update = Arc::new(if o.sim {
+        sim_flash(bus.clone(), o.flash_dir.clone().unwrap_or_else(|| o.files_dir.join("flash")))
+    } else {
+        update::FpgaUpdate::open_card(bus.clone())
+    });
+    // the golden image's decision: switch to the application image (the card restarts) or stay
+    if update.decide() {
+        update.switch();
+    }
+
     let scope = scope::Scope::new(Fpga::new(bus), capture, o.files_dir.join(".scope_settings.json"));
     scope.start_threads();
 
-    let web = web::router(web::Web { scope: scope.clone(), web_dir: o.web_dir.clone(), files_dir: o.files_dir });
+    let web = web::router(web::Web {
+        scope: scope.clone(), update, web_dir: o.web_dir.clone(), files_dir: o.files_dir,
+    });
     let http = tokio::net::TcpListener::bind(&o.http).await.unwrap_or_else(|e| {
         eprintln!("psud: {}: {e}", o.http);
         exit(1)

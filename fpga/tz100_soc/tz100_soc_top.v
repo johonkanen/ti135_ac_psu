@@ -242,7 +242,14 @@ module tz100_soc_top (
     output          adbsel0, adbsel1, adbsel2,
     output          lcd_cs_n, lcd_reset_n, lcd_dc, lcd_sck, lcd_mosi, lcd_led,
     output          t_cs_n, t_clk, t_din,
-    input           t_do
+    input           t_do,
+
+    // internal reconfiguration (remote update, in psu_core); its clock is the oscillator's, enabled here
+    output          osc_ena,
+    output [1:0]    cfg_CBSEL,
+    output          cfg_ENA,
+    output          cfg_CONFIG,
+    input           cfg_ERROR
 );
 
 localparam FAMILY = "TITANIUM";   // Topaz has Titanium's fabric (the FIFO and RAM primitives)
@@ -1132,8 +1139,13 @@ psu_core u_psu_core (
     .touch_clk              ( t_clk ),
     .touch_din              ( t_din ),
     .touch_dout             ( t_do ),
-    .outputs_enable         ( outputs_enable )
+    .outputs_enable         ( outputs_enable ),
+    .cfg_CBSEL              ( cfg_CBSEL ),
+    .cfg_ENA                ( cfg_ENA ),
+    .cfg_CONFIG             ( cfg_CONFIG ),
+    .cfg_ERROR              ( cfg_ERROR )
 );
+assign osc_ena = 1'b1;
 // gate_power_pwm is (1 to 6) in VHDL: bit 5 here is supply 1
 assign {pwm_trans1_iso, pwm_trans2_iso, pwm_trans3_iso, pwm_trans4, pwm_trans5, pwm_trans6} = gate_power_pwm;
 assign gpio_bypass_rly_iso      = primary_bypass_relay;

@@ -11,7 +11,8 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Path as UrlPath, State};
+use axum::extract::{DefaultBodyLimit, Path as UrlPath, Request, State};
+use axum::middleware::{self, Next};
 use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -20,14 +21,18 @@ use serde_json::json;
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::scope::{Out, Scope};
+use crate::update::{self, FpgaUpdate};
 
 /// a page heard nothing from for this long is gone (every page sends a heartbeat each second)
 const CLIENT_GONE: Duration = Duration::from_secs(10);
 const NAME_MAX: usize = 64;
+/// an FPGA application image and its header (6 MB partition)
+const UPLOAD_MAX: usize = 0x60_0000 + 4096;
 
 #[derive(Clone)]
 pub struct Web {
     pub scope: Arc<Scope>,
+    pub update: Arc<FpgaUpdate>,
     pub web_dir: PathBuf,
     pub files_dir: PathBuf,
 }
@@ -37,9 +42,18 @@ pub fn router(web: Web) -> Router {
         .route("/ws", get(ws))
         .route("/files/", get(list_files))
         .route("/files/{name}", get(get_file).post(put_file).delete(delete_file))
-        .route("/update", get(update_state).post(update_upload))
+        .route("/update", get(update_state).post(update_upload).layer(DefaultBodyLimit::max(UPLOAD_MAX)))
         .fallback(get(page))
+        .layer(middleware::from_fn_with_state(web.clone(), network_works))
         .with_state(web)
+}
+
+/// every request served counts: the network works, which confirms the FPGA application image (update.rs)
+async fn network_works(State(web): State<Web>, request: Request, next: Next) -> Response {
+    let response = next.run(request).await;
+    let update = web.update.clone();
+    tokio::task::spawn_blocking(move || update.network_works());
+    response
 }
 
 // ------------------------------------------------------------------------------------------------- /ws
@@ -164,21 +178,45 @@ async fn delete_file(State(web): State<Web>, UrlPath(name): UrlPath<String>) -> 
 
 // ------------------------------------------------------------------------------------------------- /update
 
-/// The update page's state. The Tz100 card's update scheme (FPGA application image in the flash, Linux on the
-/// eMMC) is not written yet (PLAN.md): the FPGA's version register and no slots.
+/// The update page's state: the FPGA's images (update.rs) and its version register. Linux and psud themselves are
+/// on the eMMC and not updated here yet (no slots).
 async fn update_state(State(web): State<Web>) -> Response {
-    let scope = web.scope.clone();
-    let version = tokio::task::spawn_blocking(move || scope.fpga.fpga_version()).await.unwrap_or(0);
-    reply(StatusCode::OK, json!({
-        "ok": true,
-        "fpga": {"role": "golden", "version": format!("{version:08x}")},
-        "slots": [],
-        "running": -1,
-    }))
+    let (scope, update) = (web.scope.clone(), web.update.clone());
+    let (version, mut fpga) = tokio::task::spawn_blocking(move || (scope.fpga.fpga_version(), update.status()))
+        .await
+        .unwrap_or_default();
+    fpga["version"] = json!(format!("{version:08x}"));
+    reply(StatusCode::OK, json!({"ok": true, "fpga": fpga, "slots": [], "running": -1}))
 }
 
-async fn update_upload() -> Response {
-    failed(StatusCode::NOT_IMPLEMENTED, "updates are not written yet for the Tz100 card")
+/// An upload: an FPGA application image (make_images.py's application_update.bin). Written and checked, then the
+/// FPGA reloads from it a second after the reply (the card restarts), unless the FPGA has fallen back to the golden
+/// image since its power-up: then the image waits for the next power cycle.
+async fn update_upload(State(web): State<Web>, body: Bytes) -> Response {
+    if body.len() < 8 || &body[..8] != update::MAGIC {
+        return failed(StatusCode::BAD_REQUEST,
+                      "not an image the card takes: an FPGA image is images/application_update.bin");
+    }
+    let update = web.update.clone();
+    let result = tokio::task::spawn_blocking(move || update.install(&body).map(|i| (i, update.fell_back())))
+        .await
+        .unwrap_or_else(|_| Err("the install failed".into()));
+    match result {
+        Ok((installed, fell_back)) => {
+            if !fell_back {
+                let update = web.update.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    let _ = tokio::task::spawn_blocking(move || update.switch()).await;
+                });
+            }
+            reply(StatusCode::OK, json!({
+                "ok": true, "kind": "fpga", "size": installed.size, "crc32": format!("{:08x}", installed.crc32),
+                "sequence": installed.sequence, "message": if fell_back { "power cycle" } else { "reconfiguring" },
+            }))
+        }
+        Err(message) => failed(StatusCode::BAD_REQUEST, &message),
+    }
 }
 
 // ------------------------------------------------------------------------------------------------- pages

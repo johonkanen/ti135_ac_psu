@@ -1,13 +1,12 @@
-// Ti60 update page: firmware and the web pages over the network, so the board needs no JTAG
-// (which cannot be used safely while the power supply runs).
-//   GET /update            the slots, JSON
-//   POST /update           zephyr.bin or loader.bin; an image makes the board reboot into it
+// Tz100 update page: the FPGA's application image and the web pages over the network, so the card needs no JTAG
+// (which cannot be used safely while the power supply runs). psud's /update (daemon/src/update.rs).
+//   GET /update            the FPGA's images, JSON
+//   POST /update           images/application_update.bin; the FPGA reloads from it and the card restarts
 //   GET /files/            the web pages in the board's flash
 //   POST /files/<name>.gz  a page, gzipped; DELETE removes one
 'use strict';
 
 const $ = id => document.getElementById(id);
-const LOADER_MAGIC = 0x444c325a;    // "Z2LD", the loader's second word (sapphire_loader.h)
 let image = null;                   // {name, data, crc, kind}
 
 const CRC_TABLE = (() => {
@@ -47,11 +46,11 @@ function describeFpga(f) {
 
 // after an FPGA upload the FPGA reloads, the board comes back with the new image or the golden
 async function waitForFpga(result) {
-  setStatus('update_status', 'written and checked; the FPGA is reloading from it…');
+  setStatus('update_status', 'written and checked; the FPGA is reloading from it and Linux restarting…');
   const started = performance.now();
-  await sleep(2000);
+  await sleep(5000);
   let reply = null;
-  while (performance.now() - started < 120000) {   // a bad image: six tries, up to 41 s
+  while (performance.now() - started < 240000) {   // Linux's boot, and a bad image's tries before golden
     try {
       const controller = new AbortController();
       setTimeout(() => controller.abort(), 2000);
@@ -60,7 +59,7 @@ async function waitForFpga(result) {
     } catch { /* not back yet */ }
     await sleep(1000);
   }
-  if (!reply) throw new Error('the board did not answer within 2 minutes');
+  if (!reply) throw new Error('the card did not answer within 4 minutes');
   await showSlots();
   const f = reply.fpga || {};
   const seconds = ((performance.now() - started) / 1000).toFixed(0);
@@ -85,24 +84,12 @@ async function showSlots() {
   return reply;
 }
 
-// what the board will make of it, the same checks it does (fw_update.c)
+// what the card will make of it, the first of the checks it does (update.rs)
 function kindOf(data) {
-  if (data.length >= 64 && new TextDecoder().decode(data.subarray(0, 8)) === 'TI60FPGA') {
+  if (data.length >= 64 && new TextDecoder().decode(data.subarray(0, 8)) === 'TZ100FPG') {
     return new DataView(data.buffer).getUint32(12, true) === 1 ? 'an FPGA application image' : null;
   }
-  if (new TextDecoder().decode(data.subarray(0, 9)) === 'Version: ') {
-    return null;    // a bare bitstream: application_update.bin is the one
-  }
-  if (data.length >= 4 && data[0] === 0x7f && data[1] === 0x45 && data[2] === 0x4c && data[3] === 0x46) {
-    return null;    // an ELF file: zephyr.bin is the one
-  }
-  const view = new DataView(data.buffer);
-  if (data.length >= 8 && (data[0] & 0x7f) === 0x6f && view.getUint32(4, true) === LOADER_MAGIC) {
-    return 'the loader';
-  }
-  // Zephyr's RISC-V reset vector starts with the auipc of a call to __initialize
-  if (data.length >= 8 && (data[0] & 0x7f) === 0x17) return 'a Zephyr image';
-  return null;
+  return null;      // a bare bitstream (.hex, .bit) or anything else: application_update.bin is the one
 }
 
 $('image').addEventListener('change', async () => {
@@ -141,9 +128,6 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 $('install').onclick = async () => {
   if (!image) return;
-  const loader = image.kind === 'the loader';
-  if (loader && !confirm('Replace the loader? For a few tens of milliseconds while it is ' +
-                         'copied, a power cut would leave the board unbootable.')) return;
   $('install').disabled = true;
   $('image').disabled = true;
   $('progress').hidden = false;
@@ -164,42 +148,14 @@ $('install').onclick = async () => {
     }
     if (result.message === 'power cycle') {
       setStatus('update_status', 'installed and checked. The FPGA fell back to the golden image ' +
-                'before and loads no other image until it is powered off: power-cycle the board to load it.');
+                'before and loads no other image until it is powered off: power-cycle the card to load it.');
       await showSlots();
       return;
     }
-    if (result.message !== 'rebooting') {
-      setStatus('update_status', `installed ${image.kind}: ${result.message}`);
-      await showSlots();
-      return;
-    }
-
-    // the board reboots into it; its web server answers again some seconds later
-    setStatus('update_status', `written to slot ${result.slot}; the board is rebooting into it…`);
-    const started = performance.now();
-    await sleep(2000);
-    let slots = null;
-    while (performance.now() - started < 90000) {
-      try {
-        const controller = new AbortController();
-        setTimeout(() => controller.abort(), 2000);
-        const r = await fetch('/update', {cache: 'no-store', signal: controller.signal});
-        if (r.ok) { slots = await r.json(); break; }
-      } catch { /* not back yet */ }
-      await sleep(1000);
-    }
-    if (!slots) throw new Error('the board did not answer within 90 s after the reboot');
+    setStatus('update_status', `installed ${image.kind}: ${result.message}`);
     await showSlots();
-    const running = slots.slots[slots.running];
-    const seconds = ((performance.now() - started) / 1000).toFixed(0);
-    if (running && running.crc32 === image.crc) {
-      setStatus('update_status', `done: the board runs ${image.name} (slot ${slots.running}), back after ${seconds} s`);
-    } else {
-      setStatus('update_status', `the board is back but runs ${running ? running.crc32 : 'no slot'}, ` +
-                `not ${image.crc}: the loader kept the old image`, true);
-    }
   } catch (e) {
-    setStatus('update_status', `failed: ${e.message}. The board still boots what it booted before.`, true);
+    setStatus('update_status', `failed: ${e.message}. The golden image stays the one the card starts with.`, true);
   } finally {
     $('progress').hidden = true;
     $('image').disabled = false;

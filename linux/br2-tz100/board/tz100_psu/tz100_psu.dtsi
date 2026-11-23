@@ -216,9 +216,14 @@
 						label = "fpga_application";
 						reg = <0x800000 0x600000>;
 					};
+					/* psud's record of the application image (daemon/src/update.rs) */
 					partition@e00000 {
+						label = "fpga_state";
+						reg = <0xe00000 0x010000>;
+					};
+					partition@e10000 {
 						label = "spare";
-						reg = <0xe00000 0x200000>;
+						reg = <0xe10000 0x1f0000>;
 					};
 				};
 			};

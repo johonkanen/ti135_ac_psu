@@ -64,7 +64,7 @@ brought up step by step: each step has a test that runs on the bench.
      `fix_peri.py` (the card's DDR swizzle and 40 ohm drive, design check, constraints), `make_project.py`.
      Clocks: PLL_BL0 (ref N7) CPU 800 MHz, memory 200 MHz (the device's maximum), DDR 400 MHz; PLL_BL1 (ref R3)
      peripheral 200 MHz. Tz100N484 C3: timing met (peripheral domain 258 MHz possible, setup slack +1.13 ns, hold
-     +0.028 ns); all 13 pins match the card's pin plan; bitstream 4.41 MB. `embedded_sw/.../soc.h`: UART0
+     +0.028 ns); all 13 pins match the card's pin plan; hex file 4.41 MB. `embedded_sw/.../soc.h`: UART0
      0xe8010000, SPI0 0xe8030000, GPIO0 0xe8040000, APB0 0xe8100000 (64 kB); PLIC 1 UART0, 2 SPI0, 3/4 GPIO0,
      5 watchdog; CLINT 200 MHz.
    - **B and C (build 2026-11-20)**: the top level is now Verilog (`tz100_soc_top.v`), made from Efinix's
@@ -82,7 +82,7 @@ brought up step by step: each step has a test that runs on the bench.
      the 200 MHz peripheral clock (core reference and feedback), as the unified design does: clk_200m,
      clk90_200m (the eMMC clock pin), clk_200m_cal (dynamic phase, tuned by the host, output 2 = its
      SHIFT_SEL 5'h4). Tz100N484 C3: timing met in every domain (worst setup slack +0.446 ns, eMMC rise-fall;
-     worst hold +0.026 ns); bitstream 4.82 MB. Not yet checked: the board-level RGMII and eMMC timing (bring-up:
+     worst hold +0.026 ns); hex file 4.82 MB. Not yet checked: the board-level RGMII and eMMC timing (bring-up:
      PHY delays, input delay settings, the eMMC host's tuning).
    Flash layout from br2-efinix's boot loader: bitstream at 0, OpenSBI at 0x600000 (-> DDR 0x02000000), U-Boot at
    0x680000 (-> 0x02040000). The on-chip boot loader (`OCR_FILE_PATH`) is still Efinix's default, which loads
@@ -105,7 +105,7 @@ brought up step by step: each step has a test that runs on the bench.
    - Images: `emmc.img` (FAT boot + ext4 root), `flash_boot.bin` (OpenSBI + U-Boot for flash 0x600000),
      `rootfs.cpio.uboot` (initramfs for the first programming).
    - Flash layout (16 MB): golden bitstream 0 (6 MB), OpenSBI 0x600000, U-Boot 0x680000, U-Boot env 0x780000,
-     application bitstream 0x800000 (6 MB), spare 0xe00000.
+     application bitstream 0x800000 (6 MB), FPGA state 0xe00000 (64 kB, phase 6b), spare 0xe10000.
    - The on-chip boot loader (`fpga/tz100_soc/bootloader`): the BSP's boot loader with the card's
      `bootloaderConfig.h` (OpenSBI and U-Boot from flash to DDR, then OpenSBI on all harts), built with the Zephyr
      SDK's RISC-V GCC (picolibc) as RV32IMAC; `build.sh peri` builds it and `fix_peri.py` puts it into the SoC
@@ -127,8 +127,8 @@ brought up step by step: each step has a test that runs on the bench.
    daemon/rust-toolchain.toml), started by S90psud; pages in /usr/share/psud/web, settings and uploads in
    /var/lib/psud. Device tree: UIO `psu` (APB slave 0: registers 0..0x7fff, scope DMA 0x8000) and `scope-ring`
    (reserved 64 MB at 0x3c000000).
-   Not ported yet: the face panel (panel.c: LCD text, buttons, touch calibration), /update (the Linux update
-   scheme: FPGA application image in flash, root filesystem on the eMMC), the network and crash counters.
+   Not ported yet: the face panel (panel.c: LCD text, buttons, touch calibration), Linux / psud updates (root
+   filesystem on the eMMC), the network and crash counters. The FPGA's /update: phase 6b.
 6. **PSU FPGA design** (builds 2026-11-20): `fpga/psu/psu_core.vhd` is the Ti60 top level's power supply half
    (scope, ADCs and sigma-delta, gate supplies, DHB test / control / protection, scaler, output bridge, observer
    and control processor, waveform player, input boost, LCD, touch, sequencer, panel stop, version register), the
@@ -149,11 +149,29 @@ brought up step by step: each step has a test that runs on the bench.
    `psu_core_tb` (APB at 200 MHz through apb_cdc into psu_core: register writes and reads, the version and the
    scope's information registers, the gate drives low): pass; 168 of 168 testbenches. Tz100N484 C3: timing met
    (the PSU logic's 125 MHz domain 157 MHz possible, worst setup slack +0.59 ns, hold +0.026 ns); 23 % of the
-   logic, 39 % of the memory blocks, 15 % of the DSPs. **The bitstream is 5.89 MB of the 6 MB below OpenSBI at
-   0x600000**: the flash layout gets tight as logic grows (a larger golden partition moves OpenSBI and U-Boot,
-   which the on-chip boot loader, U-Boot and the device tree all name).
-   Not in yet: the remote update (internal reconfiguration, registers at 800; the Tz100's oscillator and
-   reconfiguration blocks), the relays (held off as on the Ti60).
+   logic, 39 % of the memory blocks, 15 % of the DSPs. The bitstream (compressed) is 1.9 MB in the flash, of
+   6 MB per image (the .hex files hold three characters a byte: their sizes in this plan's earlier phases are
+   three times the flash's). Not in: the relays (held off as on the Ti60).
+6b. **FPGA remote update** (builds 2026-11-21): ti60_ac_inout_psu's scheme on the card. `remote_update.vhd`
+   (registers 800..803) in psu_core, its role and fallback time from build_info_pkg; the Tz100's reconfiguration
+   control (CONFIG_CTRL0: CBSEL, ENA, CONFIG, ERROR, 3 retries) clocked by the high precision oscillator at
+   10 MHz (`gen_peri.py`). Two images of the one design: `build.sh` compiles golden (flash 0, written only over
+   JTAG) and application (0x800000, fallback timer 180 s) at once into `images/`, `make_images.py` combines them
+   with Efinix's merger (selectable flash image, internal: CBSEL 0 golden, 1 application) into `images/flash.hex`
+   with psud's state record at 0xe00000 (new partition `fpga_state`, 64 kB; spare from 0xe10000), and writes
+   `images/application_update.bin` (header "TZ100FPG", role, address, size, CRC-32, device). `bringup/flash.sh`
+   adds OpenSBI and U-Boot into flash.hex's gap at 0x600000. psud `update.rs`, the port of fpga_update.c: at
+   start the golden image switches to the application image if it is confirmed or untried (marked tried first),
+   stays after a fallback (marks it failed) or after a try never confirmed; the application image stops the
+   fallback timer and confirms itself 10 s after the first request served; POST /update writes the partition
+   through /dev/mtdN (mtdchar, part of MTD in Linux 6.6), reads it back, writes the record, then reconfigures (after
+   `sync`: the reconfiguration restarts the chip, Linux with it). GET /update: role, fallback, image. The update
+   page takes application_update.bin only. Tests: psu_core_tb reads the role and the fallback timer, 8 unit
+   tests of update.rs on file-backed flash (NOR rules), the real application_update.bin uploaded to psud --sim
+   (written byte for byte, CRC as make_images.py's). Timing met for both (golden setup +0.69 ns, application
+   +0.26 ns, hold +0.022 ns). **To check on the card**: that a reconfiguration restarts the hard SoC (Efinix's
+   documents say nothing about the hard SoC and internal reconfiguration; its boot loader is in the bitstream),
+   and Linux's boot time against the 180 s fallback.
 7. **Bring-up on the card** (`BRINGUP.md`, written in phase 2-4): rails and sequencing, JTAG ID, flash, DDR
    calibration, U-Boot, Linux, Ethernet, eMMC, ADCs, header I/O, then the power stage.
 8. **Stream rate**: measure (c) on the card; if short of 62.5 MB/s, (a).
