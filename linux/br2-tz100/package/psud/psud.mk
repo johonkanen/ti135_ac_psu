@@ -27,10 +27,11 @@ endef
 define PSUD_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/target/riscv32gc-unknown-linux-gnu/release/psud $(TARGET_DIR)/usr/bin/psud
 	$(STRIPCMD) $(TARGET_DIR)/usr/bin/psud
-	mkdir -p $(TARGET_DIR)/usr/share/psud/web $(TARGET_DIR)/var/lib/psud
+	mkdir -p $(TARGET_DIR)/usr/share/psud/web
 	cp -a $(PSUD_REPOSITORY)/web/. $(TARGET_DIR)/usr/share/psud/web/
 endef
 
+# its settings directory /var/lib/psud is a link to the data partition (board/tz100_psu/post-build.sh)
 define PSUD_INSTALL_INIT_SYSV
 	$(INSTALL) -D -m 0755 $(BR2_EXTERNAL_TZ100_PATH)/package/psud/S90psud $(TARGET_DIR)/etc/init.d/S90psud
 endef

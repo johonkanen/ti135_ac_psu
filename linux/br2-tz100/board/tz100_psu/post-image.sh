@@ -1,17 +1,50 @@
 #!/bin/bash
 # Buildroot post-image script of the Tz100 card (BINARIES_DIR = output/images):
-#   emmc.img        the eMMC image (genimage.cfg): FAT boot partition (Image, linux.dtb) and the root filesystem
+#   emmc.img        the eMMC image (genimage.cfg): the MBR (slots A and B, data) and slot A, cut after slot A's
+#                   root filesystem (slot B and the data partition are only in the table)
 #   emmc.img.gz     the same compressed, for U-Boot: tftpboot, then gzwrite to the eMMC (BRINGUP.md step 6)
+#   update.raucb    the RAUC bundle of this build (the root filesystem, with the kernel in /boot), signed with the
+#                   development key (linux/rauc_keys.sh; RAUC_KEY and RAUC_CERT override it): installed into the
+#                   inactive slot over the network (psud's update page, or rauc install on the card)
 #   flash_boot.bin  OpenSBI and U-Boot as they sit in the SPI flash from 0x600000: fw_jump.bin at 0 (0x600000),
 #                   u-boot.bin at 0x80000 (0x680000). The on-chip boot loader copies them to DDR 0x02000000 and
 #                   0x02040000 (fpga/tz100_soc boot loader, br2-efinix's bootloaderConfig.h).
 set -e
 BOARD_DIR="$(dirname "$0")"
+LINUX_DIR="$(realpath "$BOARD_DIR/../../..")"
 
 rm -rf "${BUILD_DIR}/genimage.tmp"
 genimage --rootpath "${TARGET_DIR}" --tmppath "${BUILD_DIR}/genimage.tmp" --inputpath "${BINARIES_DIR}" \
          --outputpath "${BINARIES_DIR}" --config "${BOARD_DIR}/genimage.cfg"
+# slot A starts at 16 MiB (genimage.cfg): keep the table and slot A's file system, drop the empty rest
+rootfs_size=$(stat -L -c %s "${BINARIES_DIR}/rootfs.ext4")   # a symlink to rootfs.ext2
+truncate -s $((16 * 1024 * 1024 + rootfs_size)) "${BINARIES_DIR}/emmc.img"
 gzip -kf "${BINARIES_DIR}/emmc.img"
+echo "emmc.img: $(( $(stat -c %s "${BINARIES_DIR}/emmc.img") / 1048576 )) MiB (table and slot A)"
+
+# the RAUC bundle
+key="${RAUC_KEY:-$LINUX_DIR/keys/development.key.pem}"
+cert="${RAUC_CERT:-$BOARD_DIR/rauc/keyring.pem}"
+[ -f "$key" ] || { echo "no RAUC signing key $key: linux/rauc_keys.sh (or RAUC_KEY)" >&2; exit 1; }
+version="$(git -C "$LINUX_DIR" describe --always --dirty 2>/dev/null || echo unknown)"
+bundle_dir="${BUILD_DIR}/rauc-bundle"
+rm -rf "$bundle_dir" "${BINARIES_DIR}/update.raucb"
+mkdir -p "$bundle_dir"
+cp -L "${BINARIES_DIR}/rootfs.ext4" "$bundle_dir/rootfs.ext4"
+cat > "$bundle_dir/manifest.raucm" <<MANIFEST
+[update]
+compatible=tz100-psu
+version=$version
+description=Tz100 card Linux, built $(date -u +%Y-%m-%dT%H:%MZ)
+
+[bundle]
+format=verity
+
+[image.rootfs]
+filename=rootfs.ext4
+MANIFEST
+"${HOST_DIR}/bin/rauc" bundle --cert="$cert" --key="$key" "$bundle_dir" "${BINARIES_DIR}/update.raucb"
+echo "update.raucb: $(( $(stat -c %s "${BINARIES_DIR}/update.raucb") / 1048576 )) MiB, version $version"
 
 opensbi_size=$(stat -c %s "${BINARIES_DIR}/fw_jump.bin")
 uboot_size=$(stat -c %s "${BINARIES_DIR}/u-boot.bin")

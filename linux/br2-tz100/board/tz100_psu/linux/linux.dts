@@ -8,8 +8,9 @@
 / {
 	chosen {
 		stdout-path = "serial0:115200n8";
-		/* root on the eMMC's second partition; the PSU registers through UIO */
-		bootargs = "rootwait console=ttySL0,115200 earlycon root=/dev/mmcblk0p2 init=/sbin/init uio_pdrv_genirq.of_id=generic-uio";
+		/* U-Boot replaces these with the booted RAUC slot's (u-boot/tz100_env.txt); without it, slot A.
+		 * The PSU registers through UIO. */
+		bootargs = "rootwait console=ttySL0,115200 earlycon root=/dev/mmcblk0p1 rauc.slot=A init=/sbin/init uio_pdrv_genirq.of_id=generic-uio";
 	};
 
 	aliases {

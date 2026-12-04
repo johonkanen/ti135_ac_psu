@@ -1,0 +1,29 @@
+#!/bin/sh
+# The data partition (eMMC p3, genimage.cfg) on /data: psud's settings and calibration (/var/lib/psud links to
+# /data/psud) and RAUC's status, kept across updates of the root slots. Formatted on the first boot (the eMMC
+# image leaves it empty); checked before it is mounted.
+
+DEV=/dev/mmcblk0p3
+
+case "$1" in
+start)
+	printf "Mounting /data: "
+	mkdir -p /data
+	if ! blkid "$DEV" | grep -q 'TYPE="ext4"'; then
+		printf "formatting %s, " "$DEV"
+		mkfs.ext4 -q -L data "$DEV" || { echo "FAIL"; exit 1; }
+	fi
+	fsck.ext4 -p "$DEV" > /dev/null 2>&1
+	mount -t ext4 -o noatime "$DEV" /data || { echo "FAIL"; exit 1; }
+	mkdir -p /data/psud /data/rauc
+	echo "OK"
+	;;
+stop)
+	sync
+	umount /data 2>/dev/null
+	;;
+*)
+	echo "usage: $0 {start|stop}"
+	exit 1
+	;;
+esac

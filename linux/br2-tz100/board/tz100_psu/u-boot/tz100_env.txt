@@ -1,0 +1,20 @@
+# U-Boot's default environment on the Tz100 card (CONFIG_USE_DEFAULT_ENV_FILE; br2-tz100/external.mk copies this
+# file into U-Boot's source). Stored in the SPI flash at 0x780000, redundant copy at 0x790000; Linux reads and
+# writes it with fw_printenv/fw_setenv (/etc/fw_env.config), RAUC through them.
+#
+# The boot: RAUC's A/B slots on the eMMC (genimage.cfg). BOOT_ORDER lists the slots to try, BOOT_x_LEFT the tries
+# each has left; a try is counted before the slot boots, and RAUC refills it when Linux marks the slot good
+# (psud, once the network works) or sets the order when it installs an update. A slot that never gets marked good
+# runs out of tries and the next one boots. With no tries left anywhere both are refilled, so the card keeps
+# trying rather than stopping at the prompt.
+baudrate=115200
+bootdelay=3
+kernel_addr_r=0x08000000
+fdt_addr_r=0x09000000
+fdt_high=0xffffffff
+BOOT_ORDER=A B
+BOOT_A_LEFT=3
+BOOT_B_LEFT=3
+rauc_select=setenv rauc_part; setenv rauc_slot; for BOOT_SLOT in ${BOOT_ORDER}; do if test -n "${rauc_part}"; then true; elif test "${BOOT_SLOT}" = "A" && test ${BOOT_A_LEFT} -gt 0; then setexpr BOOT_A_LEFT ${BOOT_A_LEFT} - 1; setenv rauc_part 1; setenv rauc_slot A; elif test "${BOOT_SLOT}" = "B" && test ${BOOT_B_LEFT} -gt 0; then setexpr BOOT_B_LEFT ${BOOT_B_LEFT} - 1; setenv rauc_part 2; setenv rauc_slot B; fi; done
+rauc_boot=run rauc_select; if test -z "${rauc_part}"; then echo "RAUC: no slot has tries left: both refilled"; setenv BOOT_A_LEFT 3; setenv BOOT_B_LEFT 3; saveenv; reset; fi; echo "RAUC: slot ${rauc_slot} (mmcblk0p${rauc_part}), tries left A ${BOOT_A_LEFT} B ${BOOT_B_LEFT}"; saveenv; setenv bootargs "rootwait console=ttySL0,115200 earlycon root=/dev/mmcblk0p${rauc_part} rauc.slot=${rauc_slot} init=/sbin/init uio_pdrv_genirq.of_id=generic-uio"; mmc dev 0; ext4load mmc 0:${rauc_part} ${kernel_addr_r} /boot/Image && ext4load mmc 0:${rauc_part} ${fdt_addr_r} /boot/linux.dtb && booti ${kernel_addr_r} - ${fdt_addr_r}; echo "RAUC: slot ${rauc_slot} did not boot"; reset
+bootcmd=run rauc_boot
