@@ -46,12 +46,25 @@ async fn connect(State(stream): State<Stream>, upgrade: WebSocketUpgrade) -> Res
     upgrade.on_upgrade(move |socket| run(stream, socket))
 }
 
-fn to_bytes(records: &[i16]) -> Bytes {
-    let mut bytes = Vec::with_capacity(records.len() * 2);
-    for r in records {
-        bytes.extend_from_slice(&r.to_le_bytes());
+/// A message's samples as the message body without another copy: int16 little endian is the stream's format, and
+/// the card and the PCs are little endian (the samples are copied once, out of the ring into this buffer).
+struct Samples(Vec<i16>);
+
+impl AsRef<[u8]> for Samples {
+    fn as_ref(&self) -> &[u8] {
+        // SAFETY: an i16 slice seen as its bytes: same memory, twice the length, u8 needs no alignment
+        unsafe { std::slice::from_raw_parts(self.0.as_ptr() as *const u8, self.0.len() * 2) }
     }
-    Bytes::from(bytes)
+}
+
+#[cfg(target_endian = "little")]
+fn to_bytes(records: Vec<i16>) -> Bytes {
+    Bytes::from_owner(Samples(records))
+}
+
+#[cfg(not(target_endian = "little"))]
+fn to_bytes(records: Vec<i16>) -> Bytes {
+    Bytes::from(records.iter().flat_map(|r| r.to_le_bytes()).collect::<Vec<u8>>())
 }
 
 async fn run(stream: Stream, socket: WebSocket) {
@@ -68,7 +81,6 @@ async fn run(stream: Stream, socket: WebSocket) {
     scope.set_streaming(true, None);
     let (mut sink, mut incoming) = socket.split();
     let mut next = 0u64; // the first record of the next message
-    let mut buffer = vec![0i16; MESSAGE_RECORDS as usize * CHANNELS];
     let end = loop {
         if stream.generation.load(Ordering::SeqCst) != me {
             break "new client";
@@ -90,13 +102,14 @@ async fn run(stream: Stream, socket: WebSocket) {
             tokio::time::sleep(Duration::from_millis(1)).await;
             continue;
         }
+        let mut buffer = vec![0i16; MESSAGE_RECORDS as usize * CHANNELS];
         scope.capture.lock().unwrap().stream_read(next, &mut buffer);
         // read whole: was the ring lapped while it was read?
         if scope.capture.lock().unwrap().stream_written() > next + ring - SAFE_LAG / 2 {
             scope.stream_overrun();
             break "overrun";
         }
-        match tokio::time::timeout(CLIENT_GONE, sink.send(Message::Binary(to_bytes(&buffer)))).await {
+        match tokio::time::timeout(CLIENT_GONE, sink.send(Message::Binary(to_bytes(buffer)))).await {
             Ok(Ok(())) => {}
             Ok(Err(_)) => break "client reset",
             Err(_) => break "client gone",
@@ -112,4 +125,15 @@ async fn run(stream: Stream, socket: WebSocket) {
     }
     let _ = sink.send(Message::Close(Some(CloseFrame { code: 1000, reason: end.into() }))).await;
     eprintln!("psud: stream ended: {end}, {next} records");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_message_is_its_samples_int16_little_endian() {
+        let bytes = to_bytes(vec![1, -2, 0x1234]);
+        assert_eq!(&bytes[..], &[1, 0, 0xfe, 0xff, 0x34, 0x12]);
+    }
 }

@@ -1,4 +1,4 @@
-// Ti60 waveform: an editor of the output voltage's waveform for the closed loop, as points
+// Ti135 waveform: an editor of the output voltage's waveform for the closed loop, as points
 // each holding a voltage for a time, played in order (and repeated if asked).
 //
 // Times are whole periods of the output bridge (25 us, 40 kHz): the control takes a new

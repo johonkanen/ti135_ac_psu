@@ -1,4 +1,4 @@
-// Ti60 oscilloscope web client: controls the capture over the /ws WebSocket and plots the
+// Ti135 oscilloscope web client: controls the capture over the /ws WebSocket and plots the
 // captures with uPlot. From fpga/scripts/scope, served here by the Zephyr scope app.
 //
 // Stream: on the PSU board the app also streams the FPGA's continuous capture on a WebSocket

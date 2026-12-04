@@ -204,6 +204,16 @@ brought up step by step: each step has a test that runs on the bench.
    issues.md; `BRINGUP.md`, written in phase 2-4): rails and sequencing, JTAG ID, flash, DDR
    calibration, U-Boot, Linux, Ethernet, eMMC, ADCs, header I/O, then the power stage.
 8. **Stream rate**: measure (c) on the card; if short of 62.5 MB/s, (a).
+   Measured 2026-12-04 (card to PC over the LAN, Windows and WSL alike): plain TCP out of the card (psud serving a
+   file over HTTP) 21 MB/s with one CPU at 85 % and the others idle: Linux's send path on one core, the Efinix
+   TSEMAC driver without checksum offload (`tx-checksumming: off`). The stream: 13.5 MB/s at first (psud one core
+   at 100 %: a copy out of the ring, a per-sample byte loop, the kernel's copy and checksum); without the byte loop
+   (samples sent as they are, int16 little endian) 1 MS/s (16 MB/s) keeps up, 2 MS/s overruns at about 17 MB/s.
+   So the Ti60's 62.5 MB/s (its own TCP path and the FPGA's tx_checksum_inserter) needs, in this order:
+   transmit checksum offload (the Ti60's checksum inserter in the TSEMAC's transmit path, NETIF_F_IP_CSUM in the
+   driver: the kernel then only copies); zero-copy sends from a ring the kernel has pages for (a small driver or
+   u-dma-buf instead of the no-map reservation: MSG_ZEROCOPY or sendfile, the CPU no longer touches the samples);
+   the driver's interrupt and NAPI handling; jumbo frames where the PC's network allows.
 
 ## Risks
 

@@ -1,4 +1,4 @@
-// Ti60 data collection: the board's continuous stream (port 5004, every sample of eight
+// Ti135 data collection: the board's continuous stream (port 5004, every sample of eight
 // channels) as a chart recorder. Every millisecond of samples becomes one point per channel,
 // its minimum, maximum and mean in ADC counts, and its first sample (the value at that instant),
 // kept for MAX_POINTS (5 minutes); what is shown

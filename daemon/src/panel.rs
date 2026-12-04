@@ -37,7 +37,7 @@ use std::time::Duration;
 use crate::scope::Scope;
 use crate::update::FpgaUpdate;
 
-pub const TITLE: &str = "tz100 AC PSU";
+pub const TITLE: &str = "Ti135 AC PSU";
 pub const GIT_HASH: &str = env!("PSUD_GIT_HASH");
 pub const GIT_DIRTY: bool = matches!(env!("PSUD_GIT_DIRTY").as_bytes(), b"1");
 
