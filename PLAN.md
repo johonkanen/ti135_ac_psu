@@ -211,3 +211,73 @@ brought up step by step: each step has a test that runs on the bench.
 - **Hard SoC on Topaz**: Efinix's examples are Titanium only. The IP accepts Topaz with package 484.
 - **Rust tier 3 target**: build-std on nightly; pin the nightly version.
 - **Stream rate under Linux**: unknown until measured; (a) is the fallback.
+
+## Web GUI and control application on Linux (plan, 2026-12-04)
+
+### Where it stands
+
+The Zephyr application of ti60_ac_inout_psu (`firmware/apps/scope`: scope.c, capture_hw.c, stream.c, panel.c,
+fw_update) is already ported to psud (phase 5-6), and its FPGA blocks are all in `fpga/psu/psu_core.vhd`
+(scope, ADCs, sigma-delta, gate supplies, DHB test / PI / protection, output bridge, observer and voltage control
+on the microprogram core, waveform player, input boost, sequencer, LCD, touch, remote update). psud answers
+every /ws command of the Ti60 (scope, dhb_test, output_test, waveform, boost, supply, trips, touch_calibrate),
+sends hello / config / status / capture in the same format, serves the stream on port 5004, keeps
+`.scope_settings.json`, and the pages (`web/`) are the Ti60's. The Ti60's Python clients
+(`measure_loop_response.py` and the tests) speak the same protocol.
+
+Checked on the card (2026-12-04, power stage off): the pages are served; a triggered capture runs through the
+FPGA's DMA into the DDR ring and reaches a /ws client (4096 samples at 1 MS/s, test generator, none lost); both
+ADCs convert (321 kS/s each over three mux positions), the sigma-delta channels run; FPGA and Linux updates go
+over /update. Not yet checked: the port 5004 stream and its rate (phase 8), the collect and waveform pages, the
+panel's LCD and touch, anything with the power stage.
+
+### No partial reconfiguration
+
+Efinix documents none for Titanium (Efinity 2026.2 docs, the Ti135 data sheet: only internal reconfiguration of
+whole images, AN 010). The hard RISC-V is on the FPGA die, so every FPGA change reloads the chip and restarts
+Linux: measured on the card, an FPGA upload is back with the network in about 30 s, a Linux + FPGA bundle in about
+80 s (two boots). So the plan keeps FPGA rebuilds rare instead:
+- **Loadable microprograms.** The observer, the output voltage control and the input boost already run as programs
+  on one hVHDL_microprogram_processor core, their coefficients written over the bus. Their program RAM is a build
+  time constant (`g_program`). A bus write port into it (as the data RAM's) lets psud load programs at run time,
+  supply stopped: control laws change without a bitstream. The programs are made by the VHDL assembler
+  (`output_control_program_pkg`): a small nvc run dumps them to a file that goes into the root filesystem or is
+  uploaded. The biggest single gain.
+- **Parameters as registers, not generics** wherever a value might be tuned (most already are).
+- **Larger tables loaded at run time**: the waveform player's 512 points (Ti60 OPEN_ITEMS: ~10k fit, loaded over
+  HTTP rather than /ws).
+- **A versioned register map**: psud reads the FPGA's version and the scope's information registers and works with
+  the image it finds (an older FPGA image after a fallback must not break the pages).
+- **Updates only while the supply is off**: psud refuses an FPGA or Linux install unless the supply is off.
+- Faster builds, not fewer reloads: Efinity's BRAM initial content updater changes block RAM contents in a
+  bitstream without place and route.
+
+### What Linux changes or allows
+
+- **Settings and calibration on /data** (done: /var/lib/psud -> /data/psud), kept across Linux updates.
+- **One scaling table**: the Ti60 had the calibration twice (capture_hw.c's scaler_init and plots.js / scaling.json,
+  inferred unconnected). psud should own it (a file on /data, written to the FPGA's scaler and served to the
+  pages), the pages drop their copy. The new card and baseboard chain (buffers, isolated amplifiers) needs a new
+  calibration anyway.
+- **System page**: Linux slots and versions, FPGA images, clock, uptime, the card ADC's raw readings, psud's log;
+  the update page becomes part of it.
+- **Access control**: the Ti60 had none on /update, /files and the supply commands. At least a password (HTTP
+  basic over the LAN, or a token) on updates and on starting the supply; SSH for maintenance (dropbear is in).
+- **Rename the pages** (titles still "Ti60").
+- **When an update counts as working** (open, see next.md): today a request to psud confirms an FPGA image (within
+  180 s) and marks a Linux slot good; a card nobody contacts falls back. Alternative: psud's own check.
+- More FPGA room: the Ti135 is 45 % full against the Ti60's 92-94 %, so the Ti60's planned measurement fix (a shared
+  carrier so the ADC samples at quiet points, OPEN_ITEMS "Measurement noise") and more scope probes fit.
+
+### Order
+
+1. **Check without the power stage**: the stream on 5004 and its rate (phase 8: 62.5 MB/s at the Ti60's maximum),
+   collect and waveform pages, panel LCD and touch, settings kept over a reboot and an update. Rename the pages.
+2. **Scaling owned by psud**, a system page, access control on updates and supply commands.
+3. **Loadable microprograms** (FPGA: program RAM write port; psud: load at start and on request; the program files
+   from an nvc run in the build), then the larger waveform table.
+4. **Power stage bring-up on the new card**, in the Ti60's order with the user at the bench: gate supplies, DHB
+   precharge and run, input boost, output bridge open loop, observer, closed loop, sequencer start/stop, trips;
+   recalibrate the measurements (baseboard revision to be confirmed).
+5. The Ti60's open items that remain (OPEN_ITEMS.md: boost peak current cutoff, measurement noise, output start
+   offset, iac_out offset).
