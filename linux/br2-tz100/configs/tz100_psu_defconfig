@@ -1,4 +1,4 @@
-# The Tz100 card: Linux on the hard quad-core RV32 of the Tz100N484 (fpga/tz100_soc).
+# The Tz100 card: Linux on the hard quad-core RV32 of the Ti135N484 or Tz100N484 (fpga/tz100_soc).
 # Built with both external trees, br2-efinix (patches, packages, common configs) and this one (the board):
 #   linux/build.sh   (make -C linux/buildroot O=... BR2_EXTERNAL=br2-efinix:br2-tz100 tz100_psu_defconfig)
 # Made from br2-efinix 2025.02's base_defconfig, riscv32_fragment, kernel_6_6_defconfig and
