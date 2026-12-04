@@ -267,6 +267,17 @@ Steps, each with a measurement (a stream rate tool: the raw socket WebSocket cli
 Steps 1-3 are software only (deployed as RAUC bundles); 4 needs a kernel driver and psud's own framing; 5 an FPGA
 block. Each step is kept only if the measurement improves and transfers stay byte-exact.
 
+Progress (2026-12-04):
+- Step 1, profiled (perf in the image; rv32 build fixes as a kernel patch). Findings: the efinix_tse driver walked
+  every descriptor in flight on each packet (a quarter of CPU0) -> fixed (patch 0003). The HTTP downloads used for
+  measuring included psud reading the file first (about 1.4 s): the transfer itself runs at about 46 MB/s, so the
+  Ethernet path was never as slow as 25 MB/s. Diagnostic counters on the transmit path (registers 1337/1338, in
+  io_tseClk cycles): the DMA idles most of the time, the inserter and the MAC never hold it back.
+- The stream's own cost: glibc memcpy twice (out of the ring, then the WebSocket library's frame buffer) and the
+  kernel's copy. psud now does the WebSocket upgrade and framing on port 5004 itself and writes the samples straight
+  from the ring's mapping: the stream keeps up at 2.6 MS/s (41.7 MB/s), lags slightly at 3.1 MS/s, overruns at
+  3.9 MS/s at about 40 MB/s (was: keeps up at 1.5 MS/s).
+
 ## Risks
 
 - **No dev kit**: the first boot of the hard SoC, the DDR calibration and the drivers happen on the new card.

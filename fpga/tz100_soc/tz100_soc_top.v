@@ -799,6 +799,28 @@ tx_checksum_inserter u_tx_checksum (
 );
 assign s_eth_tx_tkeep = 1'b1;
 
+// Diagnostic counters of the transmit path (PSU registers 1337 index, 1338 value), in io_tseClk cycles over
+// windows of 2**27 (1.07 s), the last window's held: 0 bytes the DMA handed on, 1 cycles it waited on the inserter,
+// 2 cycles it had nothing to send; 3..5 the same between the inserter and the MAC.
+reg  [26:0] tx_diag_window = 27'd0;
+reg  [31:0] tx_diag_count [0:5];
+reg  [31:0] tx_diag_held  [0:5];
+wire [5:0]  tx_diag_event = {~s_eth_tx_tvalid, s_eth_tx_tvalid & ~s_eth_tx_tready, s_eth_tx_tvalid & s_eth_tx_tready,
+                             ~dma_tx_tvalid, dma_tx_tvalid & ~dma_tx_tready, dma_tx_tvalid & dma_tx_tready};
+integer tx_diag_i;
+always @(posedge io_tseClk) begin
+    tx_diag_window <= tx_diag_window + 27'd1;
+    for (tx_diag_i = 0; tx_diag_i < 6; tx_diag_i = tx_diag_i + 1) begin
+        if (&tx_diag_window) begin
+            tx_diag_held[tx_diag_i]  <= tx_diag_count[tx_diag_i] + tx_diag_event[tx_diag_i];
+            tx_diag_count[tx_diag_i] <= 32'd0;
+        end else
+            tx_diag_count[tx_diag_i] <= tx_diag_count[tx_diag_i] + tx_diag_event[tx_diag_i];
+    end
+end
+wire [6*32-1:0] tx_diagnostics = {tx_diag_held[5], tx_diag_held[4], tx_diag_held[3],
+                                  tx_diag_held[2], tx_diag_held[1], tx_diag_held[0]};
+
 // ---------------------------------------------------------------------------------------------- eMMC
 wire emmc_dev_rst;
 wire emmc_ip_rst;
@@ -1170,7 +1192,8 @@ psu_core u_psu_core (
     .cfg_CBSEL              ( cfg_CBSEL ),
     .cfg_ENA                ( cfg_ENA ),
     .cfg_CONFIG             ( cfg_CONFIG ),
-    .cfg_ERROR              ( cfg_ERROR )
+    .cfg_ERROR              ( cfg_ERROR ),
+    .diagnostics            ( tx_diagnostics )
 );
 assign osc_ena = 1'b1;
 // gate_power_pwm is (1 to 6) in VHDL: bit 5 here is supply 1

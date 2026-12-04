@@ -46,7 +46,22 @@ pub trait Capture: Send {
     /// stream records first.. into out (whole records), from the ring (first taken modulo its length)
     fn stream_read(&mut self, first: u64, out: &mut [i16]);
     fn stream_ring_records(&self) -> u64;
+    /// the stream ring's memory, for sending straight from it (the card's); None: read through stream_read
+    fn stream_ring_view(&self) -> Option<RingView> {
+        None
+    }
 }
+
+/// Where the stream ring is mapped: valid as long as the process runs (the card's UIO map is never unmapped).
+#[derive(Clone, Copy)]
+pub struct RingView {
+    pub base: *const u8,
+    pub records: u64,
+}
+
+// SAFETY: the mapping is the process's for its whole life; the stream only reads it
+unsafe impl Send for RingView {}
+unsafe impl Sync for RingView {}
 
 fn sample_rate(config: &ScopeConfig) -> f64 {
     CLOCK_HZ / (config.divider as f64 + 1.0)
@@ -289,6 +304,10 @@ impl Capture for HwCapture {
 
     fn stream_ring_records(&self) -> u64 {
         STREAM_RING_RECORDS
+    }
+
+    fn stream_ring_view(&self) -> Option<RingView> {
+        Some(RingView { base: self.ring.as_ptr(), records: STREAM_RING_RECORDS })
     }
 }
 

@@ -1,0 +1,39 @@
+efinix_tse: look for the transmit DMA's head only when it has stopped
+
+tsemac_start_xmit walked the ring from tx_bd_ci to the new tail for every packet, reading each descriptor in
+flight, to know where to restart the DMA, then restarted it only if it was not busy. At full rate hundreds of
+descriptors are in flight: on the Tz100 card that walk was a quarter of CPU0 (perf). The walk now runs only when
+the DMA has stopped; its modulo per step is a wrap-around.
+
+--- a/drivers/net/ethernet/efinix/efinix_tse.c	2026-12-04 16:36:52.076369201 +0200
++++ b/drivers/net/ethernet/efinix/efinix_tse.c	2026-12-04 16:36:52.087361010 +0200
+@@ -170,7 +170,8 @@
+ 		if (!completed)
+ 			return bd;
+ 		
+-		bd = (bd + 1) % lp->tx_bd_num;
++		if (++bd >= lp->tx_bd_num)
++			bd = 0;
+ 	}
+ 
+ 	return last_bd;
+@@ -284,11 +285,15 @@
+ 	lp->tx_bd_v[new_tail_ptr].status = DMASG_DESCRIPTOR_STATUS_COMPLETED;
+ 	dma_wmb();
+ 
+-	head = tsemac_check_tx_bd_head(lp, lp->tx_bd_ci, orig_tail_ptr);
+-        cur_head = lower_32_bits(lp->tx_bd_p + sizeof(*lp->tx_bd_v) * head);
+-
+-	// Start the transfer
++	/*
++	 * Start the transfer if the DMA has stopped. Only then is the first descriptor it has not completed looked
++	 * for: the walk from tx_bd_ci reads every descriptor in flight (hundreds at full rate, each a cache line
++	 * invalidated and read), which done for every packet took a quarter of a CPU on the Tz100 card. While the DMA
++	 * runs it reaches the new descriptors through the list, as before.
++	 */
+ 	if (!(tsemac_dma_in32(lp, DMA_CH_STATUS, DMASG_TX_BASE) & DMA_CH_STATUS_BUSY)) {
++		head = tsemac_check_tx_bd_head(lp, lp->tx_bd_ci, orig_tail_ptr);
++		cur_head = lower_32_bits(lp->tx_bd_p + sizeof(*lp->tx_bd_v) * head);
+ 		tsemac_dma_out32(lp, DMA_CH_LINKED_LIST_HEAD, DMASG_TX_BASE, cur_head);
+ 		tsemac_dma_out32(lp, DMA_CH_STATUS, DMASG_TX_BASE,
+ 				DMA_CH_STATUS_LINKED_LIST_START);
