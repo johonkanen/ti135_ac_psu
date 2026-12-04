@@ -13,21 +13,29 @@
 </header>
 <main class="page">
   <section>
-    <h2>FPGA</h2>
-    <p class="note">Takes the FPGA application image, fpga/tz100_soc/images/application_update.bin. It goes into
+    <h2>FPGA and Linux</h2>
+    <p class="note">Takes a Linux update, linux/output/images/update.raucb: Linux, psud, the web pages and the
+      FPGA application image built with them. It goes into the eMMC slot not running and is checked against its
+      signature; then the card reboots into it (about a minute). The new slot gets three boots to come up with
+      its network working; if it does not, the card goes back to the old slot (and the old slot's FPGA image).</p>
+    <p class="note">Also takes the FPGA application image alone, fpga/tz100_soc/images/application_update.bin. It goes into
       the flash's application partition and is checked; then the FPGA reloads from it and the card restarts
       (Linux too, about a minute). The golden image at power-up switches to the application image, which an
       upload replaces. A new application image is tried once and counts as working 10 s after its network has
       served a request; if it fails to load or hangs, the golden image comes back (by itself within 3 minutes for
       a hang) and the card takes another upload. The golden image itself is never written over the network.
-      Linux and psud (on the eMMC) are not updated here.</p>
+      The next Linux update brings its own FPGA image back.</p>
     <div id="fpga" class="status"></div>
+    <table id="linux" hidden>
+      <thead><tr><th>Linux slot</th><th>State</th><th>Boot</th><th>Version</th><th>Installed</th></tr></thead>
+      <tbody></tbody>
+    </table>
     <table id="slots" hidden>
       <thead><tr><th>Slot</th><th>State</th><th>Sequence</th><th>Size</th><th>CRC-32</th></tr></thead>
       <tbody></tbody>
     </table>
     <div class="row">
-      <input id="image" type="file" accept=".bin">
+      <input id="image" type="file" accept=".bin,.raucb">
       <button id="install" class="primary" disabled>Install</button>
     </div>
     <div id="image_info" class="note"></div>

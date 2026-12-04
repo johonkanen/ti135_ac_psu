@@ -1,5 +1,6 @@
 //! The board's web server: the pages (web/), the /ws WebSocket of the scope and the supply, the /files store the
-//! pages keep their settings in (and the web pages themselves, uploaded), and /update.
+//! pages keep their settings in (and the web pages themselves, uploaded), and /update: the FPGA's application
+//! image (update.rs) and Linux's RAUC bundles (rauc.rs).
 //!
 //! A page is looked up in the files directory first (uploaded, writable), then in the web directory (the pages
 //! of the root filesystem); name.gz stands for name, sent gzip encoded (the pages upload their files gzipped).
@@ -11,7 +12,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{DefaultBodyLimit, Path as UrlPath, Request, State};
+use axum::extract::{Path as UrlPath, Request, State};
 use axum::middleware::{self, Next};
 use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
@@ -20,6 +21,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
 use tokio::sync::broadcast::error::RecvError;
 
+use crate::rauc::{self, Rauc};
 use crate::scope::{Out, Scope};
 use crate::update::{self, FpgaUpdate};
 
@@ -33,6 +35,7 @@ const UPLOAD_MAX: usize = 0x60_0000 + 4096;
 pub struct Web {
     pub scope: Arc<Scope>,
     pub update: Arc<FpgaUpdate>,
+    pub rauc: Arc<Rauc>,
     pub web_dir: PathBuf,
     pub files_dir: PathBuf,
 }
@@ -42,17 +45,21 @@ pub fn router(web: Web) -> Router {
         .route("/ws", get(ws))
         .route("/files/", get(list_files))
         .route("/files/{name}", get(get_file).post(put_file).delete(delete_file))
-        .route("/update", get(update_state).post(update_upload).layer(DefaultBodyLimit::max(UPLOAD_MAX)))
+        .route("/update", get(update_state).post(update_upload))
         .fallback(get(page))
         .layer(middleware::from_fn_with_state(web.clone(), network_works))
         .with_state(web)
 }
 
-/// every request served counts: the network works, which confirms the FPGA application image (update.rs)
+/// every request served counts: the network works, which confirms the FPGA application image (update.rs) and
+/// marks the booted Linux slot good (rauc.rs)
 async fn network_works(State(web): State<Web>, request: Request, next: Next) -> Response {
     let response = next.run(request).await;
-    let update = web.update.clone();
-    tokio::task::spawn_blocking(move || update.network_works());
+    let (update, rauc) = (web.update.clone(), web.rauc.clone());
+    tokio::task::spawn_blocking(move || {
+        update.network_works();
+        rauc.network_works();
+    });
     response
 }
 
@@ -179,25 +186,107 @@ async fn delete_file(State(web): State<Web>, UrlPath(name): UrlPath<String>) -> 
 
 // ------------------------------------------------------------------------------------------------- /update
 
-/// The update page's state: the FPGA's images (update.rs) and its version register. Linux and psud themselves are
-/// on the eMMC and not updated here yet (no slots).
+/// The update page's state: the FPGA's images (update.rs) and its version register, and Linux's slots (rauc
+/// status, null without RAUC).
 async fn update_state(State(web): State<Web>) -> Response {
-    let (scope, update) = (web.scope.clone(), web.update.clone());
-    let (version, mut fpga) = tokio::task::spawn_blocking(move || (scope.fpga.fpga_version(), update.status()))
-        .await
-        .unwrap_or_default();
+    let (scope, update, rauc) = (web.scope.clone(), web.update.clone(), web.rauc.clone());
+    let (version, mut fpga, linux) =
+        tokio::task::spawn_blocking(move || (scope.fpga.fpga_version(), update.status(), rauc.status()))
+            .await
+            .unwrap_or_default();
     fpga["version"] = json!(format!("{version:08x}"));
-    reply(StatusCode::OK, json!({"ok": true, "fpga": fpga, "slots": [], "running": -1}))
+    reply(StatusCode::OK, json!({"ok": true, "fpga": fpga, "linux": linux, "slots": [], "running": -1}))
 }
 
-/// An upload: an FPGA application image (make_images.py's application_update.bin). Written and checked, then the
-/// FPGA reloads from it a second after the reply (the card restarts), unless the FPGA has fallen back to the golden
-/// image since its power-up: then the image waits for the next power cycle.
-async fn update_upload(State(web): State<Web>, body: Bytes) -> Response {
-    if body.len() < 8 || &body[..8] != update::MAGIC {
-        return failed(StatusCode::BAD_REQUEST,
-                      "not an image the card takes: an FPGA image is images/application_update.bin");
+/// An upload, told apart by its first bytes: an FPGA application image (make_images.py's application_update.bin,
+/// held in memory) or a RAUC bundle (linux/build.sh's update.raucb, a squashfs image, streamed to the data
+/// partition).
+async fn update_upload(State(web): State<Web>, body: Body) -> Response {
+    let mut stream = body.into_data_stream();
+    let mut head = Vec::new();
+    while head.len() < 8 {
+        match stream.next().await {
+            Some(Ok(chunk)) => head.extend_from_slice(&chunk),
+            Some(Err(_)) => return failed(StatusCode::BAD_REQUEST, "the upload broke off"),
+            None => break,
+        }
     }
+    if head.len() >= 8 && &head[..8] == update::MAGIC {
+        let mut data = head;
+        while let Some(chunk) = stream.next().await {
+            let Ok(chunk) = chunk else { return failed(StatusCode::BAD_REQUEST, "the upload broke off") };
+            data.extend_from_slice(&chunk);
+            if data.len() > UPLOAD_MAX {
+                return failed(StatusCode::PAYLOAD_TOO_LARGE, "larger than the FPGA application partition");
+            }
+        }
+        return fpga_upload(web, Bytes::from(data)).await;
+    }
+    if head.len() >= 4 && &head[..4] == rauc::BUNDLE_MAGIC {
+        return bundle_upload(web, head, stream).await;
+    }
+    failed(StatusCode::BAD_REQUEST, "not an image the card takes: an FPGA image is images/application_update.bin, \
+                                     a Linux update linux/output/images/update.raucb")
+}
+
+/// A Linux update: the bundle onto the data partition, then rauc install into the slot not running (RAUC checks
+/// its signature and the compatible "tz100-psu"). Installed, the card reboots a second after the reply, into the
+/// new slot; the bundle file is deleted either way.
+async fn bundle_upload(web: Web, head: Vec<u8>, mut stream: axum::body::BodyDataStream) -> Response {
+    use tokio::io::AsyncWriteExt;
+    if !web.rauc.available() {
+        return failed(StatusCode::BAD_REQUEST, "this card has no RAUC slots: Linux is not updated over the network");
+    }
+    let path = std::path::PathBuf::from(rauc::BUNDLE_PATH);
+    let received = async {
+        let mut file = tokio::fs::File::create(&path).await.map_err(|e| format!("{}: {e}", path.display()))?;
+        file.write_all(&head).await.map_err(|e| format!("writing the bundle: {e}"))?;
+        let mut size = head.len() as u64;
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|_| "the upload broke off".to_string())?;
+            size += chunk.len() as u64;
+            if size > rauc::BUNDLE_MAX {
+                return Err("larger than a Linux slot".to_string());
+            }
+            file.write_all(&chunk).await.map_err(|e| format!("writing the bundle: {e}"))?;
+        }
+        file.sync_all().await.map_err(|e| format!("writing the bundle: {e}"))?;
+        Ok(size)
+    }
+    .await;
+    let size = match received {
+        Ok(size) => size,
+        Err(message) => {
+            let _ = tokio::fs::remove_file(&path).await;
+            return failed(StatusCode::BAD_REQUEST, &message);
+        }
+    };
+    let rauc_ = web.rauc.clone();
+    let install_path = path.clone();
+    let result = tokio::task::spawn_blocking(move || rauc_.install(&install_path))
+        .await
+        .unwrap_or_else(|_| Err("the install failed".into()));
+    let _ = tokio::fs::remove_file(&path).await;
+    match result {
+        Ok(message) => {
+            tokio::spawn(async {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                eprintln!("psud: rebooting into the new Linux slot");
+                // SAFETY: sync takes no arguments and cannot fail
+                unsafe { libc::sync() };
+                let _ = tokio::process::Command::new("reboot").status().await;
+            });
+            reply(StatusCode::OK, json!({"ok": true, "kind": "linux", "size": size, "message": "rebooting",
+                                         "rauc": message}))
+        }
+        Err(message) => failed(StatusCode::BAD_REQUEST, &message),
+    }
+}
+
+/// An FPGA application image (make_images.py's application_update.bin). Written and checked, then the FPGA
+/// reloads from it a second after the reply (the card restarts), unless the FPGA has fallen back to the golden
+/// image since its power-up: then the image waits for the next power cycle.
+async fn fpga_upload(web: Web, body: Bytes) -> Response {
     let update = web.update.clone();
     let result = tokio::task::spawn_blocking(move || update.install(&body).map(|i| (i, update.fell_back())))
         .await

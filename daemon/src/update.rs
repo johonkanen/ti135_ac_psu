@@ -21,6 +21,11 @@
 //!
 //! A reconfiguration restarts the whole chip, the hard SoC and Linux with it: psud syncs the filesystems first.
 //!
+//! Each Linux root slot (rauc.rs) brings the application image built with it (BUNDLED): at start psud installs it
+//! when the flash holds another, so a Linux update carries its FPGA image along and a fall back to the other slot
+//! takes the old one back. On the golden image the decision below then switches to it (a first try); on the
+//! application image psud reloads the FPGA from it. An image that fails is not installed again (same CRC-32).
+//!
 //! An upload (POST /update) is images/application_update.bin of fpga/tz100_soc/make_images.py: a header
 //! ("TZ100FPG", role, address, size, CRC-32, device and design: "Ti135N484 tz100_soc") and the image as the combined
 //! flash image holds it. The device must be the one the image's own bitstream header names ("Device: "), and the
@@ -60,6 +65,8 @@ pub const MAGIC: &[u8; 8] = b"TZ100FPG";
 const HEADER_SIZE: usize = 64;
 const DESIGN: &str = " tz100_soc";
 pub const APPLICATION_ADDRESS: u32 = 0x80_0000;
+/// the application image of the root filesystem (linux/br2-tz100/board/tz100_psu/post-build.sh)
+pub const BUNDLED: &str = "/usr/share/psud/fpga/application_update.bin";
 
 const STATE_MAGIC: u32 = 0x5347_5046; // "FPGS"
 const STATE_VERSION: u32 = 1;
@@ -425,6 +432,40 @@ impl FpgaUpdate {
         Ok(Installed { size, crc32: crc, sequence })
     }
 
+    /// Installs the root filesystem's application image (BUNDLED) if the flash's record names another; true
+    /// when it did. Nothing without the file (a root filesystem built without an FPGA image) or after a failed
+    /// install (logged; the flash keeps a working golden image).
+    pub fn install_bundled(&self, path: &Path) -> bool {
+        let Ok(upload) = std::fs::read(path) else {
+            return false;
+        };
+        if upload.len() < HEADER_SIZE || &upload[..8] != MAGIC {
+            eprintln!("psud: {}: not an FPGA update file", path.display());
+            return false;
+        }
+        let crc = word(&upload, 24);
+        if self.read_state().is_some_and(|s| s.crc32 == crc) {
+            return false;
+        }
+        eprintln!("psud: the root filesystem's FPGA application image (crc32 {crc:08x}) differs from the flash's: \
+                   installing it");
+        match self.install(&upload) {
+            Ok(i) => {
+                eprintln!("psud: the root filesystem's FPGA image is application image {}", i.sequence);
+                true
+            }
+            Err(e) => {
+                eprintln!("psud: the root filesystem's FPGA image: {e}");
+                false
+            }
+        }
+    }
+
+    /// the application image runs and the FPGA has not fallen back since its power-up
+    pub fn running_application(&self) -> bool {
+        self.role() == Some(ROLE_APPLICATION)
+    }
+
     // --------------------------------------------------------------------------------------------- switching
 
     /// Reloads the FPGA from the application image: the card restarts. Returns, with an error logged, only if the
@@ -633,6 +674,31 @@ mod tests {
         assert!(!s.tried && !s.confirmed && !s.failed);
         // a second install counts on
         assert_eq!(c.update.install(&upload(&image)).unwrap().sequence, 2);
+    }
+
+    #[test]
+    fn the_root_filesystems_image_is_installed_once_and_switched_to() {
+        let c = card("bundled", ROLE_GOLDEN);
+        let file = c._dir.0.join("application_update.bin");
+        assert!(!c.update.install_bundled(&file), "no file, nothing");
+        let image = image();
+        std::fs::write(&file, upload(&image)).unwrap();
+        assert!(c.update.install_bundled(&file));
+        assert!(c.update.decide(), "golden tries it");
+        assert!(!c.update.install_bundled(&file), "the flash holds it: not again");
+        // a failed try is not repeated: same CRC-32, no new install, golden stays
+        c.update.switch();
+        assert!(!c.update.install_bundled(&file));
+        assert!(!c.update.decide());
+        // another root filesystem (the other slot's) brings its own image back
+        let mut other = image.clone();
+        other[100] ^= 1;
+        std::fs::write(&file, upload(&other)).unwrap();
+        assert!(c.update.install_bundled(&file));
+        assert_eq!(c.update.read_state().unwrap().sequence, 2);
+        // a file that is no update file is refused
+        std::fs::write(&file, b"not an image").unwrap();
+        assert!(!c.update.install_bundled(&file));
     }
 
     #[test]

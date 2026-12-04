@@ -20,6 +20,7 @@ mod capture;
 mod config;
 mod fpga;
 mod panel;
+mod rauc;
 mod scope;
 mod stream;
 mod update;
@@ -115,8 +116,12 @@ async fn main() {
     } else {
         update::FpgaUpdate::open_card(bus.clone())
     });
-    // the golden image's decision: switch to the application image (the card restarts) or stay
-    if update.decide() {
+    let rauc = Arc::new(if o.sim { rauc::Rauc::none() } else { rauc::Rauc::open() });
+    // the root filesystem's FPGA image into the flash if it differs (update.rs), then the golden image's decision:
+    // switch to the application image (the card restarts) or stay. On the application image a newly installed
+    // one is loaded at once.
+    let bundled = !o.sim && update.install_bundled(std::path::Path::new(update::BUNDLED));
+    if update.decide() || (bundled && update.running_application()) {
         update.switch();
     }
 
@@ -126,7 +131,7 @@ async fn main() {
         .start();
 
     let web = web::router(web::Web {
-        scope: scope.clone(), update, web_dir: o.web_dir.clone(), files_dir: o.files_dir,
+        scope: scope.clone(), update, rauc, web_dir: o.web_dir.clone(), files_dir: o.files_dir,
     });
     let http = tokio::net::TcpListener::bind(&o.http).await.unwrap_or_else(|e| {
         eprintln!("psud: {}: {e}", o.http);

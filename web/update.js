@@ -1,7 +1,9 @@
-// Tz100 update page: the FPGA's application image and the web pages over the network, so the card needs no JTAG
-// (which cannot be used safely while the power supply runs). psud's /update (daemon/src/update.rs).
-//   GET /update            the FPGA's images, JSON
-//   POST /update           images/application_update.bin; the FPGA reloads from it and the card restarts
+// Tz100 update page: Linux (RAUC bundles), the FPGA's application image and the web pages over the network, so
+// the card needs no JTAG (which cannot be used safely while the power supply runs). psud's /update
+// (daemon/src/update.rs, daemon/src/rauc.rs).
+//   GET /update            the FPGA's images and Linux's slots, JSON
+//   POST /update           update.raucb (the card installs it into the other slot and reboots into it) or
+//                          images/application_update.bin (the FPGA reloads from it and the card restarts)
 //   GET /files/            the web pages in the board's flash
 //   POST /files/<name>.gz  a page, gzipped; DELETE removes one
 'use strict';
@@ -73,9 +75,62 @@ async function waitForFpga(result) {
   }
 }
 
+// rauc status --detailed --output-format=json: slots: [{"rootfs.0": {bootname, state, boot_status, slot_status}}]
+function linuxSlots(linux) {
+  if (!linux || !Array.isArray(linux.slots)) return [];
+  return linux.slots.flatMap(entry => Object.entries(entry).map(([name, s]) => {
+    const status = s.slot_status || {};
+    const bundle = status.bundle || {};
+    const installed = status.installed || {};
+    return {name, bootname: s.bootname || '', state: s.state || '', boot: s.boot_status || '',
+            primary: linux.boot_primary === name, version: bundle.version || '',
+            installed: installed.timestamp || ''};
+  }));
+}
+
+function showLinux(linux) {
+  const slots = linuxSlots(linux);
+  $('linux').hidden = slots.length === 0;
+  $('linux').querySelector('tbody').innerHTML = slots.map(s =>
+    `<tr${s.state === 'booted' ? ' class="current"' : ''}><td>${s.bootname} (${s.name})</td>` +
+    `<td>${s.state}${s.primary ? ', boots next' : ''}</td><td>${s.boot}</td><td>${s.version}</td>` +
+    `<td>${s.installed}</td></tr>`).join('');
+  return slots;
+}
+
+// after a Linux update the card reboots into the new slot, or comes back on the old one
+async function waitForLinux(result) {
+  setStatus('update_status', 'installed and checked; the card is rebooting into the new Linux slot…');
+  const started = performance.now();
+  await sleep(10000);
+  let reply = null;
+  while (performance.now() - started < 600000) {   // a boot, or three failed boots and the old slot's
+    try {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 2000);
+      const r = await fetch('/update', {cache: 'no-store', signal: controller.signal});
+      if (r.ok) { reply = await r.json(); break; }
+    } catch { /* not back yet */ }
+    await sleep(2000);
+  }
+  if (!reply) throw new Error('the card did not answer within 10 minutes');
+  await showSlots();
+  const booted = linuxSlots(reply.linux).find(s => s.state === 'booted');
+  const seconds = ((performance.now() - started) / 1000).toFixed(0);
+  if (booted && booted.name === result.slot_expected) {
+    setStatus('update_status', `done: Linux runs from slot ${booted.bootname}, back after ${seconds} s; ` +
+              'it counts as good 10 s after this page reached it');
+    setTimeout(showSlots, 11000);
+  } else {
+    setStatus('update_status', `back after ${seconds} s on slot ${booted ? booted.bootname : '?'}: ` +
+              'see the slots below', !booted);
+  }
+}
+
 async function showSlots() {
   const reply = await (await fetch('/update', {cache: 'no-store'})).json();
   $('fpga').textContent = describeFpga(reply.fpga);
+  showLinux(reply.linux);
   $('slots').querySelector('tbody').innerHTML = reply.slots.map((s, i) => {
     const state = i === reply.running ? 'running' : !s.valid ? 'empty' : s.intact ? 'standby' : 'damaged';
     return `<tr${i === reply.running ? ' class="current"' : ''}><td>${i}</td><td>${state}</td>
@@ -84,8 +139,9 @@ async function showSlots() {
   return reply;
 }
 
-// what the card will make of it, the first of the checks it does (update.rs)
+// what the card will make of it, the first of the checks it does (update.rs, rauc.rs)
 function kindOf(data) {
+  if (data.length >= 4 && new TextDecoder().decode(data.subarray(0, 4)) === 'hsqs') return 'a Linux update';
   if (data.length >= 64 && new TextDecoder().decode(data.subarray(0, 8)) === 'TZ100FPG') {
     return new DataView(data.buffer).getUint32(12, true) === 1 ? 'an FPGA application image' : null;
   }
@@ -106,11 +162,11 @@ $('image').addEventListener('change', async () => {
     image.crc = new DataView(data.buffer).getUint32(24, true).toString(16).padStart(8, '0');
   }
   $('image_info').textContent = `${file.name}: ${data.length} bytes, CRC-32 ${image.crc}, ` +
-    (kind ? `${kind}` : 'not an image the board takes (an FPGA image is application_update.bin)');
+    (kind ? `${kind}` : 'not an image the board takes (update.raucb, or an FPGA image application_update.bin)');
   $('install').disabled = !kind;
 });
 
-function upload(url, body, progress) {
+function upload(url, body, progress, timeout = 120000) {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
     request.open('POST', url);
@@ -119,7 +175,7 @@ function upload(url, body, progress) {
     request.onload = () => resolve({status: request.status, text: request.responseText});
     request.onerror = () => reject(new Error('the connection failed'));
     request.ontimeout = () => reject(new Error('no answer'));
-    request.timeout = 120000;
+    request.timeout = timeout;
     request.send(body);
   });
 }
@@ -134,13 +190,22 @@ $('install').onclick = async () => {
   $('progress').value = 0;
   try {
     setStatus('update_status', `sending ${image.name}…`);
+    const linux = image.kind === 'a Linux update';
+    const before = linux ? linuxSlots((await (await fetch('/update', {cache: 'no-store'})).json()).linux) : [];
     const reply = await upload('/update', image.data, f => {
       $('progress').value = f;
-      if (f >= 1) setStatus('update_status', 'writing and checking it in the flash…');
-    });
+      if (f >= 1) setStatus('update_status', linux ? 'checking its signature and writing it into the other slot…'
+                                                   : 'writing and checking it in the flash…');
+    }, linux ? 1200000 : 120000);
     let result;
     try { result = JSON.parse(reply.text); } catch { result = {ok: false, message: reply.text}; }
     if (!result.ok) throw new Error(result.message || `HTTP ${reply.status}`);
+    if (linux) {
+      const other = before.find(s => s.state !== 'booted');
+      result.slot_expected = other ? other.name : null;
+      await waitForLinux(result);
+      return;
+    }
     if (result.crc32 !== image.crc) throw new Error(`the board wrote CRC-32 ${result.crc32}, the file is ${image.crc}`);
     if (result.message === 'reconfiguring') {
       await waitForFpga(result);
@@ -155,7 +220,7 @@ $('install').onclick = async () => {
     setStatus('update_status', `installed ${image.kind}: ${result.message}`);
     await showSlots();
   } catch (e) {
-    setStatus('update_status', `failed: ${e.message}. The golden image stays the one the card starts with.`, true);
+    setStatus('update_status', `failed: ${e.message}. The card keeps what it runs now.`, true);
   } finally {
     $('progress').hidden = true;
     $('image').disabled = false;
