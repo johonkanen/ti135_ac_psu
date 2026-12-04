@@ -778,7 +778,7 @@ wire emmc_dat_oe_w;
 wire emmc_int;
 reg  emmc_rst_sync;
 
-system_reg u_system_reg (
+emmc_system_reg u_emmc_system_reg (
     .s_axi_aclk     ( io_peripheralClk ),
     .s_axi_aresetn  ( ~io_peripheralReset ),
     .s_axi_awaddr   ( gAXIS_m_awaddr[S_REG_SYS*32 +: 32] ),
@@ -811,8 +811,7 @@ always @(posedge clk_200m)
 
 emmc_host_controller #(
     .ADMA_DATA_WIDTH ( ADMA_DATA_WIDTH ),
-    .BASE_CLK_FREQ   ( 200 ),
-    .SHIFT_SEL       ( 5'h4 )
+    .BASE_CLK_FREQ   ( 200 )
 ) u_emmc_host_controller (
     .emmc_base_clk     ( clk_200m ),
     .emmc_base_clk_cal ( clk_200m_cal ),
