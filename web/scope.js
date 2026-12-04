@@ -14,7 +14,7 @@
 const DIVIDERS = [0, 1, 4, 9, 24, 31, 49, 124, 249, 624, 1249, 2499, 6249, 12499, 24999, 62499, 124999];
 // up to what the board says (hello.max_length); longer than 32768 a capture is downloaded from
 // the board's stream port (downloadCapture) and drawn as min and max per pixel column
-const LENGTHS = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1000000];
+const LENGTHS = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1000000, 2000000, 4000000];
 let maxLength = 32768;
 const STREAM_PORT = 5004;
 const STREAM_RECORD_BYTES = CHANNELS * 2;

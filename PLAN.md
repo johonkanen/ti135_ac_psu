@@ -261,19 +261,28 @@ Linux: measured on the card, an FPGA upload is back with the network in about 30
   calibration anyway.
 - **System page**: Linux slots and versions, FPGA images, clock, uptime, the card ADC's raw readings, psud's log;
   the update page becomes part of it.
-- **Access control**: the Ti60 had none on /update, /files and the supply commands. At least a password (HTTP
-  basic over the LAN, or a token) on updates and on starting the supply; SSH for maintenance (dropbear is in).
+- **Access control**: none for now (decided); SSH for maintenance (dropbear is in).
 - **Rename the pages** (titles still "Ti60").
 - **When an update counts as working** (open, see next.md): today a request to psud confirms an FPGA image (within
   180 s) and marks a Linux slot good; a card nobody contacts falls back. Alternative: psud's own check.
 - More FPGA room: the Ti135 is 45 % full against the Ti60's 92-94 %, so the Ti60's planned measurement fix (a shared
   carrier so the ADC samples at quiet points, OPEN_ITEMS "Measurement noise") and more scope probes fit.
 
+### Decided (user, 2026-12-04)
+
+- No access control for now.
+- An update (FPGA image, Linux slot) counts as working when psud has served a request, as now.
+- The baseboard is the one the Ti60 card ran on: the Ti60's scaling is the starting point.
+- The capture ring uses all of its 64 MB (psud 4M records, captures up to 4,000,000 samples, the stream ring 61
+  messages). More needs the scope DMA in scatter-gather mode: its byte count is 26 bits (Efinix's DMA IP, no
+  wider option), so one transfer is 64 MB at most; a circular chain of 64 MB descriptors (e.g. 8: 512 MB) with
+  psud re-arming them, the scope's g_deep_records and the device tree's scope_ring made larger.
+
 ### Order
 
 1. **Check without the power stage**: the stream on 5004 and its rate (phase 8: 62.5 MB/s at the Ti60's maximum),
    collect and waveform pages, panel LCD and touch, settings kept over a reboot and an update. Rename the pages.
-2. **Scaling owned by psud**, a system page, access control on updates and supply commands.
+2. **Scaling owned by psud**, a system page.
 3. **Loadable microprograms** (FPGA: program RAM write port; psud: load at start and on request; the program files
    from an nvc run in the build), then the larger waveform table.
 4. **Power stage bring-up on the new card**, in the Ti60's order with the user at the bench: gate supplies, DHB

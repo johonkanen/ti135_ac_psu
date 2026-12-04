@@ -101,13 +101,18 @@ const DMA_STATUS_STOP: u32 = 4;
 const DMA_CONFIG_MEMORY: u32 = 1 << 12;
 const DMA_BURST_BYTES: u32 = 256;
 
-/// the triggered captures' ring: a power of two of records, at least a capture and its padding
-const RING_RECORDS: u32 = 1 << 21;
+/// the triggered captures' ring: a power of two of records, at least a capture and its padding. 64 MB: the whole
+/// reserved ring (scope_subsystem's g_deep_records, the device tree's scope_ring), and the most the scope DMA moves
+/// in one transfer (its byte count is 26 bits: Efinix's DMA IP has no wider option)
+const RING_RECORDS: u32 = 1 << 22;
+const _: () = assert!(RING_RECORDS as u64 * RECORD_BYTES as u64 <= 1 << 26);
 const _: () = assert!(MAX_LENGTH + 32 <= RING_RECORDS);
-/// the stream's ring: 32 messages of 720 segments of 91 records (as the Ti60 card's), whole DMA bursts
+/// the stream's ring: messages of 720 segments of 91 records (as the Ti60 card's), whole DMA bursts; 61 of them fill
+/// the 64 MB ring (the Ti60 card had 32)
 pub const STREAM_SEGMENT_RECORDS: u64 = 91;
 pub const STREAM_SEGMENTS: u64 = 720;
-const STREAM_RING_RECORDS: u64 = 32 * STREAM_SEGMENTS * STREAM_SEGMENT_RECORDS;
+const STREAM_RING_RECORDS: u64 = 61 * STREAM_SEGMENTS * STREAM_SEGMENT_RECORDS;
+const _: () = assert!(STREAM_RING_RECORDS * RECORD_BYTES as u64 <= 1 << 26);
 
 pub struct HwCapture {
     registers: Arc<dyn RegisterBus>,
