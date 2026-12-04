@@ -200,7 +200,8 @@ brought up step by step: each step has a test that runs on the bench.
    (golden setup +0.79 ns, hold +0.026 ns; application setup +0.92 ns, hold +0.007 ns), 45 % of the XLRs,
    25 % of the memory blocks; bitstreams 1.96 / 1.98 MB. The remote update's oscillator and reconfiguration
    blocks pass the Ti135's design check as they are.
-7. **Bring-up on the card** (`BRINGUP.md`, written in phase 2-4): rails and sequencing, JTAG ID, flash, DDR
+7. **Bring-up on the card** (2026-12-04: done except the power stage and the corrupted-image test, see
+   issues.md; `BRINGUP.md`, written in phase 2-4): rails and sequencing, JTAG ID, flash, DDR
    calibration, U-Boot, Linux, Ethernet, eMMC, ADCs, header I/O, then the power stage.
 8. **Stream rate**: measure (c) on the card; if short of 62.5 MB/s, (a).
 

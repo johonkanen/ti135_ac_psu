@@ -10,6 +10,10 @@ Ethernet at 1000 Mb/s and the eMMC in HS200 all work, and every pin used so far 
 pins (all 92 checked against its pin plan), the same LPDDR4 swizzle and the same U-Boot 2025.01, and takes over
 its fixes (steps 5 and 6). The baseboard interfaces (J3, the face panel) have not been exercised yet.
 
+**Results on the first card (2026-12-04):** steps 1-8 pass except step 8's corrupted image (not yet run) and step 9
+(power stage) not started; details and open issues in `issues.md`. Since then the card needs neither JTAG nor
+the console: Linux and FPGA updates go over psud's /update.
+
 Builds: `fpga/tz100_soc/build.sh` (the golden and application images and the flash image in `images/`),
 `linux/build.sh` (images in
 `linux/output/images/`).
@@ -108,18 +112,12 @@ default rejected every good point), and U-Boot's eMMC writes poll the controller
 buffer-write-ready interrupt; patch `0101-...`, which also restores the receive phase after a failed tuning).
 HS400 is not used (no data strobe). `mmc rescan <mode>` forces a speed mode (4 = DDR52, 10 = HS200).
 
-From U-Boot, as on the first card (`linux/output/images/emmc.img.gz` on the TFTP server; U-Boot writes by PIO,
-about 2 MB/s):
+The image (`linux/output/images/emmc.img`, 528 MiB): an MBR with RAUC's slots A and B and the data partition,
+slot A filled (the root filesystem with the kernel in /boot), the rest empty (the data partition is formatted on
+the first boot). Write it from Linux booted from RAM: U-Boot's `gzwrite` reported success on this card while most
+of the image never reached the eMMC (with the older eMMC controller; issues.md).
 
-```
-setenv ipaddr <card>; setenv serverip <pc>
-mmc dev 0; mmc info                         # HS200, 8 bit
-tftpboot 0x10000000 emmc.img.gz
-gzwrite mmc 0 0x10000000 ${filesize}        # checks the gzip CRC and length
-mmc rescan; part list mmc 0; ls mmc 0:1     # the FAT partition with Image and linux.dtb
-```
-
-Or boot Linux from RAM over the network once and write the eMMC image from Linux.
+Boot Linux from RAM over the network once and write the eMMC image from Linux.
 On a TFTP server: `Image`, `linux.dtb`, `rootfs.cpio.uboot` from `linux/output/images/`.
 
 ```
@@ -131,15 +129,17 @@ setenv bootargs console=ttySL0,115200 earlycon
 booti 0x08000000 0x0a000000 0x09000000
 ```
 
-In that Linux (`root`, no password): `ifup eth0` if DHCP did not run, then
+In that Linux (`root`, no password; bootargs without `root=`):
 
 ```
-nc -l -p 5000 | dd of=/dev/mmcblk0 bs=1M        # on the card
-nc <card> 5000 < linux/output/images/emmc.img   # on the host
+cd /tmp && tftp -g -b 1468 -r emmc.img.gz -l emmc.img.gz <pc>
+gunzip -c emmc.img.gz | dd of=/dev/mmcblk0 bs=1M conv=fsync     # 44 s on the first card
+sync; echo 3 > /proc/sys/vm/drop_caches
+dd if=/dev/mmcblk0 bs=1M count=528 | md5sum                     # against md5sum of emmc.img on the host
 ```
 
-`sync`, reboot: U-Boot's default boot command loads `Image` and `linux.dtb` from the eMMC's FAT partition and
-Linux mounts `/dev/mmcblk0p2`. The eMMC runs HS200 at most (no data strobe for HS400); if tuning fails, take
+Reboot: U-Boot's boot command (u-boot/tz100_env.txt) picks the RAUC slot, loads `/boot/Image` and
+`/boot/linux.dtb` from it and Linux mounts that slot. The eMMC runs HS200 at most (no data strobe for HS400); if tuning fails, take
 `mmc-hs200-1_8v` out of `linux/br2-tz100/board/tz100_psu/tz100_psu.dtsi` to fall back to high speed (52 MHz).
 
 ## 7. Linux checks

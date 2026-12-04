@@ -5,7 +5,9 @@ the [efinix_soc_board](https://github.com/johonkanen/efinix_soc_board) control c
 **Ti135N484C4** (the first board) or **Tz100N484C3**: Linux on the FPGA's hard quad-core RISC-V, 1 GB LPDDR4,
 Gigabit Ethernet, eMMC.
 
-Status: being set up, see **[PLAN.md](PLAN.md)**.
+Status (2026-12-04): the first card (Ti135N484C4) runs this design and Linux, and is updated over the network
+only (FPGA and Linux A/B with RAUC); the power stage is not yet run. See **[issues.md](issues.md)** for the card's
+state and **[PLAN.md](PLAN.md)** for the plan.
 
 | Path | What |
 |---|---|

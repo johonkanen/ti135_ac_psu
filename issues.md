@@ -1,0 +1,57 @@
+# Status of the first card and open issues
+
+State on 2026-12-04, about 12:00. The first card (Ti135N484C4) is on the bench, with this repository's images
+(commits up to c5c5d1e). Bring-up follows `BRINGUP.md`; the board repo's own bring-up of the same card is in
+`efinix_soc_board/BRINGUP.md`.
+
+## What runs on the card
+
+- **Flash:** golden FPGA image at 0, application image at 0x800000 (application image 6 running, confirmed),
+  OpenSBI and U-Boot at 0x600000, U-Boot's environment at 0x780000 with a redundant copy at 0x790000.
+- **eMMC:** RAUC slots A and B (each a whole Linux with its kernel and FPGA image), data partition on /data.
+- The card cold-boots from flash into Linux on the eMMC, no JTAG; everything since has gone over the network.
+
+## Proven on the card
+
+| | Result |
+|---|---|
+| Efinity 2026.2 build | boots: the hard SoC's legacy SLB map (`HP32_MODEL = "0"`); the HP32 map hung the boot loader at its first DDR store |
+| DDR | LPDDR4 at 1600 Mbps, 1 GB read and written, Linux sees 1020 MiB |
+| eMMC | HS200, tuning 3..7 (5 chosen); writes verified (Efinix eMMC controller v1.3, efinix_ess 97dbe2e) |
+| Ethernet | 1000 Mb/s, DHCP; WSL reaches the card's HTTP |
+| Warm reset | `reboot` from Linux and U-Boot's `reset` come back every time (about 15 reboots) |
+| Watchdog | S10watchdog feeds it; a hung daemon resets the card at 60 s and it boots again |
+| Clock | NTP and the time saved on /data (no RTC) |
+| Linux updates | RAUC bundles over psud's /update: A->B, B->A, fallback after three unconfirmed boots |
+| FPGA updates | from a power-up: golden switches to the application image; an upload reconfigures and is confirmed; with no request for 180 s the golden image comes back and stays |
+| Linux + FPGA together | one bundle: psud installs the FPGA image the root filesystem carries and reconfigures |
+| ADC (card ADS7056) | converts, SPI timing right; mux positions mapped to the card (fc3c351); every input at 0 V (the power board's isolated side off) |
+| Scope | triggered captures through the DMA into the 64 MB DDR ring, up to 4,000,000 samples, reach /ws complete |
+
+## Open issues
+
+1. **Corrupted application image** (BRINGUP.md step 8, last case) not yet tested: needs a power cycle afterwards
+   (the FPGA loads no other image after a failed load until powered off).
+2. **ISOADA inputs read 0 V**: the power board's isolated amplifiers are not powered (or J3 not connected).
+   Expected about mid-scale when they are.
+3. **No rail monitors**: R1301-R1305 are not fitted on this board (no footprints), mux X1/X2/X3/X5 float.
+4. **JTAG loads disable internal reconfiguration**: after `load.sh` or `flash.sh` the FPGA cannot reconfigure
+   itself until a power cycle (Efinix: active mode only; CRESET_N is not on the JTAG header). psud now marks an
+   image untried again when its switch does nothing.
+5. **Update confirmation needs a request** to psud (decided to keep): an FPGA image without one within 180 s, or
+   a Linux slot without one within its three boots, falls back.
+6. **U-Boot's eMMC writes are not trusted** (gzwrite reported success while most of the image was missing, with
+   the old eMMC controller); write the eMMC from a RAM-booted Linux (BRINGUP.md step 6). Not retested with v1.3.
+7. **Console went silent** a few times on the first day; probably the old bench supply (none since the change).
+8. **Scope ring limited to 64 MB** by the scope DMA's 26 bit byte count; more needs scatter-gather (PLAN.md).
+
+## Bench setup (differs from the board repo's notes)
+
+- FT4232H MiniModule: JTAG on channel B (`load.sh` and `flash.sh` find the URL), console on channel C
+  (/dev/ttyUSB2). JTAG loads detach the serial ports for a moment.
+- The card is on the LAN (DHCP, 192.168.1.244); WSL is NAT but reaches the card. Files for U-Boot come from a
+  read-only TFTP server under Windows Python (`%TEMP%\tz100_tftpd.py`, started by `%TEMP%\tz100_tftpd_start.ps1`,
+  serving `%TEMP%\tz100_tftp`, PC 192.168.1.175).
+- Console tools in `bringup/console/`: `conlog.py` (run in the background), `con.sh 'cmd' ...`, `reload.sh`.
+- Updates from the PC: `curl -X POST --data-binary @linux/output/images/update.raucb http://192.168.1.244/update`
+  (or `fpga/tz100_soc/images/application_update.bin`); then a request within 180 s confirms it.
