@@ -1150,7 +1150,27 @@ assign {pwm_trans1_iso, pwm_trans2_iso, pwm_trans3_iso, pwm_trans4, pwm_trans5, 
 assign gpio_bypass_rly_iso      = primary_bypass_relay;
 assign gpio_bypass_rly_isolated = secondary_bypass_relay;
 assign {adasel2_iso, adasel1_iso, adasel0_iso} = adc_pri_mux;
-assign {adbsel2, adbsel1, adbsel0} = adc_mux;
+// The card ADC's mux (SN74LV4051A, efinix_soc_board sheet 13) has the Ti60 card's signals on other inputs: the PSU
+// logic's positions (ad_subsystem: 0 vdc_out, 1 vac_out, 2 vfilt_out, as the Ti60 design and its scaler) map to
+// the mux inputs here. The power board's J11 (baseboard netlist): ISOADA3 = DC link (ISODC+ - ISOPGND),
+// ISOADA2 = output contacts (AC_OUT_1 - AC_OUT_2), ISOADA1 = filter (INDUCTOR_OUTPUT - INU_FILTER_INPUT).
+//   position  0 vdc_out   -> X6 isoada3      4 -> X1 (rail monitor, not fitted: floats)
+//             1 vac_out   -> X4 isoada2      5 -> X2 (not fitted)
+//             2 vfilt_out -> X7 isoada1      6 -> X3 (not fitted)
+//             3           -> X0 GND          7 -> X5 (not fitted)
+reg [2:0] adc_mux_input;
+always @(*)
+    case (adc_mux)
+        3'd0: adc_mux_input = 3'd6;
+        3'd1: adc_mux_input = 3'd4;
+        3'd2: adc_mux_input = 3'd7;
+        3'd3: adc_mux_input = 3'd0;
+        3'd4: adc_mux_input = 3'd1;
+        3'd5: adc_mux_input = 3'd2;
+        3'd6: adc_mux_input = 3'd3;
+        default: adc_mux_input = 3'd5;
+    endcase
+assign {adbsel2, adbsel1, adbsel0} = adc_mux_input;
 assign adclk_iso = sdm_clock;
 assign inu_adclk = sdm_clock;
 assign adclk_dab = sdm_clock;
