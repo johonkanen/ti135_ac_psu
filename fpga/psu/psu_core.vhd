@@ -87,7 +87,7 @@ entity psu_core is
 
         -- diagnostic counters from the top level, steady between their updates (the Ethernet transmit path's:
         -- tz100_soc_top.v), read through registers 1337 (index) and 1338
-        ;diagnostics : in std_logic_vector(6*32-1 downto 0) := (others => '0')
+        ;diagnostics : in std_logic_vector(16*32-1 downto 0) := (others => '0')
     );
 end entity psu_core;
 
@@ -416,19 +416,18 @@ begin
             init_bus(bus_from_version);
             connect_read_only_data_to_address(bus_to_slaves, bus_from_version, version_register,
                 std_logic_vector(to_unsigned(build_git_dirty * 8, 4)) & std_logic_vector(to_unsigned(build_git_hash, 28)));
-            -- register 1336, the capabilities: bit 0 the transmit checksum inserter in the top level's Ethernet path
-            connect_read_only_data_to_address(bus_to_slaves, bus_from_version, capability_register, x"00000001");
-            -- 1337 RW the index of a diagnostic counter (0..5), 1338 R its value
+            -- register 1336, the capabilities: bit 0 the transmit checksum inserter in the top level's Ethernet path,
+            -- bit 1 the TCP segmenter in front of it
+            connect_read_only_data_to_address(bus_to_slaves, bus_from_version, capability_register, x"00000003");
+            -- 1337 RW the index of a diagnostic counter (0..15), 1338 R its value
             connect_data_to_address(bus_to_slaves, bus_from_version, version_register + 2, diagnostic_index);
             connect_read_only_data_to_address(bus_to_slaves, bus_from_version, version_register + 3, diagnostic_word);
-            case diagnostic_index mod 6 is
-                when 0 => diagnostic_word <= diagnostics(31 downto 0);
-                when 1 => diagnostic_word <= diagnostics(63 downto 32);
-                when 2 => diagnostic_word <= diagnostics(95 downto 64);
-                when 3 => diagnostic_word <= diagnostics(127 downto 96);
-                when 4 => diagnostic_word <= diagnostics(159 downto 128);
-                when others => diagnostic_word <= diagnostics(191 downto 160);
-            end case;
+            diagnostic_word <= (others => '0');
+            for k in 0 to 15 loop
+                if diagnostic_index mod 16 = k then
+                    diagnostic_word <= diagnostics(32 * k + 31 downto 32 * k);
+                end if;
+            end loop;
         end if;
     end process;
 

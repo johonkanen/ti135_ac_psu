@@ -102,13 +102,18 @@ fn sim_flash(bus: Arc<dyn RegisterBus>, dir: PathBuf) -> update::FpgaUpdate {
 /// built before the inserter, Linux computes them (the driver's default, also when psud never runs).
 const CAPABILITY_REGISTER: u32 = 1336;
 const CAPABILITY_TX_CHECKSUMS: u32 = 1;
+/// bit 1: the TCP segmenter (tx_tso_segmenter): Linux sends TCP frames of up to 64 kB (ethtool's tso)
+const CAPABILITY_TSO: u32 = 2;
 
 fn transmit_checksums(bus: &dyn RegisterBus) {
-    let on = bus.read(CAPABILITY_REGISTER) & CAPABILITY_TX_CHECKSUMS != 0;
-    let setting = if on { "on" } else { "off" };
-    match std::process::Command::new("ethtool").args(["-K", "eth0", "tx", setting]).status() {
-        Ok(s) if s.success() => eprintln!("psud: transmit checksums {}", if on { "by the FPGA" } else { "by Linux" }),
-        Ok(s) => eprintln!("psud: ethtool -K eth0 tx {setting}: {s}"),
+    let capabilities = bus.read(CAPABILITY_REGISTER);
+    let on = capabilities & CAPABILITY_TX_CHECKSUMS != 0;
+    let tso = on && capabilities & CAPABILITY_TSO != 0;
+    let setting = |b: bool| if b { "on" } else { "off" };
+    let by = |b: bool| if b { "by the FPGA" } else { "by Linux" };
+    match std::process::Command::new("ethtool").args(["-K", "eth0", "tx", setting(on), "tso", setting(tso)]).status() {
+        Ok(s) if s.success() => eprintln!("psud: transmit checksums {}, TCP segmentation {}", by(on), by(tso)),
+        Ok(s) => eprintln!("psud: ethtool -K eth0 tx {} tso {}: {s}", setting(on), setting(tso)),
         Err(e) => eprintln!("psud: ethtool: {e}"),
     }
 }
@@ -163,9 +168,12 @@ async fn main() {
     });
     eprintln!("psud: {} on http://{}/, the stream on {}, pages from {}", if o.sim { "simulated card" } else { "card" },
               o.http, o.stream, o.web_dir.display());
+    // the stream's socket without Nagle's algorithm: a message's frame header and its samples are written apart,
+    // and held back the end of each message waited for the PC's delayed acknowledgement (40 messages a second)
+    use axum::serve::ListenerExt;
     let streams = stream::router(scope);
     tokio::select! {
         r = axum::serve(http, web) => eprintln!("psud: the web server ended: {r:?}"),
-        r = axum::serve(stream, streams) => eprintln!("psud: the stream server ended: {r:?}"),
+        r = axum::serve(stream.tap_io(|tcp| { let _ = tcp.set_nodelay(true); }), streams) => eprintln!("psud: the stream server ended: {r:?}"),
     }
 }

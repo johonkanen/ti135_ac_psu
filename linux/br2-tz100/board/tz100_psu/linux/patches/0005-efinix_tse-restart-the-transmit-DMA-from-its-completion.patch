@@ -1,0 +1,36 @@
+efinix_tse: restart the transmit DMA from its completion interrupt
+
+The transmit interrupt is the channel completion: the DMA has stopped at the end of its list. A packet queued
+while it was stopping saw it busy, so nothing restarted it until the next packet was sent. With many small
+packets that was the next moment; with TSO the next packet is TCP's retransmission timer, and the card sent
+nothing for seconds (seen in a capture: 3 to 5 s without a frame, several times per 100 MB).
+
+--- a/drivers/net/ethernet/efinix/efinix_tse.c	2026-12-04 18:33:12.532818967 +0200
++++ b/drivers/net/ethernet/efinix/efinix_tse.c	2026-12-04 18:33:12.544968527 +0200
+@@ -585,6 +585,26 @@
+ 			netif_wake_queue(ndev);
+ 	}
+ 
++	/*
++	 * The interrupt comes when the DMA has stopped at the end of its list. A packet queued while it was stopping
++	 * found it busy and did not restart it: restart it here, or the packet waits for the next one to be sent
++	 * (with TSO that is TCP's retransmission timer: seconds without a frame on the Tz100 card).
++	 */
++	__netif_tx_lock(netdev_get_tx_queue(ndev, 0), smp_processor_id());
++	if (lp->tx_bd_ci != READ_ONCE(lp->tx_bd_tail) &&
++	    !(tsemac_dma_in32(lp, DMA_CH_STATUS, DMASG_TX_BASE) & DMA_CH_STATUS_BUSY)) {
++		u32 tail = READ_ONCE(lp->tx_bd_tail);
++		u32 head = tsemac_check_tx_bd_head(lp, lp->tx_bd_ci, tail);
++
++		if (head != tail) {
++			tsemac_dma_out32(lp, DMA_CH_LINKED_LIST_HEAD, DMASG_TX_BASE,
++					 lower_32_bits(lp->tx_bd_p + sizeof(*lp->tx_bd_v) * head));
++			tsemac_dma_out32(lp, DMA_CH_STATUS, DMASG_TX_BASE,
++					 DMA_CH_STATUS_LINKED_LIST_START);
++		}
++	}
++	__netif_tx_unlock(netdev_get_tx_queue(ndev, 0));
++
+ 	if (packets < budget && napi_complete_done(napi, packets))
+ 		tsemac_dma_out32(lp, DMA_CH_INTERRUPT_ENABLE, DMASG_TX_BASE,
+ 				lp->tx_dma_cr);

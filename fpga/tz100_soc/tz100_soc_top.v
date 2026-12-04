@@ -782,22 +782,67 @@ gDMA u_gDMA (
 // IPv4 header checksum and the TCP / UDP / ICMP checksum of every frame, so Linux leaves them to the hardware
 // (NETIF_F_IP_CSUM, the efinix_tse patch). tseCore's own checksum engine (register 0x214) stays off: on the card it
 // got about 4 % of the frames wrong.
-tx_checksum_inserter u_tx_checksum (
+// TCP segmentation (tx_tso_segmenter): TCP frames over the MTU, which Linux sends with NETIF_F_TSO (up to 64 kB,
+// the segment size in the TCP checksum field: the efinix_tse patch), cut into segments ahead of the checksums.
+wire        tso_tx_tvalid;
+wire        tso_tx_tready;
+wire [7:0]  tso_tx_tdata;
+wire        tso_tx_tlast;
+wire [6*32-1:0] tso_counters;
+tx_tso_segmenter u_tx_tso (
     .clock    ( io_tseClk ),
     .reset    ( mac_ext_rst | dma_tx_rst ),
     .s_tvalid ( dma_tx_tvalid ),
     .s_tready ( dma_tx_tready ),
     .s_tdata  ( dma_tx_tdata ),
     .s_tkeep  ( dma_tx_tkeep[0] ),
-    .s_tdest  ( dma_tx_tdest ),
     .s_tlast  ( dma_tx_tlast ),
-    .m_tvalid ( s_eth_tx_tvalid ),
-    .m_tready ( s_eth_tx_tready ),
-    .m_tdata  ( s_eth_tx_tdata ),
-    .m_tdest  ( s_eth_tx_tdest ),
-    .m_tlast  ( s_eth_tx_tlast )
+    .m_tvalid ( tso_tx_tvalid ),
+    .m_tready ( tso_tx_tready ),
+    .m_tdata  ( tso_tx_tdata ),
+    .m_tlast  ( tso_tx_tlast ),
+    .counters ( tso_counters )
+);
+
+wire        csum_tx_tvalid;
+wire        csum_tx_tready;
+wire [7:0]  csum_tx_tdata;
+wire [3:0]  csum_tx_tdest;
+wire        csum_tx_tlast;
+tx_checksum_inserter u_tx_checksum (
+    .clock    ( io_tseClk ),
+    .reset    ( mac_ext_rst | dma_tx_rst ),
+    .s_tvalid ( tso_tx_tvalid ),
+    .s_tready ( tso_tx_tready ),
+    .s_tdata  ( tso_tx_tdata ),
+    .s_tkeep  ( 1'b1 ),
+    .s_tdest  ( dma_tx_tdest ),
+    .s_tlast  ( tso_tx_tlast ),
+    .m_tvalid ( csum_tx_tvalid ),
+    .m_tready ( csum_tx_tready ),
+    .m_tdata  ( csum_tx_tdata ),
+    .m_tdest  ( csum_tx_tdest ),
+    .m_tlast  ( csum_tx_tlast )
 );
 assign s_eth_tx_tkeep = 1'b1;
+
+// A pause of 32 clocks after every frame handed to the MAC's wrapper. The MAC needs 24 byte times a frame of its
+// own (preamble, FCS, gap), so frames arriving back to back, as the segmenter makes them, keep tseCore's transmit
+// FIFO (4096 bytes, no overflow protection) full all the time; on the card TCP then lost about 0.5 % of its
+// segments. With the pause the FIFO stays near empty and the wire is as busy as before.
+reg  [5:0] tx_gap = 6'd0;
+wire       tx_gap_open = (tx_gap == 6'd0);
+assign s_eth_tx_tvalid = csum_tx_tvalid & tx_gap_open;
+assign csum_tx_tready  = s_eth_tx_tready & tx_gap_open;
+assign s_eth_tx_tdata  = csum_tx_tdata;
+assign s_eth_tx_tdest  = csum_tx_tdest;
+assign s_eth_tx_tlast  = csum_tx_tlast;
+always @(posedge io_tseClk) begin
+    if (s_eth_tx_tvalid & s_eth_tx_tready & s_eth_tx_tlast)
+        tx_gap <= 6'd32;
+    else if (!tx_gap_open)
+        tx_gap <= tx_gap - 6'd1;
+end
 
 // Diagnostic counters of the transmit path (PSU registers 1337 index, 1338 value), in io_tseClk cycles over
 // windows of 2**27 (1.07 s), the last window's held: 0 bytes the DMA handed on, 1 cycles it waited on the inserter,
@@ -818,8 +863,15 @@ always @(posedge io_tseClk) begin
             tx_diag_count[tx_diag_i] <= tx_diag_count[tx_diag_i] + tx_diag_event[tx_diag_i];
     end
 end
-wire [6*32-1:0] tx_diagnostics = {tx_diag_held[5], tx_diag_held[4], tx_diag_held[3],
-                                  tx_diag_held[2], tx_diag_held[1], tx_diag_held[0]};
+// 6..11 the segmenter's counters (tx_tso_segmenter), 12 frames handed to the MAC, 13 frames out of the DMA
+reg [31:0] mac_frames = 32'd0, dma_frames = 32'd0;
+always @(posedge io_tseClk) begin
+    if (s_eth_tx_tvalid & s_eth_tx_tready & s_eth_tx_tlast) mac_frames <= mac_frames + 32'd1;
+    if (dma_tx_tvalid & dma_tx_tready & dma_tx_tlast) dma_frames <= dma_frames + 32'd1;
+end
+wire [16*32-1:0] tx_diagnostics = {64'd0, dma_frames, mac_frames, tso_counters,
+                                   tx_diag_held[5], tx_diag_held[4], tx_diag_held[3],
+                                   tx_diag_held[2], tx_diag_held[1], tx_diag_held[0]};
 
 // ---------------------------------------------------------------------------------------------- eMMC
 wire emmc_dev_rst;

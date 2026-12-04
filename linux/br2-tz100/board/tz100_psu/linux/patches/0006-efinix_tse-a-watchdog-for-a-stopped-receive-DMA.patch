@@ -1,0 +1,176 @@
+efinix_tse: a watchdog for a stopped receive DMA
+
+The receive DMA stops when it comes to a descriptor still marked completed, and only the end of a poll restarts
+it, which only an interrupt of the running DMA brings. Under load on the Tz100 card (TSO, tens of thousands of
+ACKs a second) it was found stopped with received packets waiting in the ring and the rest armed: the card heard
+nothing until its reboot. A 20 ms timer now looks at the DMA; found stopped twice in a row, the poll delivers
+what was received, arms every descriptor again and starts the DMA from the ring's first descriptor.
+
+--- a/drivers/net/ethernet/efinix/efinix_tse.h	2026-12-04 18:55:16.214371776 +0200
++++ b/drivers/net/ethernet/efinix/efinix_tse.h	2026-12-04 18:55:16.225151259 +0200
+@@ -335,6 +335,11 @@
+ 	struct dmasg_descriptor *rx_bd_v;
+ 	dma_addr_t rx_bd_p;
+ 	u32 rx_bd_ci;
++	/* the receive DMA's watchdog (tsemac_rx_watchdog) */
++	struct timer_list rx_watchdog;
++	u32 rx_idle_ticks;
++	u32 rx_recover;
++	u32 rx_recoveries;
+ 	u32 rx_dma_cr;
+ 	u32 rx_bd_num;
+ 
+--- a/drivers/net/ethernet/efinix/efinix_tse.c	2026-12-04 18:55:16.214300008 +0200
++++ b/drivers/net/ethernet/efinix/efinix_tse.c	2026-12-04 18:55:36.994055596 +0200
+@@ -55,6 +55,7 @@
+ int __tsemac_device_reset(struct efx_tsemac_local *lp);
+ static int tsemac_device_reset(struct net_device *ndev);
+ static void tsemac_dma_err_handler(struct work_struct *work);
++static void tsemac_rx_watchdog(struct timer_list *t);
+ static int tsemac_probe(struct platform_device *pdev);
+ 
+ static void tsemac_hw_set_tx_csum(struct net_device *ndev, bool enable)
+@@ -416,6 +417,11 @@
+ 	napi_enable(&lp->napi_rx);
+ 	napi_enable(&lp->napi_tx);
+ 
++	lp->rx_idle_ticks = 0;
++	lp->rx_recover = 0;
++	timer_setup(&lp->rx_watchdog, tsemac_rx_watchdog, 0);
++	mod_timer(&lp->rx_watchdog, jiffies + msecs_to_jiffies(20));
++
+ 	/* Enable interrupts for Axi DMA Tx */
+ 	ret = request_irq(lp->tx_irq, tsemac_tx_irq, IRQF_SHARED,
+ 			  "eth tx", ndev);
+@@ -438,6 +444,7 @@
+ 	free_irq(lp->tx_irq, ndev);
+ err_tx_irq:
+ 	tsemac_out32(lp, ETHERNET_CTRL_DMA_TX_RESET, 0);
++	del_timer_sync(&lp->rx_watchdog);
+ 	napi_disable(&lp->napi_tx);
+ 	napi_disable(&lp->napi_rx);
+ 	phylink_stop(lp->phylink);
+@@ -454,6 +461,7 @@
+ 
+ 	dev_dbg(&ndev->dev, "tsemac_close()\n");
+ 
++	del_timer_sync(&lp->rx_watchdog);
+ 	napi_disable(&lp->napi_tx);
+ 	napi_disable(&lp->napi_rx);
+ 
+@@ -612,6 +620,100 @@
+ 	return packets;
+ }
+ 
++/*
++ * The receive DMA has stopped. It stops when the descriptor it comes to is still marked completed, and nothing
++ * restarts it but the end of a poll, which only an interrupt of the running DMA brings: seen on the Tz100 card
++ * under load (TSO, tens of thousands of ACKs a second), the card deaf until its reboot, four received packets
++ * waiting in the ring. Here the ring is taken as it is: what was received goes up the stack in ring order, every
++ * descriptor is armed again, and the DMA starts from the ring's first descriptor.
++ */
++static void tsemac_rx_recover(struct efx_tsemac_local *lp, struct napi_struct *napi)
++{
++	struct dmasg_descriptor *p;
++	struct sk_buff *skb, *new_skb;
++	dma_addr_t phys;
++	u32 k, i, status, length;
++	int tries;
++
++	tsemac_dma_out32(lp, DMA_CH_STATUS, DMASG_RX_BASE, DMA_CH_STATUS_STOP);
++	for (tries = 0; tries < 1000; tries++) {
++		if (!(tsemac_dma_in32(lp, DMA_CH_STATUS, DMASG_RX_BASE) & DMA_CH_STATUS_BUSY))
++			break;
++		udelay(1);
++	}
++	data_cache_invalidate_all();
++	dma_rmb();
++
++	for (k = 0; k < lp->rx_bd_num; k++) {
++		i = (lp->rx_bd_ci + k) % lp->rx_bd_num;
++		p = &lp->rx_bd_v[i];
++		new_skb = NULL;
++		status = READ_ONCE(p->status);
++		skb = p->skb;
++		if (skb && !(status & DMASG_DESCRIPTOR_STATUS_COMPLETED))
++			continue;	/* armed, its buffer in place */
++		length = status & DMASG_DESCRIPTOR_STATUS_BYTES;
++		if (skb && length && length <= lp->max_frm_size) {
++			new_skb = napi_alloc_skb(napi, lp->max_frm_size);
++			if (new_skb) {
++				phys = desc_get_rx_phys_addr(lp, p);
++				dma_unmap_single(lp->dev, phys, lp->max_frm_size, DMA_FROM_DEVICE);
++				skb_put(skb, length);
++				skb->protocol = eth_type_trans(skb, lp->ndev);
++				skb->ip_summed = CHECKSUM_NONE;
++				napi_gro_receive(napi, skb);
++				lp->ndev->stats.rx_packets++;
++				lp->ndev->stats.rx_bytes += length;
++				skb = NULL;
++				p->skb = NULL;
++			}
++			/* no memory: the packet is dropped, its buffer used again */
++		}
++		if (!skb) {
++			if (!new_skb)
++				new_skb = napi_alloc_skb(napi, lp->max_frm_size);
++			if (!new_skb)
++				continue;	/* stays completed: the DMA stops here, the watchdog comes again */
++			phys = dma_map_single(lp->dev, new_skb->data, lp->max_frm_size, DMA_FROM_DEVICE);
++			if (unlikely(dma_mapping_error(lp->dev, phys))) {
++				dev_kfree_skb(new_skb);
++				new_skb = NULL;
++				continue;
++			}
++			desc_set_rx_phys_addr(lp, phys, p);
++			p->skb = new_skb;
++		}
++		new_skb = NULL;
++		p->control = (lp->max_frm_size - 1) & DMASG_DESCRIPTOR_CONTROL_BYTES;
++		wmb();
++		p->status = 0;
++	}
++	wmb();
++	data_cache_invalidate_all();	/* the descriptors written back for the DMA */
++
++	lp->rx_bd_ci = 0;
++	lp->rx_recoveries++;
++	tsemac_dma_out32(lp, DMA_CH_LINKED_LIST_HEAD, DMASG_RX_BASE, lower_32_bits(lp->rx_bd_p));
++	tsemac_dma_out32(lp, DMA_CH_STATUS, DMASG_RX_BASE, DMA_CH_STATUS_LINKED_LIST_START);
++	if (net_ratelimit())
++		netdev_warn(lp->ndev, "the receive DMA had stopped: ring armed again (%u times)\n", lp->rx_recoveries);
++}
++
++/* every 20 ms: a receive DMA found stopped twice in a row is recovered by the poll */
++static void tsemac_rx_watchdog(struct timer_list *t)
++{
++	struct efx_tsemac_local *lp = from_timer(lp, t, rx_watchdog);
++
++	if (tsemac_dma_in32(lp, DMA_CH_STATUS, DMASG_RX_BASE) & DMA_CH_STATUS_BUSY) {
++		lp->rx_idle_ticks = 0;
++	} else if (++lp->rx_idle_ticks >= 2) {
++		lp->rx_idle_ticks = 0;
++		WRITE_ONCE(lp->rx_recover, 1);
++		napi_schedule(&lp->napi_rx);
++	}
++	mod_timer(&lp->rx_watchdog, jiffies + msecs_to_jiffies(20));
++}
++
+ static int tsemac_rx_poll(struct napi_struct *napi, int budget)
+ {
+ 	u32 length;
+@@ -622,6 +724,14 @@
+ 	struct efx_tsemac_local *lp = container_of(napi, struct efx_tsemac_local, napi_rx);
+ 	u32 new_err, prev, delta;
+ 
++	if (READ_ONCE(lp->rx_recover)) {
++		WRITE_ONCE(lp->rx_recover, 0);
++		tsemac_rx_recover(lp, napi);
++		if (napi_complete_done(napi, 0))
++			tsemac_dma_out32(lp, DMA_CH_INTERRUPT_ENABLE, DMASG_RX_BASE, lp->rx_dma_cr);
++		return 0;
++	}
++
+ 	data_cache_invalidate_all();
+ 	dma_rmb();
+ 	cur_p = &lp->rx_bd_v[lp->rx_bd_ci];

@@ -277,6 +277,24 @@ Progress (2026-12-04):
   kernel's copy. psud now does the WebSocket upgrade and framing on port 5004 itself and writes the samples straight
   from the ring's mapping: the stream keeps up at 2.6 MS/s (41.7 MB/s), lags slightly at 3.1 MS/s, overruns at
   3.9 MS/s at about 40 MB/s (was: keeps up at 1.5 MS/s).
+- Step 5, TCP segmentation in the FPGA (tx_tso_segmenter in front of the checksum inserter, the segment size in
+  the TCP checksum field; register 1336 bit 1; efinix_tse patch 0004, psud turns `tso` on). What it took on the
+  card, each found by measurement:
+  - the transmit DMA was restarted only by the next packet sent; with few large packets it sat stopped until a TCP
+    timer (seconds without a frame). Patch 0005 restarts it from its completion interrupt;
+  - frames back to back kept tseCore's transmit FIFO (4096 bytes, no overflow protection) full, and about 0.5 %
+    of the segments were lost: 32 clocks of pause after each frame handed to the MAC (tz100_soc_top.v), no loss
+    since (0 retransmissions in 220,000 segments);
+  - the receive DMA was found stopped with packets waiting, the card deaf until its reboot (probably also the
+    "card went silent" of the afternoon): patch 0006, a 20 ms watchdog that re-arms the ring and restarts it;
+  - TCP small queues: the driver frees packets only when its DMA goes idle, so TCP fed it in short runs
+    (45 MB/s): /etc/sysctl.d/tz100-stream.conf (pacing ratios 1000 %, tcp_limit_output_bytes 8 MB).
+  The PC side: measure with a client run by Windows' Python; through WSL's NAT the same stream shows hundreds of
+  retransmissions.
+- **Result: the stream holds 62.5 MB/s (3.9 MS/s, the Ti60's rate) and 83 MB/s (5.2 MS/s) for 10 s with no
+  retransmissions; asked for 100-118 MB/s it delivers 85-94 MB/s before the ring overruns.** Plain TCP about
+  60 MB/s from a file (psud's HTTP). Left for the last 20-30 %: zero-copy sends (step 4), per-packet transmit
+  completions in the driver instead of the sysctl, the ACKs' load on CPU0.
 
 ## Risks
 
