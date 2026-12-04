@@ -103,8 +103,8 @@ assert (float(pll_clocks["CLKOUT2_FREQ"]), float(pll_clocks["CLKOUT3_FREQ"])) ==
 #   2 clk_200m_cal    200 MHz  dynamic phase: the eMMC host's read sampling clock, tuned at run time; the host
 #                              selects its tuning output one-hot, SHIFT_SEL 5'h4 = output 2
 #   3 clk_200m_shift  200 MHz  dynamic phase: the eMMC clock pin. The drivers shift it through the host's phase
-#                              register (output 3 is their EFX_EMMC_BASE_CLK_SHIFT_PORT; HS200: 3 steps, 135
-#                              degrees), which gives the card its setup and hold on CMD and DAT. As
+#                              register (output 3 is their EFX_EMMC_BASE_CLK_SHIFT_PORT, set to shift 3 in
+#                              HS200), which gives the card its setup and hold on CMD and DAT. As
 #                              efinix_soc_board's emmc_base_clk_shift.
 EMMC_PLL = "emmc_pll"
 d.create_block(EMMC_PLL, "PLL")
@@ -117,18 +117,14 @@ d.set_property(EMMC_PLL, {
     "CLKOUT3_EN": "1", "CLKOUT3_PIN": "clk_200m_shift", "CLKOUT3_DYNPHASE_EN": "1",
     "PHASE_SHIFT_PIN": "pll_SHIFT", "PHASE_SHIFT_SEL_PIN": "pll_SHIFT_SEL", "PHASE_SHIFT_ENA_PIN": "pll_SHIFT_ENA",
 }, block_type="PLL")
-# Dividers set by hand, not auto_calc_pll_clock: the drivers count the dynamic phase in steps of 45 degrees (8 a
-# period; "3 = 135 degrees"), which is half a period of the PLL's post-divided clock, so that clock must be 800 MHz
-# and the output dividers 4, as Efinix's unified design has them. auto_calc picked 2400 MHz and dividers 12: 15
-# degree steps, a tuning map that passed everywhere and a card clock shifted 45 degrees, with which writes failed.
-d.set_property(EMMC_PLL, {"M": "1", "N": "1", "O": "4", "CLKOUT0_DIV": "4", "CLKOUT2_DIV": "4", "CLKOUT3_DIV": "4",
-                          "CLKOUT2_DYNPHASE_EN": "1", "CLKOUT3_DYNPHASE_EN": "1"}, block_type="PLL")
+# Dividers from auto_calc_pll_clock: post-divided clock 2400 MHz, output dividers 12, as efinix_soc_board's design,
+# whose HS200 tuning passes at phases 3..7 on the card (an attempt with dividers of 4 left the card unanswering).
+d.auto_calc_pll_clock(EMMC_PLL, {"CLKOUT0_FREQ": "200", "CLKOUT2_FREQ": "200", "CLKOUT3_FREQ": "200",
+                                 "CLKOUT2_DYNPHASE_EN": True, "CLKOUT3_DYNPHASE_EN": True})
+d.set_property(EMMC_PLL, {"CLKOUT2_DYNPHASE_EN": "1", "CLKOUT3_DYNPHASE_EN": "1"}, block_type="PLL")
 pll_clocks = d.calc_pll_clock(EMMC_PLL)
 print(EMMC_PLL, pll_clocks)
 assert [float(pll_clocks[f"CLKOUT{i}_FREQ"]) for i in (0, 2, 3)] == [200, 200, 200], pll_clocks
-assert float(pll_clocks["PLL_FREQ"]) == 800, pll_clocks
-emmc_div = d.get_property(EMMC_PLL, ["CLKOUT0_DIV", "CLKOUT2_DIV", "CLKOUT3_DIV"], block_type="PLL")
-assert set(emmc_div.values()) == {"4"}, emmc_div
 
 # ---- stage B: RGMII to the RTL8211FDI (1.8 V pads, bank 4B) ----
 # As the Ti60 card: DDIO resync registers; transmit on io_tseClk with TXC from a DDIO pin; receive on the PHY's
