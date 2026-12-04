@@ -1,4 +1,4 @@
-# tz100_ac_psu
+# ti135_ac_psu
 
 The AC in, AC out lab power supply of [ti60_ac_inout_psu](https://github.com/johonkanen/ti60_ac_inout_psu) on
 the [efinix_soc_board](https://github.com/johonkanen/efinix_soc_board) control card with an Efinix

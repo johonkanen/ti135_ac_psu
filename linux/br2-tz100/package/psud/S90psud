@@ -1,5 +1,5 @@
 #!/bin/sh
-# psud, the PSU daemon: the web pages on port 80, the stream on 5004 (daemon/ of tz100_ac_psu)
+# psud, the PSU daemon: the web pages on port 80, the stream on 5004 (daemon/ of ti135_ac_psu)
 
 DAEMON=/usr/bin/psud
 PIDFILE=/var/run/psud.pid
