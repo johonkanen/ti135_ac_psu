@@ -219,7 +219,53 @@ brought up step by step: each step has a test that runs on the bench.
    tx_checksum_inserter between the DMA and the MAC instead, announced by register 1336 bit 0, psud turning the
    offload on only with it (a golden image without it keeps Linux's checksums). Plain TCP 21 -> 25 MB/s, no
    retransmissions, data byte-exact; the stream keeps up at 1.5 MS/s (24 MB/s), 2 MS/s overruns at ~21 MB/s.
-   Next: zero-copy sends.
+   Next: the steps below.
+
+### Phase 8 plan: streaming at link speed
+
+Target: what 1 Gb/s Ethernet carries as TCP payload, about 112-117 MB/s (eight int16 channels: about 7 MS/s;
+the Ti60's 3.906 MS/s is 62.5 MB/s). Now 25 MB/s (stream: 1.5 MS/s).
+
+Measured on the card, 2026-12-04, for the starting point:
+- the kernel's copy into user memory: about 710 MB/s (dd from /dev/zero), so plain copying is not the limit;
+- TCP over loopback (iperf3, sender and receiver on the card, no driver): 61 MB/s; over Ethernet 25 MB/s, so
+  the driver path costs more than the TCP stack;
+- three connections at once give 9.6 MB/s together (one gives 25): the limit is shared, not per core;
+- all Ethernet interrupts on CPU0; transmit interrupts already batched (about 20k for 500k segments); many
+  "function call" IPIs (about 80k over the downloads): cache or TLB maintenance, source unknown;
+- the Ethernet MAC and its DMA are not `dma-coherent` in the device tree (the eMMC is); the cores announce no
+  Zicbom, so the kernel's non-coherent cache maintenance is empty;
+- `perf` events are in the kernel, the perf tool is not in the root filesystem.
+
+Steps, each with a measurement (a stream rate tool: the raw socket WebSocket client used so far, kept in
+`daemon/tests/`; the PC side checked from Windows natively as well, WSL's NAT must not be the limit):
+
+1. **Profile.** perf in the root filesystem (Buildroot's linux-tools perf), `perf record -a -g` with the cpu-clock
+   event during a stream and a plain TCP send; `/proc/interrupts`, `/proc/softirqs` rates. Where the cycles go
+   (copy, the driver's xmit, its interrupt and completion handling, locks, the IPIs) decides the order below.
+2. **Cheap settings.** Interrupt affinity (the Ethernet interrupts on one core, psud's sender pinned to another),
+   socket and qdisc buffers (SO_SNDBUF, tcp_wmem, txqueuelen), larger writes from psud; `dma-coherent` on the
+   MAC and its DMA if the hard SoC's DDR master port is coherent for them as it is for the eMMC (then the DMA
+   mapping is plain address arithmetic), checked by a long byte-exact transfer. Expected: tens of percent.
+3. **The efinix_tse driver's transmit path.** Read and measure: descriptor ring size, one doorbell (MMIO) per
+   packet vs per batch (xmit_more), completions in the interrupt vs NAPI, the spinlock per packet, barriers,
+   byte queue limits. Rework as a patch (board/tz100_psu/linux/patches). Expected: up to the loopback figure.
+4. **Zero-copy sends.** The capture ring in memory the kernel has pages for (a small driver allocating it from CMA
+   and mapping it to psud, instead of the no-map reservation and UIO), psud sending the stream's payload with
+   MSG_ZEROCOPY (or io_uring's send_zc) and the WebSocket frame headers apart (its own framing on port 5004 instead
+   of the WebSocket library's copy). With the checksums in the FPGA the CPU no longer touches the samples; the
+   MAC's DMA gathers header and payload (the driver has scatter-gather). Expected: the per-packet cost is left.
+5. **Segmentation in the FPGA (TSO).** If the per-packet work still limits (about 80,000 segments a second at link
+   speed): the checksum inserter extended to split 64 kB TCP frames into segments (headers copied, IP length and
+   id, TCP sequence and flags, checksums), NETIF_F_TSO in the driver. The kernel then handles one frame per 64 kB.
+6. **Fewer bytes, if still short:** 14-bit packing or fewer channels for the stream (Ti60 data_stream.md "Going
+   faster").
+7. **Outside Linux, only if the browser need not take the stream directly:** the FPGA builds UDP frames from the
+   capture itself, Linux out of the data path, a receiver on the PC (Ti60 data_stream.md's hardware frame
+   generator).
+
+Steps 1-3 are software only (deployed as RAUC bundles); 4 needs a kernel driver and psud's own framing; 5 an FPGA
+block. Each step is kept only if the measurement improves and transfers stay byte-exact.
 
 ## Risks
 
