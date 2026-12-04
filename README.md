@@ -25,7 +25,7 @@ Status: being set up, see **[PLAN.md](PLAN.md)**.
 git clone --recursive <this repository>
 ```
 
-Tools: Efinity 2026.1 in `~/efinity/2026.1`, a Java 17 runtime in `~/.local/opt/temurin17-jre` (Efinix's IP
+Tools: Efinity 2026.2 in `~/efinity/2026.2`, a Java 17 runtime in `~/.local/opt/temurin17-jre` (Efinix's IP
 generator), nvc and VUnit for the testbenches.
 
 ## FPGA

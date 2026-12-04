@@ -8,7 +8,8 @@ DDR settings from the card's pin plan (efinix_soc_board/efinity/pinplan/pinplan.
 - the package pin swizzle as wired on the card (lpddr4_swizzle.json, copied from efinix_soc_board): position k of
   PIN_SWIZZLE_DQMn is FPGA ball DDR_DQ[8n+k] (position 8 = DDR_DM[n]); its value is the DRAM-side signal wired
   there, in x32 numbering (channel A bytes 0/1 = DQ[0:15], channel B bytes 0/1 = DQ[16:31]);
-- FPGA DQ/DQS drive 40 ohm (Efinity default 34.3): the routed board's IBIS run used 40 ohm.
+- FPGA DQ/DQS drive 40 ohm (Efinity default 34.3): the routed board's IBIS run used 40 ohm;
+- the controller clock (CTRL_CLK) on the SoC's memory clock io_memoryClk (checked: see the DDR properties).
 """
 import json
 import os
@@ -28,7 +29,11 @@ d.load(os.path.join(HERE, PROJECT + ".peri.xml"))
 with open(os.path.join(HERE, "lpddr4_swizzle.json")) as f:
     swz = json.load(f)
 props = {"PIN_SWIZZLE_EN": "1", "PIN_SWIZZLE_CA": ",".join(f"CA[{c}]" for c in swz["ca"]),
-         "DQ_PD_DRV_STRENGTH": "40", "DQ_PU_DRV_STRENGTH": "40"}
+         "DQ_PD_DRV_STRENGTH": "40", "DQ_PU_DRV_STRENGTH": "40",
+         # the controller clock is the SoC's memory clock (as efinix_soc_board's build_soc.py and Efinix's
+         # Ti375C529 devkit design). The 2026.2 generator does so with HP32_MODEL 0; with the HP32 map it put the
+         # 100 MHz PLL feedback clock io_sysFbClk here. Set and read back to keep it so.
+         "CTRL_CLK_PIN": "io_memoryClk"}
 for n in range(4):
     props[f"PIN_SWIZZLE_DQM{n}"] = ",".join([f"DQ[{8 * n + b}]" for b in swz["dq"][str(n)]] + [f"DM[{n}]"])
 d.set_property(DDR, props, block_type="DDR")

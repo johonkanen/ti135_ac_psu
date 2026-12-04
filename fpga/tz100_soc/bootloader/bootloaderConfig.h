@@ -7,6 +7,8 @@
 //   flash 0x600000 OpenSBI (fw_jump.bin, up to 256 kB) -> 0x02000000
 //   flash 0x680000 U-Boot  (u-boot.bin,  up to 768 kB) -> 0x02040000
 // Built by build.sh with Efinix's standalone BSP (efx_hard_soc's embedded_sw), replacing its bootloaderConfig.h.
+// The legacy BSP (spiFlash_init/spiFlash_f2m): Efinity 2026.2 generates it for HP32_MODEL 0 (gen_ips.py), and its
+// new HAL (HAL_V1.0) only for the HP32 map.
 #pragma once
 
 #include "bsp.h"

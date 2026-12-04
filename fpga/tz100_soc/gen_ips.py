@@ -72,7 +72,12 @@ overrides = {
         "PERI_APB_0": "1'b1", "PERI_APB_0_SIZE": "65536",
         "PERI_APB_1": "1'b0", "PERI_APB_2": "1'b1", "PERI_APB_2_SIZE": "4096", "PERI_APB_3": "1'b0",
         "PERI_APB_4": "1'b0",
-        "SW_BOARD": '"CUSTOM"',
+        # the legacy 24-bit SLB map (UART0 0xe8010000, SPI0 0xe8030000, ... as soc.h, the device tree, OpenSBI and
+        # U-Boot have them); 2026.2's migration of the settings turns on the HP32 map, which moves them (UART0
+        # 0xe8400000) and, on the card, hung the boot loader's first store to DDR at 0x02000000
+        "HP32_MODEL": "0",
+        # a custom board (2026.2 takes the board as a number: 16 = custom, named by SW_BOARD_CUSTOM)
+        "SW_BOARD": "16", "SW_BOARD_CUSTOM": '"tz100_card"',
     },
 }
 

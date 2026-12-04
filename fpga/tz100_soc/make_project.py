@@ -132,7 +132,7 @@ def ip_files():
 
 
 xml = f"""<?xml version="1.0" encoding="UTF-8"?>
-<efx:project name="{NAME}" description="the card ({DEVICE} {TIMING_MODEL}): hard RISC-V SoC for Linux" sw_version="2026.1.132.5.14" xmlns:efx="http://www.efinixinc.com/enf_proj" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.efinixinc.com/enf_proj enf_proj.xsd">
+<efx:project name="{NAME}" description="the card ({DEVICE} {TIMING_MODEL}): hard RISC-V SoC for Linux" sw_version="2026.2.305" xmlns:efx="http://www.efinixinc.com/enf_proj" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.efinixinc.com/enf_proj enf_proj.xsd">
     <efx:device_info>
         <efx:family name="{FAMILY}" />
         <efx:device name="{DEVICE}" />
