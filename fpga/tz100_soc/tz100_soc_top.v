@@ -621,6 +621,13 @@ wire [7:0]  s_eth_tx_tdata;
 wire [0:0]  s_eth_tx_tkeep;
 wire [3:0]  s_eth_tx_tdest;
 wire        s_eth_tx_tlast;
+// the transmit DMA's stream, before the checksum inserter
+wire        dma_tx_tvalid;
+wire        dma_tx_tready;
+wire [7:0]  dma_tx_tdata;
+wire [0:0]  dma_tx_tkeep;
+wire [3:0]  dma_tx_tdest;
+wire        dma_tx_tlast;
 wire        m_eth_rx_tvalid;
 wire        m_eth_rx_tready;
 wire [7:0]  m_eth_rx_tdata;
@@ -753,12 +760,12 @@ gDMA u_gDMA (
     .write_bresp           ( gAXIM_s_bresp[MTSE*2 +: 2] ),
     .dat1_o_clk            ( io_tseClk ),
     .dat1_o_reset          ( mac_ext_rst | dma_tx_rst ),
-    .dat1_o_tvalid         ( s_eth_tx_tvalid ),
-    .dat1_o_tready         ( s_eth_tx_tready ),
-    .dat1_o_tdata          ( s_eth_tx_tdata ),
-    .dat1_o_tkeep          ( s_eth_tx_tkeep ),
-    .dat1_o_tdest          ( s_eth_tx_tdest ),
-    .dat1_o_tlast          ( s_eth_tx_tlast ),
+    .dat1_o_tvalid         ( dma_tx_tvalid ),
+    .dat1_o_tready         ( dma_tx_tready ),
+    .dat1_o_tdata          ( dma_tx_tdata ),
+    .dat1_o_tkeep          ( dma_tx_tkeep ),
+    .dat1_o_tdest          ( dma_tx_tdest ),
+    .dat1_o_tlast          ( dma_tx_tlast ),
     .dat0_i_clk            ( rgmii_rxc ),
     .dat0_i_reset          ( mac_ext_rst | dma_rx_rst ),
     .dat0_i_tvalid         ( m_eth_rx_tvalid ),
@@ -770,6 +777,27 @@ gDMA u_gDMA (
     .io_1_descriptorUpdate ( ),
     .io_0_descriptorUpdate ( dma_tx_descriptorUpdate )
 );
+
+// Transmit checksums (ti60_ac_inout_psu's inserter): store and forward between the DMA and the MAC, it fills in the
+// IPv4 header checksum and the TCP / UDP / ICMP checksum of every frame, so Linux leaves them to the hardware
+// (NETIF_F_IP_CSUM, the efinix_tse patch). tseCore's own checksum engine (register 0x214) stays off: on the card it
+// got about 4 % of the frames wrong.
+tx_checksum_inserter u_tx_checksum (
+    .clock    ( io_tseClk ),
+    .reset    ( mac_ext_rst | dma_tx_rst ),
+    .s_tvalid ( dma_tx_tvalid ),
+    .s_tready ( dma_tx_tready ),
+    .s_tdata  ( dma_tx_tdata ),
+    .s_tkeep  ( dma_tx_tkeep[0] ),
+    .s_tdest  ( dma_tx_tdest ),
+    .s_tlast  ( dma_tx_tlast ),
+    .m_tvalid ( s_eth_tx_tvalid ),
+    .m_tready ( s_eth_tx_tready ),
+    .m_tdata  ( s_eth_tx_tdata ),
+    .m_tdest  ( s_eth_tx_tdest ),
+    .m_tlast  ( s_eth_tx_tlast )
+);
+assign s_eth_tx_tkeep = 1'b1;
 
 // ---------------------------------------------------------------------------------------------- eMMC
 wire emmc_dev_rst;

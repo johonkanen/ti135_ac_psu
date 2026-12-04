@@ -6,3 +6,10 @@ define UBOOT_COPY_TZ100_ENV
 	$(INSTALL) -m 0644 $(BR2_EXTERNAL_TZ100_PATH)/board/tz100_psu/u-boot/tz100_env.txt $(@D)/tz100_env.txt
 endef
 UBOOT_POST_PATCH_HOOKS += UBOOT_COPY_TZ100_ENV
+
+# The card's kernel patches (board/tz100_psu/linux/patches): after br2-efinix's (BR2_LINUX_KERNEL_PATCH, applied by
+# linux.mk's own post-patch hook, registered before this one), since they change its efinix_tse driver
+define LINUX_APPLY_TZ100_PATCHES
+	$(APPLY_PATCHES) $(@D) $(BR2_EXTERNAL_TZ100_PATH)/board/tz100_psu/linux/patches \*.patch
+endef
+LINUX_POST_PATCH_HOOKS += LINUX_APPLY_TZ100_PATCHES

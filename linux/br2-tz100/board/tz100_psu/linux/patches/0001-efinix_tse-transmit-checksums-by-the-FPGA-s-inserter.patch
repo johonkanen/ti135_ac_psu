@@ -1,0 +1,44 @@
+efinix_tse: transmit checksums by the FPGA's inserter, IPv4 only, tseCore's engine off
+
+The Tz100 card fills in the checksums in the FPGA (tx_checksum_inserter between the DMA and the MAC).
+ethtool -K eth0 tx on (psud, when the FPGA image has the inserter) sets NETIF_F_IP_CSUM; tseCore's own engine
+(ETHERNET_CTRL_HW_TX_CHECKSUM_EN) stays off: on the card it got about 4 % of the frames wrong.
+
+--- a/drivers/net/ethernet/efinix/efinix_tse.c	2026-12-04 16:11:27.448497502 +0200
++++ b/drivers/net/ethernet/efinix/efinix_tse.c	2026-12-04 16:11:27.457786640 +0200
+@@ -60,9 +60,14 @@
+ {
+       struct efx_tsemac_local *lp = netdev_priv(ndev);
+ 
++      /*
++       * The Tz100 card: the checksums are filled in by an inserter between the DMA and the MAC in the FPGA
++       * (ti135_ac_psu's tx_checksum_inserter). tseCore's own engine (this register) stays off: it got about 4 %
++       * of the frames wrong on the card.
++       */
+       if (enable) {
+               lp->features |= TSEMAC_FEATURE_FULL_TX_CSUM;
+-              tsemac_out32(lp, ETHERNET_CTRL_HW_TX_CHECKSUM_EN, 1);
++              tsemac_out32(lp, ETHERNET_CTRL_HW_TX_CHECKSUM_EN, 0);
+       } else {
+               lp->features &= ~TSEMAC_FEATURE_FULL_TX_CSUM;
+               tsemac_out32(lp, ETHERNET_CTRL_HW_TX_CHECKSUM_EN, 0);
+@@ -142,7 +147,7 @@
+ 
+ static int tsemac_set_features(struct net_device *ndev, netdev_features_t features)
+ {
+-      tsemac_hw_set_tx_csum(ndev, !! (features & NETIF_F_HW_CSUM));
++      tsemac_hw_set_tx_csum(ndev, !! (features & NETIF_F_IP_CSUM));
+       tsemac_hw_set_rx_csum(ndev, !! (features & NETIF_F_RXCSUM));
+ 
+       return 0;
+@@ -1226,7 +1231,9 @@
+ 	lp->features = 0;
+ 
+ 	/* Advertise capability */
+-	ndev->hw_features |= NETIF_F_HW_CSUM | NETIF_F_RXCSUM | NETIF_F_SG;
++	/* IPv4 only: the FPGA's inserter fills in IPv4 TCP / UDP / ICMP checksums (psud turns it on when the image
++	 * has it, register 1336) */
++	ndev->hw_features |= NETIF_F_IP_CSUM | NETIF_F_RXCSUM | NETIF_F_SG;
+ 	ndev->features |= NETIF_F_SG;
+ 
+ 	ret = of_property_read_u32(pdev->dev.of_node, "efx,txcsum", &value);

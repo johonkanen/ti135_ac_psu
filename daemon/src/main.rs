@@ -96,6 +96,23 @@ fn sim_flash(bus: Arc<dyn RegisterBus>, dir: PathBuf) -> update::FpgaUpdate {
     }
 }
 
+/// The image's capabilities (register 1336, fpga_registers_pkg's capability_register): bit 0 the Ethernet transmit
+/// checksum inserter. With it Linux leaves the TCP / UDP / IPv4 checksums to the FPGA (ethtool's tx: the efinix_tse
+/// patch makes that NETIF_F_IP_CSUM, tseCore's own engine left off); without it, as with an older or golden image
+/// built before the inserter, Linux computes them (the driver's default, also when psud never runs).
+const CAPABILITY_REGISTER: u32 = 1336;
+const CAPABILITY_TX_CHECKSUMS: u32 = 1;
+
+fn transmit_checksums(bus: &dyn RegisterBus) {
+    let on = bus.read(CAPABILITY_REGISTER) & CAPABILITY_TX_CHECKSUMS != 0;
+    let setting = if on { "on" } else { "off" };
+    match std::process::Command::new("ethtool").args(["-K", "eth0", "tx", setting]).status() {
+        Ok(s) if s.success() => eprintln!("psud: transmit checksums {}", if on { "by the FPGA" } else { "by Linux" }),
+        Ok(s) => eprintln!("psud: ethtool -K eth0 tx {setting}: {s}"),
+        Err(e) => eprintln!("psud: ethtool: {e}"),
+    }
+}
+
 #[tokio::main]
 async fn main() {
     let o = options();
@@ -116,6 +133,9 @@ async fn main() {
     } else {
         update::FpgaUpdate::open_card(bus.clone())
     });
+    if !o.sim {
+        transmit_checksums(bus.as_ref());
+    }
     let rauc = Arc::new(if o.sim { rauc::Rauc::none() } else { rauc::Rauc::open() });
     // the root filesystem's FPGA image into the flash if it differs (update.rs), then the golden image's decision:
     // switch to the application image (the card restarts) or stay. On the application image a newly installed

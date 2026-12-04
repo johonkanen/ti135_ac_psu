@@ -410,6 +410,8 @@ begin
             init_bus(bus_from_version);
             connect_read_only_data_to_address(bus_to_slaves, bus_from_version, version_register,
                 std_logic_vector(to_unsigned(build_git_dirty * 8, 4)) & std_logic_vector(to_unsigned(build_git_hash, 28)));
+            -- register 1336, the capabilities: bit 0 the transmit checksum inserter in the top level's Ethernet path
+            connect_read_only_data_to_address(bus_to_slaves, bus_from_version, capability_register, x"00000001");
         end if;
     end process;
 

@@ -98,6 +98,8 @@ SOURCES = [
     "../psu/remote_update/remote_update.vhd",
     "../psu/apb_cdc.vhd",
     "../psu/psu_core.vhd",
+    # the Ethernet transmit checksums (the Ti60 card's inserter; Efinix's own in tseCore drops ~4 % of frames)
+    "../source/ethernet/tx_checksum_inserter.vhd",
 ]
 FILE_LISTS = [
     "../efinix_ess/source/submodules/eth.f",

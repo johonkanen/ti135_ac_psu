@@ -214,6 +214,12 @@ brought up step by step: each step has a test that runs on the bench.
    driver: the kernel then only copies); zero-copy sends from a ring the kernel has pages for (a small driver or
    u-dma-buf instead of the no-map reservation: MSG_ZEROCOPY or sendfile, the CPU no longer touches the samples);
    the driver's interrupt and NAPI handling; jumbo frames where the PC's network allows.
+   Checksum offload done (2026-12-04): tseCore's own transmit checksum engine (register 0x214, `ethtool -K eth0
+   tx on`) got about 4 % of the segments wrong on the card (TCP retransmitted them, 2 MB/s); the Ti60's
+   tx_checksum_inserter between the DMA and the MAC instead, announced by register 1336 bit 0, psud turning the
+   offload on only with it (a golden image without it keeps Linux's checksums). Plain TCP 21 -> 25 MB/s, no
+   retransmissions, data byte-exact; the stream keeps up at 1.5 MS/s (24 MB/s), 2 MS/s overruns at ~21 MB/s.
+   Next: zero-copy sends.
 
 ## Risks
 
