@@ -17,7 +17,7 @@
 //               U eMMC (PLIC 21), as the unified design
 //
 // Card specifics (PLAN.md): RGMII receive clocked straight from the PHY's RX_CLK pin (no receive PLL, every
-// link speed), the PHY adding both delays; Ethernet clock from PLL_BL2, eMMC clocks from PLL_BR1; LEDs; J3
+// link speed), the PHY adding the transmit delay (rgmii-txid); Ethernet clock from PLL_BL2, eMMC clocks from PLL_BR1; LEDs; J3
 // translators held off.
 // The ports are the Interface Designer project's (gen_peri.py, gen_ips.py, fix_peri.py).
 
@@ -33,7 +33,7 @@ module tz100_soc_top (
     input           io_tseClk,
     input           clk_200m,
     input           clk_200m_cal,
-    input           clk90_200m,
+    input           clk_200m_shift,
     input           tse_emmc_fbClk,
     input           psu_clk_200,
     input           pll_system_locked,

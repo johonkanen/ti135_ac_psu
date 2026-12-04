@@ -99,10 +99,13 @@ assert (float(pll_clocks["CLKOUT2_FREQ"]), float(pll_clocks["CLKOUT3_FREQ"])) ==
 
 # ---- stage C clocks: PLL_BR1 from the peripheral clock (200 MHz, core reference and feedback), as Efinix's
 # unified design makes its eMMC clocks ----
-#   0 clk_200m      200 MHz  eMMC host base clock (and the feedback)
-#   1 clk90_200m    200 MHz  90 degrees: the eMMC clock pin
-#   2 clk_200m_cal  200 MHz  dynamic phase: the eMMC host's read sampling clock, tuned at run time; the host
-#                            selects its tuning output one-hot, SHIFT_SEL 5'h4 = output 2
+#   0 clk_200m        200 MHz  eMMC host base clock (and the feedback), the eMMC outputs
+#   2 clk_200m_cal    200 MHz  dynamic phase: the eMMC host's read sampling clock, tuned at run time; the host
+#                              selects its tuning output one-hot, SHIFT_SEL 5'h4 = output 2
+#   3 clk_200m_shift  200 MHz  dynamic phase: the eMMC clock pin. The drivers shift it through the host's phase
+#                              register (output 3 is their EFX_EMMC_BASE_CLK_SHIFT_PORT; HS200: 3 steps, 135
+#                              degrees), which gives the card its setup and hold on CMD and DAT. As
+#                              efinix_soc_board's emmc_base_clk_shift.
 EMMC_PLL = "emmc_pll"
 d.create_block(EMMC_PLL, "PLL")
 d.assign_resource(EMMC_PLL, "PLL_BR1", "PLL")
@@ -110,16 +113,22 @@ d.set_property(EMMC_PLL, {
     "REFCLK_SOURCE": "CORE", "CORE_CLK_PIN": "io_peripheralClk", "REFCLK_FREQ": "200.0",
     "FEEDBACK_MODE": "CORE", "FEEDBACK_CLK": "CLK0", "LOCKED_PIN": "emmc_pll_locked",
     "CLKOUT0_EN": "1", "CLKOUT0_PIN": "clk_200m",
-    "CLKOUT1_EN": "1", "CLKOUT1_PIN": "clk90_200m",
     "CLKOUT2_EN": "1", "CLKOUT2_PIN": "clk_200m_cal", "CLKOUT2_DYNPHASE_EN": "1",
+    "CLKOUT3_EN": "1", "CLKOUT3_PIN": "clk_200m_shift", "CLKOUT3_DYNPHASE_EN": "1",
     "PHASE_SHIFT_PIN": "pll_SHIFT", "PHASE_SHIFT_SEL_PIN": "pll_SHIFT_SEL", "PHASE_SHIFT_ENA_PIN": "pll_SHIFT_ENA",
 }, block_type="PLL")
-d.auto_calc_pll_clock(EMMC_PLL, {"CLKOUT0_FREQ": "200", "CLKOUT1_FREQ": "200", "CLKOUT1_PHASE": "90",
-                                 "CLKOUT2_FREQ": "200"})
-d.set_property(EMMC_PLL, {"CLKOUT2_DYNPHASE_EN": "1"}, block_type="PLL")
+# Dividers set by hand, not auto_calc_pll_clock: the drivers count the dynamic phase in steps of 45 degrees (8 a
+# period; "3 = 135 degrees"), which is half a period of the PLL's post-divided clock, so that clock must be 800 MHz
+# and the output dividers 4, as Efinix's unified design has them. auto_calc picked 2400 MHz and dividers 12: 15
+# degree steps, a tuning map that passed everywhere and a card clock shifted 45 degrees, with which writes failed.
+d.set_property(EMMC_PLL, {"M": "1", "N": "1", "O": "4", "CLKOUT0_DIV": "4", "CLKOUT2_DIV": "4", "CLKOUT3_DIV": "4",
+                          "CLKOUT2_DYNPHASE_EN": "1", "CLKOUT3_DYNPHASE_EN": "1"}, block_type="PLL")
 pll_clocks = d.calc_pll_clock(EMMC_PLL)
 print(EMMC_PLL, pll_clocks)
-assert [float(pll_clocks[f"CLKOUT{i}_FREQ"]) for i in range(3)] == [200, 200, 200], pll_clocks
+assert [float(pll_clocks[f"CLKOUT{i}_FREQ"]) for i in (0, 2, 3)] == [200, 200, 200], pll_clocks
+assert float(pll_clocks["PLL_FREQ"]) == 800, pll_clocks
+emmc_div = d.get_property(EMMC_PLL, ["CLKOUT0_DIV", "CLKOUT2_DIV", "CLKOUT3_DIV"], block_type="PLL")
+assert set(emmc_div.values()) == {"4"}, emmc_div
 
 # ---- stage B: RGMII to the RTL8211FDI (1.8 V pads, bank 4B) ----
 # As the Ti60 card: DDIO resync registers; transmit on io_tseClk with TXC from a DDIO pin; receive on the PHY's
@@ -167,9 +176,13 @@ output("eth_rst_n", "GPIOB_P_08", HSIO)
 input_("eth_int_n", "GPIOB_N_09", HSIO)
 
 # ---- stage C: eMMC (KIOXIA THGAMVG7T13BAIL, 1.8 V, bank 4A), HS200 x8 as Efinix's unified design ----
-# DDIO resync registers: outputs on clk_200m inverted, inputs on the tuned clk_200m_cal, the clock pin from
-# clk90_200m inverted. Pull-ups on the card (CMD, DAT); weak pull-ups here too, as the unified design.
-ddio_out("emmc_clk", "GPIOB_P_20", "emmc_clk_HI", "emmc_clk_LO", "clk90_200m", inverted=True)
+# DDIO resync registers: outputs on clk_200m inverted, inputs on the tuned clk_200m_cal, the clock pin on
+# clk_200m_shift inverted (the drivers' run-time clock shift), as the card's own bring-up (efinix_soc_board, HS200
+# verified there: the tuning passes at phases 3..7). Found on the card: with the clock pin on a fixed 90 degree
+# clock (Efinix's unified design) the passing phases wrapped around (6..2) and Linux tuned to the window's edge,
+# data CRC errors; on clk_200m itself (no shift) the card has no hold time, CMD1 went unanswered and writes left
+# the card busy. Pull-ups on the card (CMD, DAT); weak pull-ups here too.
+ddio_out("emmc_clk", "GPIOB_P_20", "emmc_clk_HI", "emmc_clk_LO", "clk_200m_shift", inverted=True)
 
 
 def emmc_io(name, pad, pins, suffix=""):

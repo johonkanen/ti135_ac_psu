@@ -76,8 +76,8 @@ sdc += ("\n# fix_peri.py: clock domains, as Efinix's unified hardware design gro
         "set_clock_groups -exclusive -group {io_systemClk} -group {io_memoryClk} -group {io_peripheralClk}"
         " -group {io_ddrMasters_0_clk} -group {jtagCtrl_tck} -group {io_tseClk} -group {rgmii_rxc}"
         " -group {tse_emmc_fbClk} -group {psu_clk_200}\n"
-        "set_clock_groups -asynchronous -group {clk_200m clk90_200m} -group {clk_200m_cal}\n"
-        "set_clock_groups -asynchronous -group {clk_200m clk90_200m clk_200m_cal} -group {io_peripheralClk}"
+        "set_clock_groups -asynchronous -group {clk_200m clk_200m_shift} -group {clk_200m_cal}\n"
+        "set_clock_groups -asynchronous -group {clk_200m clk_200m_shift clk_200m_cal} -group {io_peripheralClk}"
         " -group {io_ddrMasters_0_clk}\n")
 open(os.path.join(HERE, PROJECT + ".sdc"), "w").write(sdc)
 print("wrote", PROJECT + ".sdc")
