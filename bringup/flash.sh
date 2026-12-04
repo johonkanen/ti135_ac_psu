@@ -22,11 +22,15 @@ BOOT_BIN=$(realpath "${2:-$here/../linux/output/images/flash_boot.bin}")
 [ -n "$FPGA_ONLY" ] || [ -f "$BOOT_BIN" ] || { echo "no $BOOT_BIN: linux/build.sh" >&2; exit 1; }
 
 unset NO_PROXY no_proxy
-source "${EFINITY_SETUP:-$HOME/efinity/2026.1/bin/setup.sh}" > /dev/null
+source "${EFINITY_SETUP:-$HOME/efinity/2026.2/bin/setup.sh}" > /dev/null
 export EFINITY_USER_DIR=${EFINITY_USER_DIR:-$HOME/.efinity}
 # the card's cable: an FT4232H module, JTAG on its channel B (channel C is the console UART), and Efinity's pinout
 # profile for it
-JTAG_URL=${JTAG_URL:-ftdi://0x0403:0x6011/2}
+# (the programmer matches whole URLs, serial number included: the first FT4232H's channel B, as it lists it)
+JTAG_URL=${JTAG_URL:-$("$EFINITY_HOME/bin/python3" "$EFXPGM_HOME/bin/efx_pgm/ftdi_program.py" -l 2>/dev/null |
+                      grep -o 'ftdi://0x0403:0x6011:[^/]*/2' | head -1)}
+[ -n "$JTAG_URL" ] || { echo "no FT4232H found: set JTAG_URL (ftdi_program.py -l)" >&2; exit 1; }
+echo "JTAG: $JTAG_URL"
 JTAG_BOARD=${JTAG_BOARD:-Generic Board Profile Using FT4232H}
 PROGRAM="$EFINITY_HOME/bin/python3 $EFXPGM_HOME/bin/efx_pgm/ftdi_program.py"
 # the chip the images are for, from the golden image's header at the start of flash.hex, and its flash loader
@@ -39,7 +43,7 @@ FLASH_LOADER="$EFINITY_HOME/pgm/fli/$FLASH_LOADER"
 echo "the images are for the $DEVICE (JTAG IDCODE $IDCODE): flash loader $FLASH_LOADER"
 [ -f "$FLASH_LOADER" ] || { echo "no $FLASH_LOADER" >&2; exit 1; }
 
-work="$here/work"
+work="$here/work/flash"
 rm -rf "$work" && mkdir -p "$work"
 # OpenSBI and U-Boot into the gap of flash.hex at 0x600000..0x800000 (all ones there)
 python3 - "$FPGA_HEX" "${FPGA_ONLY:+-}${FPGA_ONLY:-$BOOT_BIN}" "$work/combined.hex" <<'PY'

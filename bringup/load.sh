@@ -11,10 +11,14 @@ set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 BIT=$(realpath "${1:-$here/../fpga/tz100_soc/images/golden.bit}")
 unset NO_PROXY no_proxy
-source "${EFINITY_SETUP:-$HOME/efinity/2026.1/bin/setup.sh}" > /dev/null
+source "${EFINITY_SETUP:-$HOME/efinity/2026.2/bin/setup.sh}" > /dev/null
 export EFINITY_USER_DIR=${EFINITY_USER_DIR:-$HOME/.efinity}
 # the card's cable: an FT4232H module, JTAG on its channel B (channel C is the console UART), and Efinity's pinout
 # profile for it
-JTAG_URL=${JTAG_URL:-ftdi://0x0403:0x6011/2}
+# (the programmer matches whole URLs, serial number included: the first FT4232H's channel B, as it lists it)
+JTAG_URL=${JTAG_URL:-$("$EFINITY_HOME/bin/python3" "$EFXPGM_HOME/bin/efx_pgm/ftdi_program.py" -l 2>/dev/null |
+                      grep -o 'ftdi://0x0403:0x6011:[^/]*/2' | head -1)}
+[ -n "$JTAG_URL" ] || { echo "no FT4232H found: set JTAG_URL (ftdi_program.py -l)" >&2; exit 1; }
+echo "JTAG: $JTAG_URL"
 JTAG_BOARD=${JTAG_BOARD:-Generic Board Profile Using FT4232H}
 "$EFINITY_HOME/bin/python3" "$EFXPGM_HOME/bin/efx_pgm/ftdi_program.py" "$BIT" -m jtag -u "$JTAG_URL" -b "$JTAG_BOARD"
