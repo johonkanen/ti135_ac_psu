@@ -19,7 +19,7 @@ from api_service.design import DesignAPI  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = "tz100_soc"
-DEVICE = "Tz100N484"
+from fpga_device import DEVICE  # noqa: E402  (FPGA_DEVICE: Ti135N484 or Tz100N484)
 
 d = DesignAPI(False)
 d.create(PROJECT, DEVICE, HERE, overwrite=True)

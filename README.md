@@ -2,7 +2,8 @@
 
 The AC in, AC out lab power supply of [ti60_ac_inout_psu](https://github.com/johonkanen/ti60_ac_inout_psu) on
 the [efinix_soc_board](https://github.com/johonkanen/efinix_soc_board) control card with an Efinix
-**Tz100N484C3**: Linux on the FPGA's hard quad-core RISC-V, 1 GB LPDDR4, Gigabit Ethernet, eMMC.
+**Ti135N484C4** (the first board) or **Tz100N484C3**: Linux on the FPGA's hard quad-core RISC-V, 1 GB LPDDR4,
+Gigabit Ethernet, eMMC.
 
 Status: being set up, see **[PLAN.md](PLAN.md)**.
 
@@ -32,7 +33,9 @@ generator), nvc and VUnit for the testbenches.
 In `fpga/tz100_soc`: `./build.sh` (the interface project, the IPs, the golden and application images at once and
 the flash images; `./build.sh ips` once first generates all IPs, about 8 minutes). In `images/`: `golden.bit` and
 `application.bit` (JTAG), `flash.hex` (`bringup/flash.sh`), `application_update.bin` (the update page).
-`./build.sh compile` rebuilds the application image only, `./build.sh images` the flash images.
+`./build.sh compile` rebuilds the application image only, `./build.sh images` the flash images. The chip:
+`FPGA_DEVICE=ti135` (default, Ti135N484 C4) or `tz100` (Tz100N484 C3) for `./build.sh` or `./build.sh peri`,
+which record it; the other commands build for the recorded chip (`fpga_device.py`).
 
 ## Linux
 

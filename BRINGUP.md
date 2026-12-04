@@ -13,7 +13,9 @@ Console: the card's FPGA UART, 115200 8N1.
 
 - Rails and sequence as the board repo's checklist; CDONE low, CRESET_N released.
 - `bringup/load.sh` loads the golden image over JTAG (the application image would go back to the golden one
-  from the flash after 180 s without psud). The programmer must find IDCODE **0x006C9A79** (Tz100).
+  from the flash after 180 s without psud). The programmer must find IDCODE **0x006C0A79** (Ti135N484, the first
+  board) or **0x006C9A79** (Tz100N484), and it must be the chip the images were built for (`images/device.txt`,
+  `fpga/tz100_soc/fpga_device.py`).
 - **LED0 blinks at 1.5 Hz**: configuration done, PLL_BL1 (ref R3) runs, the fabric clocks. It does not need the
   hard SoC or the DDR.
 - J3 translators stay disabled (`j3_oe_n` high): the gate drive outputs on J3 must not toggle.
@@ -38,7 +40,8 @@ OpenSBI: flash 0x600000 -> 0x02000000
 
 `bringup/flash.sh` writes `images/flash.hex` (the golden image at 0, the application image at 0x800000, psud's
 record of it at 0xe00000) and OpenSBI + U-Boot at 0x600000 (`flash_boot.bin`), through Efinix's flash loader for
-the Tz100 (`pgm/fli/topaz/u006C9A79.bit`), then loads the golden image. From now on the card boots
+the chip the images are for (from the golden image's header: `pgm/fli/titanium/u006C0A79.bit` for the Ti135N484,
+`topaz/u006C9A79.bit` for the Tz100N484), then loads the golden image. From now on the card boots
 without JTAG: power-cycle and watch the console.
 
 ## 4. DDR, OpenSBI, U-Boot

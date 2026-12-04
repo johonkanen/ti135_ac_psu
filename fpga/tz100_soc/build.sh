@@ -10,6 +10,9 @@
 #                           bringup/flash.sh) and images/application_update.bin (for psud's /update)
 #   ./build.sh both      -> both images at once, then images
 #   ./build.sh           -> peri, then both
+# The chip: FPGA_DEVICE=ti135 (default, Ti135N484 C4) or tz100 (Tz100N484 C3), fpga_device.py. peri generates for it and
+# records it in device.txt; every other command builds for the recorded chip (FPGA_DEVICE, if given, must match:
+# FPGA_DEVICE=tz100 ./build.sh switches). The images carry it in images/device.txt for bringup/flash.sh.
 # The two images are the same design, built as golden (flash 0, loaded at power-up, written only over JTAG) or
 # application (flash 0x800000, replaced over the network): fpga/psu/remote_update, daemon/src/update.rs.
 set -e
@@ -20,6 +23,23 @@ JAVA_HOME=${JAVA_HOME:-$HOME/.local/opt/temurin17-jre}
 export PATH="$JAVA_HOME/bin:$PATH"
 unset NO_PROXY no_proxy   # Efinity's configparser chokes on both no_proxy and NO_PROXY being set
 source "$EFINITY_SETUP" > /dev/null
+
+# the chip: peri (and the full build) take FPGA_DEVICE or the default and record it; the rest use the recorded one
+case "$1" in
+peri|"")
+    export FPGA_DEVICE=${FPGA_DEVICE:-ti135}
+    python3 fpga_device.py > /dev/null
+    echo "$FPGA_DEVICE" > device.txt ;;
+*)
+    [ -f device.txt ] || { echo "no device.txt: ./build.sh peri first" >&2; exit 1; }
+    recorded=$(cat device.txt)
+    if [ -n "$FPGA_DEVICE" ] && [ "$FPGA_DEVICE" != "$recorded" ]; then
+        echo "the IPs and interface are for $recorded: FPGA_DEVICE=$FPGA_DEVICE ./build.sh peri (or ./build.sh) first" >&2
+        exit 1
+    fi
+    export FPGA_DEVICE=$recorded ;;
+esac
+echo "$(python3 fpga_device.py)"
 
 peri() {
     python3 make_project.py           # the IP generator needs the project file
@@ -60,6 +80,7 @@ compile() {
     mkdir -p images
     cp "outflow_$role/tz100_soc_$role.hex" "images/$role.hex"
     cp "outflow_$role/tz100_soc_$role.bit" "images/$role.bit"
+    cp device.txt images/device.txt
     ls -l "images/$role.hex" "images/$role.bit"
 }
 

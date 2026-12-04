@@ -7,7 +7,8 @@
 //!   psud [--sim] [--http ADDRESS] [--stream ADDRESS] [--web DIR] [--files DIR] [--flash DIR]
 //!
 //! --sim runs without the card: a register file in memory and the software test signals for the captures, the
-//! FPGA's flash partitions as files in --flash (default the files directory's flash/).
+//! FPGA's flash partitions as files in --flash (default the files directory's flash/; fpga_golden there only if
+//! put there).
 //!
 //! At start, on the golden FPGA image, psud may switch the FPGA to the application image (update.rs): the card
 //! restarts with it.
@@ -86,7 +87,12 @@ fn sim_flash(bus: Arc<dyn RegisterBus>, dir: PathBuf) -> update::FpgaUpdate {
             .ok()
             .map(|f| Box::new(f) as Box<dyn Flash>)
     };
-    update::FpgaUpdate::new(bus, open("fpga_application", 0x60_0000), open("fpga_state", 0x1_0000), false)
+    let update = update::FpgaUpdate::new(bus, open("fpga_application", 0x60_0000), open("fpga_state", 0x1_0000), false);
+    // a golden image only when one was put there (images/golden.bin, say): uploads then checked against its chip
+    match dir.join("fpga_golden").exists().then(|| open("fpga_golden", 0x60_0000)).flatten() {
+        Some(golden) => update.with_golden(golden),
+        None => update,
+    }
 }
 
 #[tokio::main]

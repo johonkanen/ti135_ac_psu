@@ -22,7 +22,10 @@
 //! A reconfiguration restarts the whole chip, the hard SoC and Linux with it: psud syncs the filesystems first.
 //!
 //! An upload (POST /update) is images/application_update.bin of fpga/tz100_soc/make_images.py: a header
-//! ("TZ100FPG", role, address, size, CRC-32, device) and the image as the combined flash image holds it. The state
+//! ("TZ100FPG", role, address, size, CRC-32, device and design: "Ti135N484 tz100_soc") and the image as the combined
+//! flash image holds it. The device must be the one the image's own bitstream header names ("Device: "), and the
+//! one of the golden image in fpga_golden: an image for the other chip (the card takes a Ti135N484 or a Tz100N484)
+//! is refused before anything is erased. The state
 //! record is erased before the image is, so an interrupted upload leaves the golden image running; after the image
 //! reads back the new record is written.
 
@@ -55,7 +58,7 @@ const FALLBACK_STOP: u32 = 0x4f4b_4f4b; // "OKOK"
 // the upload's header, make_images.py
 pub const MAGIC: &[u8; 8] = b"TZ100FPG";
 const HEADER_SIZE: usize = 64;
-const DEVICE: &[u8] = b"Tz100N484 tz100_soc";
+const DESIGN: &str = " tz100_soc";
 pub const APPLICATION_ADDRESS: u32 = 0x80_0000;
 
 const STATE_MAGIC: u32 = 0x5347_5046; // "FPGS"
@@ -160,12 +163,17 @@ pub struct FileFlash {
 impl FileFlash {
     pub const ERASE_SIZE: u32 = 4096;
 
-    /// opens the file, made erased (all ones) at size if it is not that size
+    /// opens the file: a shorter one (an image put there) padded with erased bytes (all ones) to size, a longer
+    /// one erased
     pub fn open(path: &Path, size: u32) -> io::Result<FileFlash> {
         let file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path)?;
-        if file.metadata()?.len() != size as u64 {
+        let mut len = file.metadata()?.len();
+        if len > size as u64 {
             file.set_len(0)?;
-            file.write_all_at(&vec![0xff; size as usize], 0)?;
+            len = 0;
+        }
+        if len < size as u64 {
+            file.write_all_at(&vec![0xff; (size as u64 - len) as usize], len)?;
         }
         Ok(FileFlash { file, size })
     }
@@ -252,6 +260,19 @@ pub struct FpgaUpdate {
     network_seen: AtomicBool,
     /// a reconfiguration restarts the card: false in --sim, where it is only logged
     reconfigures: bool,
+    /// the chip, from the golden image's bitstream header (None: no golden image to read, not checked)
+    golden_device: Option<String>,
+}
+
+/// the device a bitstream's text header names ("Device: Ti135N484"), from its first bytes
+pub fn bitstream_device(image: &[u8]) -> Option<String> {
+    let head = &image[..image.len().min(1024)];
+    if !head.starts_with(b"Version: ") {
+        return None;
+    }
+    let text = String::from_utf8_lossy(head);
+    let line = text.lines().find_map(|l| l.strip_prefix("Device: "))?;
+    Some(line.trim().to_string())
 }
 
 impl FpgaUpdate {
@@ -264,7 +285,19 @@ impl FpgaUpdate {
             state: state.map(Mutex::new),
             network_seen: AtomicBool::new(false),
             reconfigures,
+            golden_device: None,
         }
+    }
+
+    /// the golden image's device, read from its partition: uploads must be for the same chip
+    pub fn with_golden(mut self, mut golden: Box<dyn Flash>) -> FpgaUpdate {
+        let mut head = vec![0u8; 1024];
+        self.golden_device = golden.read(0, &mut head).ok().and_then(|_| bitstream_device(&head));
+        match &self.golden_device {
+            Some(d) => eprintln!("psud: the golden FPGA image is for the {d}"),
+            None => eprintln!("psud: no bitstream header in fpga_golden: uploads not checked against the chip"),
+        }
+        self
     }
 
     /// the card's partitions, each missing one logged (no updates then)
@@ -275,7 +308,11 @@ impl FpgaUpdate {
                 .ok()
                 .map(|f| Box::new(f) as Box<dyn Flash>)
         };
-        FpgaUpdate::new(bus, open("fpga_application"), open("fpga_state"), true)
+        let update = FpgaUpdate::new(bus, open("fpga_application"), open("fpga_state"), true);
+        match open("fpga_golden") {
+            Some(golden) => update.with_golden(golden),
+            None => update,
+        }
     }
 
     /// the role of the running image: golden, application, or None for a design without remote_update
@@ -332,12 +369,22 @@ impl FpgaUpdate {
         if word(upload, 16) != APPLICATION_ADDRESS {
             return Err("built for another address than this card's application image".into());
         }
-        let device = &upload[28..HEADER_SIZE];
-        if &device[..DEVICE.len()] != DEVICE || device[DEVICE.len()] != 0 {
-            return Err("an image for another device or design".into());
-        }
+        let field = &upload[28..HEADER_SIZE];
+        let field = String::from_utf8_lossy(&field[..field.iter().position(|&b| b == 0).unwrap_or(field.len())]);
+        let Some(device) = field.strip_suffix(DESIGN) else {
+            return Err(format!("an image of another design: {field}"));
+        };
         let (size, crc) = (word(upload, 20), word(upload, 24));
         let image = &upload[HEADER_SIZE..];
+        if bitstream_device(image).as_deref() != Some(device) {
+            return Err(format!("the header says {device}, the bitstream {}",
+                               bitstream_device(image).unwrap_or_else(|| "no device".into())));
+        }
+        if let Some(golden) = &self.golden_device
+            && golden != device
+        {
+            return Err(format!("an image for the {device}: this card's FPGA is a {golden}"));
+        }
         let sequence = self.read_state().map(|s| s.sequence).unwrap_or(0) + 1;
         // the locks in read_state's order: the state, then the application image
         let mut state = state.lock().unwrap();
@@ -488,6 +535,7 @@ impl FpgaUpdate {
             "role": match role { Some(ROLE_GOLDEN) => "golden", Some(ROLE_APPLICATION) => "application", _ => "none" },
             "fell_back": self.fell_back(),
             "updates": self.application.is_some() && self.state.is_some(),
+            "device": self.golden_device,
         });
         if role == Some(ROLE_APPLICATION) {
             let fallback = self.bus.read(REG_FALLBACK);
@@ -534,19 +582,23 @@ mod tests {
     }
 
     fn upload(image: &[u8]) -> Vec<u8> {
+        upload_for(image, "Ti135N484")
+    }
+
+    fn upload_for(image: &[u8], device: &str) -> Vec<u8> {
         let mut u = Vec::new();
         u.extend_from_slice(MAGIC);
         for v in [HEADER_SIZE as u32, 1, APPLICATION_ADDRESS, image.len() as u32, crc32(0, image)] {
             u.extend_from_slice(&v.to_le_bytes());
         }
-        u.extend_from_slice(DEVICE);
+        u.extend_from_slice(format!("{device}{DESIGN}").as_bytes());
         u.resize(HEADER_SIZE, 0);
         u.extend_from_slice(image);
         u
     }
 
     fn image() -> Vec<u8> {
-        let mut i = b"Version: test\n".to_vec();
+        let mut i = b"Version: test\nFamily: Titanium\nDevice: Ti135N484\nWidth: 4\n".to_vec();
         i.extend((0..10_000u32).map(|n| (n * 7) as u8));
         i
     }
@@ -591,8 +643,10 @@ mod tests {
         bad[12] = 0; // role golden
         assert!(c.update.install(&bad).unwrap_err().contains("golden"));
         let mut bad = upload(&image);
-        bad[28] = b'X'; // another device
-        assert!(c.update.install(&bad).unwrap_err().contains("another device"));
+        bad[46] = b'X'; // another design: "tz100_soX"
+        assert!(c.update.install(&bad).unwrap_err().contains("another design"));
+        let bad = upload_for(&image, "Tz100N484"); // the header against the bitstream's own
+        assert!(c.update.install(&bad).unwrap_err().contains("the bitstream Ti135N484"));
         let mut bad = upload(&image);
         *bad.last_mut().unwrap() ^= 1;
         assert!(c.update.install(&bad).unwrap_err().contains("CRC"));
@@ -652,5 +706,41 @@ mod tests {
         assert_eq!(none.status()["role"], "none");
         assert_eq!(none.status()["updates"], false);
         assert!(none.install(&upload(&image())).is_err());
+    }
+}
+
+#[cfg(test)]
+mod device_tests {
+    use super::*;
+    use crate::bus::SimBus;
+
+    #[test]
+    fn uploads_must_be_for_the_golden_images_chip() {
+        let dir = std::env::temp_dir().join(format!("psud_update_device_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bus = Arc::new(SimBus::default());
+        bus.write(REG_ROLE, ROLE_MAGIC | ROLE_GOLDEN as u32);
+        let mut golden = FileFlash::open(&dir.join("fpga_golden"), 0x1_0000).unwrap();
+        golden.write(0, b"Version: 2026.1\nFamily: Topaz\nDevice: Tz100N484\nWidth: 4\n").unwrap();
+        let update = FpgaUpdate::new(bus,
+                                     Some(Box::new(FileFlash::open(&dir.join("fpga_application"), 0x60_0000).unwrap())),
+                                     Some(Box::new(FileFlash::open(&dir.join("fpga_state"), 0x1_0000).unwrap())), false)
+            .with_golden(Box::new(golden));
+        assert_eq!(update.status()["device"], "Tz100N484");
+
+        let mut image = b"Version: test\nFamily: Titanium\nDevice: Ti135N484\n".to_vec();
+        image.extend([0x5a; 1000]);
+        let mut u = MAGIC.to_vec();
+        for v in [HEADER_SIZE as u32, 1, APPLICATION_ADDRESS, image.len() as u32, crc32(0, &image)] {
+            u.extend_from_slice(&v.to_le_bytes());
+        }
+        u.extend_from_slice(b"Ti135N484 tz100_soc");
+        u.resize(HEADER_SIZE, 0);
+        u.extend_from_slice(&image);
+        let refused = update.install(&u).unwrap_err();
+        assert!(refused.contains("this card's FPGA is a Tz100N484"), "{refused}");
+        assert!(update.read_state().is_none(), "refused before anything was written");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

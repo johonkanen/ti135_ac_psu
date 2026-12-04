@@ -3,14 +3,15 @@
 Started 2026-11-20. The power supply and its FPGA logic come from
 [ti60_ac_inout_psu](https://github.com/johonkanen/ti60_ac_inout_psu) (Ti60F225, Sapphire soft CPU, Zephyr). The
 control card is [efinix_soc_board](https://github.com/johonkanen/efinix_soc_board) (locally
-`~/dev/efinix_soc_board`), designed for the Ti135N484I3 and ordered on 2026-11-17, populated here with a
-**Tz100N484C3**. Zephyr is replaced by **Linux** on the FPGA's hard quad-core RISC-V.
+`~/dev/efinix_soc_board`), designed for the Ti135N484I3 and ordered on 2026-11-17. The first board is populated with a **Ti135N484C4**, later
+ones may get the **Tz100N484C3**: the design builds for either (`FPGA_DEVICE`). Zephyr is replaced by **Linux** on the FPGA's hard quad-core RISC-V.
 
 ## Decisions
 
 | | Decision | Date |
 |---|---|---|
 | FPGA | Tz100N484C3 on the Ti135N484 board, no board change | 2026-11-20 |
+| FPGA, first board | Ti135N484C4; the design builds for either chip (`fpga/tz100_soc/fpga_device.py`, default ti135) | 2026-12-03 |
 | OS | Linux (br2-efinix 2025.02: Buildroot 2025.02, Linux 6.6, U-Boot 2025.01, OpenSBI 1.6) | 2026-11-20 |
 | Repository | this fresh repo; the shared VHDL copied in, the hVHDL libraries and fpga_scope as submodules at the commits ti60_ac_inout_psu uses | 2026-11-20 |
 | Daemon | Rust: register access, web pages, tests, updates | 2026-11-20 |
@@ -185,6 +186,19 @@ brought up step by step: each step has a test that runs on the bench.
    calibrating flag. Tests: 5 unit tests on a register bus that keeps the LCD's text as a screen (the screen's
    lines, a calibration by simulated touches on a controller with swapped and mirrored axes: fit, file, STOP area
    in raw readings, button colours; giving up after 30 s; START taken once per press); the end-to-end test passes.
+6d. **Ti135N484 C4** (builds 2026-12-03): the first board has the Ti135N484 in speed grade C4. `fpga_device.py` holds
+   both chips (device, family, timing model, the hard SoC's FAMILY_TYPE, JTAG IDCODE, Efinity's flash loader):
+   `FPGA_DEVICE=ti135` (default) or `tz100`. `build.sh peri` generates the interface and IPs for it and records it
+   in device.txt; compile builds only for the recorded chip and copies it to images/device.txt. `make_images.py`
+   takes the chip from the bitstreams' own headers ("Device: "), both images for the same one, into the update
+   header ("Ti135N484 tz100_soc"); `bringup/flash.sh` picks the flash loader from the golden image's header.
+   psud reads the golden image's header from fpga_golden and refuses an upload for another chip, or whose header
+   and bitstream disagree, before erasing anything (GET /update: "device"). Hard SoC for TITANIUM: the same
+   clocks (DDR 400 MHz, the IP allows 800 on Titanium), the same register map (soc.h: the same definitions but
+   FAMILY_TYPE, which nothing uses: Linux and OpenSBI unchanged). Ti135N484 C4: timing met for both images
+   (golden setup +0.79 ns, hold +0.026 ns; application setup +0.92 ns, hold +0.007 ns), 45 % of the XLRs,
+   25 % of the memory blocks; bitstreams 1.96 / 1.98 MB. The remote update's oscillator and reconfiguration
+   blocks pass the Ti135's design check as they are.
 7. **Bring-up on the card** (`BRINGUP.md`, written in phase 2-4): rails and sequencing, JTAG ID, flash, DDR
    calibration, U-Boot, Linux, Ethernet, eMMC, ADCs, header I/O, then the power stage.
 8. **Stream rate**: measure (c) on the card; if short of 62.5 MB/s, (a).

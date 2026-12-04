@@ -19,15 +19,16 @@ here = Path(__file__).resolve().parent
 sys.path.insert(0, str(here))
 from ip_settings import ip_settings  # noqa: E402
 
-DEVICE, FAMILY = "Tz100N484", "Topaz"
+from fpga_device import DEVICE, FAMILY, SOC_FAMILY  # noqa: E402  (FPGA_DEVICE)
 
 # Clock plan (PLAN.md). PLL_BL0 and PLL_BL1 have the card's 25 MHz reference on PLLIN0 (balls N7, R3; PLL_BL2's
 # is L2 and stays for Ethernet / eMMC). The generator puts the CPU system clock, the CPU memory clock and the DDR
 # clock on one PLL (PLL_BL0, VCO 2400 MHz: 800 / 200 / 400; the memory clock is 200 MHz at most on this device), the peripheral and AXI master clocks on the other.
-# DDR at 400 MHz for the first bring-up; Topaz allows 600 (efx_hard_soc: DDR_FREQ <= 600 when TOPAZ).
+# DDR at 400 MHz for the first bring-up, on either chip: Topaz allows 600, Titanium 800 (efx_hard_soc: DDR_FREQ).
+# The Ti135 (Titanium) would also take LPDDR4x; the card has LPDDR4.
 overrides = {
     "hard_soc": {
-        "FAMILY_TYPE": '"TOPAZ"',
+        "FAMILY_TYPE": f'"{SOC_FAMILY}"',
         "PACKAGE_TYPE": '"484"',
         # the card's LPDDR4: SK hynix H9HCNNN8KUMLHR, 1 GB, x32 over both channels, one rank, 4 Gbit a channel
         # (efinix_soc_board/efinity/pinplan/pinplan.py)

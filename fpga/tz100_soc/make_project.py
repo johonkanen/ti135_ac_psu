@@ -18,7 +18,8 @@ ROLE = sys.argv[1] if len(sys.argv) > 1 else None
 assert ROLE in (None, "golden", "application"), "make_project.py [golden|application]"
 NAME = f"{BASE}_{ROLE}" if ROLE else BASE
 SUFFIX = f"_{ROLE}" if ROLE else ""
-DEVICE, FAMILY, TIMING_MODEL = "Tz100N484", "Topaz", "C3"
+sys.path.insert(0, HERE)
+from fpga_device import DEVICE, FAMILY, SPEED as TIMING_MODEL  # noqa: E402  (FPGA_DEVICE)
 TOP = "tz100_soc_top"
 
 # sources, relative to this directory: the top level, then Efinix's Ethernet, eMMC and common modules from the
@@ -131,7 +132,7 @@ def ip_files():
 
 
 xml = f"""<?xml version="1.0" encoding="UTF-8"?>
-<efx:project name="{NAME}" description="Tz100 card: hard RISC-V SoC for Linux" sw_version="2026.1.132.5.14" xmlns:efx="http://www.efinixinc.com/enf_proj" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.efinixinc.com/enf_proj enf_proj.xsd">
+<efx:project name="{NAME}" description="the card ({DEVICE} {TIMING_MODEL}): hard RISC-V SoC for Linux" sw_version="2026.1.132.5.14" xmlns:efx="http://www.efinixinc.com/enf_proj" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.efinixinc.com/enf_proj enf_proj.xsd">
     <efx:device_info>
         <efx:family name="{FAMILY}" />
         <efx:device name="{DEVICE}" />
