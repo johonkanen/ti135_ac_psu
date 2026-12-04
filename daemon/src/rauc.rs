@@ -87,7 +87,7 @@ impl Rauc {
 
     fn mark_good(&self) {
         match rauc(&["status", "mark-good"]) {
-            Ok(out) => eprintln!("psud: RAUC: {}", out.trim()),
+            Ok(_) => eprintln!("psud: RAUC: the booted slot is marked good"),
             Err(e) => eprintln!("psud: RAUC: marking the booted slot good failed: {e}"),
         }
     }

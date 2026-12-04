@@ -1,0 +1,22 @@
+#!/bin/sh
+# The hardware watchdog (efx-watchdog, 60 s; its pretimeout panics the kernel at 30 s): the watchdog daemon feeds it
+# every 25 s (/etc/watchdog.conf, br2-efinix's). If Linux hangs, the SoC resets and the card boots again (tested:
+# the card comes back through U-Boot and its RAUC slot). Started early, so that a hang later in the boot counts.
+
+PIDFILE=/var/run/watchdog.pid
+
+case "$1" in
+start)
+	printf "Starting watchdog: "
+	start-stop-daemon -S -q -p "$PIDFILE" -x /sbin/watchdog -- -c /etc/watchdog.conf && echo "OK" || echo "FAIL"
+	;;
+stop)
+	# the daemon closes the device properly (stops the timer) on SIGTERM
+	printf "Stopping watchdog: "
+	start-stop-daemon -K -q -x /sbin/watchdog && echo "OK" || echo "FAIL"
+	;;
+*)
+	echo "usage: $0 {start|stop}"
+	exit 1
+	;;
+esac

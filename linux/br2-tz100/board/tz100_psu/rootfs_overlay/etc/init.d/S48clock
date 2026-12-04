@@ -1,0 +1,34 @@
+#!/bin/sh
+# The clock: the card has no real-time clock, so Linux starts at 1970. At start the time saved on the data
+# partition (/data/clock, S01data mounts it) is restored, so the clock never runs back behind the last boot; then
+# busybox ntpd sets it from the network (pool.ntp.org) and saves it at its events (-S), and the time is saved at
+# shutdown. Without a network the clock runs on from the saved time.
+
+SAVED=/data/clock
+PIDFILE=/var/run/ntpd.pid
+
+case "$1" in
+start)
+	printf "Starting clock: "
+	if [ -s "$SAVED" ] && [ "$(date +%s)" -lt "$(cat "$SAVED")" ]; then
+		date -s "@$(cat "$SAVED")" > /dev/null && printf "restored %s, " "$(date -u '+%F %T')"
+	fi
+	start-stop-daemon -S -q -b -m -p "$PIDFILE" -x /usr/sbin/ntpd -- -n -p pool.ntp.org -S "$0" \
+		&& echo "ntpd OK" || echo "ntpd FAIL"
+	;;
+stop)
+	printf "Stopping clock: "
+	start-stop-daemon -K -q -p "$PIDFILE"
+	rm -f "$PIDFILE"
+	"$0" save
+	echo "saved"
+	;;
+save|step|stratum|periodic)
+	# ntpd -S calls this script with its event (step, stratum, periodic: every 11 minutes): keep the time
+	[ -d /data ] && date +%s > "$SAVED.tmp" && mv "$SAVED.tmp" "$SAVED"
+	;;
+*)
+	echo "usage: $0 {start|stop|save}"
+	exit 1
+	;;
+esac

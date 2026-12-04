@@ -487,8 +487,34 @@ impl FpgaUpdate {
         self.bus.write(REG_RECONFIGURE, RECONFIGURE_TO_APPLICATION);
         // the FPGA reloads within microseconds and nothing after this runs, unless it does not
         std::thread::sleep(Duration::from_millis(200));
-        eprintln!("psud: the FPGA did not reload: still the {} image (loaded over JTAG?)",
+        eprintln!("psud: the FPGA did not reload: still the {} image (loaded over JTAG? internal reconfiguration \
+                   works only after the FPGA configured itself from the flash)",
                   if self.role() == Some(ROLE_GOLDEN) { "golden" } else { "application" });
+        self.untry();
+    }
+
+    /// The application image was marked tried but never loaded (the switch did nothing): its record is written
+    /// again, untried, so that the golden image tries it after the next power-up. The image itself stays.
+    fn untry(&self) {
+        let Some(s) = self.read_state() else { return };
+        if !s.tried || s.confirmed {
+            return;
+        }
+        let Some(state) = &self.state else { return };
+        let mut state = state.lock().unwrap();
+        let record = record_bytes(s.size, s.crc32, s.sequence);
+        let mut back = [0u8; RECORD_SIZE];
+        let size = state.size();
+        let result = state.erase(0, size)
+            .and_then(|_| state.write(0, &record))
+            .and_then(|_| state.read(0, &mut back));
+        match result {
+            Ok(()) if back == record => {
+                eprintln!("psud: FPGA application image {} not loaded: marked untried again", s.sequence)
+            }
+            Ok(()) => eprintln!("psud: rewriting the FPGA state: it does not read back"),
+            Err(e) => eprintln!("psud: rewriting the FPGA state: {e}"),
+        }
     }
 
     /// The image works: the network is up. Stops the FPGA's fallback timer, which would reload the golden image,
@@ -699,6 +725,24 @@ mod tests {
         // a file that is no update file is refused
         std::fs::write(&file, b"not an image").unwrap();
         assert!(!c.update.install_bundled(&file));
+    }
+
+    #[test]
+    fn a_switch_that_did_nothing_leaves_the_image_untried() {
+        let c = card("untry", ROLE_GOLDEN);
+        let image = image();
+        c.update.install(&upload(&image)).unwrap();
+        c.update.clear_flag(TRIED);
+        assert!(c.update.read_state().unwrap().tried);
+        c.update.untry();
+        let s = c.update.read_state().unwrap();
+        assert!(!s.tried && !s.confirmed && s.sequence == 1);
+        assert!(c.update.decide(), "golden tries it again");
+        // a confirmed image is left as it is
+        c.update.clear_flag(TRIED);
+        c.update.clear_flag(CONFIRMED);
+        c.update.untry();
+        assert!(c.update.read_state().unwrap().confirmed);
     }
 
     #[test]

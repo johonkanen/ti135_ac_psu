@@ -1,0 +1,4 @@
+# busybox applets the Tz100 card adds to br2-efinix's: ntpd (the card has no real-time clock: S48clock)
+CONFIG_NTPD=y
+CONFIG_FEATURE_NTPD_SERVER=n
+CONFIG_FEATURE_NTPD_CONF=y
