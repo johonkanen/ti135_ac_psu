@@ -4,10 +4,23 @@ The order to wake the card up in, each step with what to look for. The board-lev
 CRESET_N) come from `efinix_soc_board` (STATUS.md, ORDER_CHECKLIST.md); this file starts at the FPGA.
 **Keep the power stage off (baseboard unpowered or disconnected) until step 9.**
 
+The first card has already been brought up with Efinix's reference SoC design and br2-efinix Linux
+(`efinix_soc_board/BRINGUP.md`, 2026-12-03): JTAG, the console, the QSPI boot, LPDDR4 (1600 and 3300 Mbps),
+Ethernet at 1000 Mb/s and the eMMC in HS200 all work, and every pin used so far is sound. Our design uses the same
+pins (all 92 checked against its pin plan), the same LPDDR4 swizzle and the same U-Boot 2025.01, and takes over
+its fixes (steps 5 and 6). The baseboard interfaces (J3, the face panel) have not been exercised yet.
+
 Builds: `fpga/tz100_soc/build.sh` (the golden and application images and the flash image in `images/`),
 `linux/build.sh` (images in
-`linux/output/images/`). The JTAG cable is set with `JTAG_URL` (Efinity: `ftdi_program.py -l` lists cables).
-Console: the card's FPGA UART, 115200 8N1.
+`linux/output/images/`).
+
+Bench setup, as on the first bring-up:
+- An FT4232H module: channel B is JTAG (`JTAG_URL`, default `ftdi://0x0403:0x6011/2`, with Efinity's
+  "Generic Board Profile Using FT4232H", `JTAG_BOARD`; `ftdi_program.py -l` lists cables), channel C the console
+  (`/dev/ttyUSB2` there): its CD0 to J2 pin 1 (FPGA RX), CD1 to J2 pin 2 (FPGA TX). 115200 8N1.
+- Ethernet cabled straight to the PC, a TFTP server on it (U-Boot steps 5 and 6).
+- The bench supply's power limit: under a full memory stress the card draws its peak, and a supply at its limit
+  hung the card once (no console output at all).
 
 ## 1. Power and JTAG
 
@@ -17,7 +30,8 @@ Console: the card's FPGA UART, 115200 8N1.
   board) or **0x006C9A79** (Tz100N484), and it must be the chip the images were built for (`images/device.txt`,
   `fpga/tz100_soc/fpga_device.py`).
 - **LED0 blinks at 1.5 Hz**: configuration done, PLL_BL1 (ref R3) runs, the fabric clocks. It does not need the
-  hard SoC or the DDR.
+  hard SoC or the DDR. **The first card has no LEDs fitted**: there the programmer's "done" and step 2's console
+  output are the checks.
 - J3 translators stay disabled (`j3_oe_n` high): the gate drive outputs on J3 must not toggle.
 
 If the programmer finds no device: JTAG wiring, VCCIO of bank BR1_BL3 (3.3 V), TEST_N pulled up.
@@ -50,7 +64,8 @@ Expected: the boot loader's three lines, the OpenSBI banner (platform "Tz100 AC 
 and its prompt.
 
 - No OpenSBI banner: the copy to DDR or the jump failed, so the LPDDR4 is not working. The DDR runs at 400 MHz
-  (gen_ips.py `DDR_FREQ`, PLL_BL0); its calibration is the hard controller's. Things to look at: the swizzle and
+  (gen_ips.py `DDR_FREQ`, PLL_BL0: 1600 Mbps, the first card's first working rate; 3300 Mbps also passed there,
+  with a 10 min stress test); its calibration is the hard controller's. Things to look at: the swizzle and
   drive in `fpga/tz100_soc/fix_peri.py` (from the board repo's `lpddr4_swizzle.json`), the 1V1/0V85 rails,
   DDR_CAL (R801), and the controller status inputs `ddr_inst1_CTRL_*` (bring them to the LEDs or a debug core if
   needed). The SoC's debug module is on the FPGA JTAG TAP (USER1): OpenOCD with
@@ -66,13 +81,45 @@ dhcp                           # or: setenv ipaddr ...; setenv serverip ...
 ping ${serverip}
 ```
 
-The PHY comes out of reset when the MAC's reset register releases it (`eth_rst_n`, through U902). Both RGMII delays
-are in the PHY (`phy-mode = "rgmii-id"`); if the link comes up but frames are lost, the receive or transmit
-timing is the suspect: the PHY's delays (RTL8211F page 0xd08), then the FPGA's input delays (gen_peri.py).
+The PHY comes out of reset when the MAC's reset register releases it (`eth_rst_n`, through U902). The link must be
+1000 Mb/s: the transmit clock is a fixed 125 MHz (no clock switching per speed), and at 100 Mb/s the first card
+sent nothing either.
+
+What the first bring-up found, and what this design does about it:
+- **Receive delay: none in the PHY.** RXC goes straight onto a global clock pin, whose insertion delay already
+  moves the sampling point; the PHY's 2 ns on top of it fails. `phy-mode = "rgmii-txid"`: the PHY delays only
+  TXC (TXC leaves the FPGA edge-aligned on io_tseClk). The Realtek driver sets both delays from phy-mode, over the
+  straps (RXDLY 1, TXDLY 0). U-Boot's efinix_tse forced the RX delay on whatever the mode: patch
+  `linux/br2-tz100/patches/uboot/2025.01/0100-...` (from the first bring-up).
+- **Receive nibble pairing.** The DDIO resync inputs give a byte as {LO(n+1), HI(n)}; with the MAC's
+  `RGMII_RXC_EDGE = 1` it took {LO(n), HI(n)} and never saw a frame. This design uses `RGMII_RXC_EDGE = 0`
+  (gen_ips.py, as the Ti60 card, which found the same thing), the pairing the first card's fix arrived at.
+- If transmit fails (the PC never learns the card's MAC in its ARP table): the first card used no PHY TX delay
+  and a 90 degree TXC from the FPGA (PLL output io_tseClk_90, a fabric register on it before the TXC pad), with
+  `phy-mode = "rgmii"`.
+- Debugging: the MAC's statistics registers (0x68 frames sent, 0x6c received, 0x70 CRC errors, 0x88 input
+  errors; efinix_tse.h); reading MAC registers outside the documented ones faults and resets U-Boot.
 
 ## 6. First eMMC programming
 
-The eMMC starts empty. Boot Linux from RAM over the network once, then write the eMMC image from Linux.
+The eMMC starts empty. HS200 needs two fixes from the first bring-up, both in this tree: the tuning takes the
+first good window (Linux `tuning_first_half_sample`, U-Boot `efinix,sampling-window = "left_half"`; Efinix's
+default rejected every good point), and U-Boot's eMMC writes poll the controller's state (it never raises the
+buffer-write-ready interrupt; patch `0101-...`, which also restores the receive phase after a failed tuning).
+HS400 is not used (no data strobe). `mmc rescan <mode>` forces a speed mode (4 = DDR52, 10 = HS200).
+
+From U-Boot, as on the first card (`linux/output/images/emmc.img.gz` on the TFTP server; U-Boot writes by PIO,
+about 2 MB/s):
+
+```
+setenv ipaddr <card>; setenv serverip <pc>
+mmc dev 0; mmc info                         # HS200, 8 bit
+tftpboot 0x10000000 emmc.img.gz
+gzwrite mmc 0 0x10000000 ${filesize}        # checks the gzip CRC and length
+mmc rescan; part list mmc 0; ls mmc 0:1     # the FAT partition with Image and linux.dtb
+```
+
+Or boot Linux from RAM over the network once and write the eMMC image from Linux.
 On a TFTP server: `Image`, `linux.dtb`, `rootfs.cpio.uboot` from `linux/output/images/`.
 
 ```
@@ -100,7 +147,7 @@ Linux mounts `/dev/mmcblk0p2`. The eMMC runs HS200 at most (no data strobe for H
 - `cat /proc/cpuinfo`: 4 harts. `free`: about 1 GB. `memtester 256M 1` for the DDR.
 - `ip link`, `ethtool eth0` (1000 Mb/s full), `iperf3 -c <host>` both ways.
 - `cat /proc/mtd` (the flash partitions), `cat /sys/class/mmc_host/mmc0/mmc0:*/name`.
-- LED1 follows the heartbeat trigger (GPIO0 bit 0).
+- LED1 follows the heartbeat trigger (GPIO0 bit 0), where the LEDs are fitted.
 - `ls /sys/class/uio/*/name`: `psu` (the PSU register window at 0xe8100000) and `scope-ring` (the capture ring at
   0x3c000000).
 - psud runs (`/etc/init.d/S90psud`, log in `/var/log/psud.log`): `http://<card>/` shows the scope page. Until the

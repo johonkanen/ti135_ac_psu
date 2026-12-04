@@ -1,0 +1,41 @@
+From: ti135n484 board <noreply@localhost>
+Subject: [PATCH] net: efinix_tse: RTL8211F RX delay only for rgmii-id / rgmii-rxid
+
+The Efinix fixup forced the RTL8211F RX clock delay on regardless of
+phy-mode. The Ti135N484 card captures RXC on a global clock with no PLL,
+so the PHY must send RXC edge-aligned (phy-mode "rgmii").
+---
+--- a/drivers/net/efinix_tse.c	2026-12-03 13:43:12.779846234 +0200
++++ b/drivers/net/efinix_tse.c	2026-12-03 13:43:12.800339141 +0200
+@@ -329,14 +329,23 @@
+ 	if (ret)
+ 		return ret;
+ 
+-	ret = phy_write(priv->phydev, MDIO_DEVAD_NONE,
+-			RTL8211F_PAGE_SELECT, 0x0d08);
+-	if (ret)
+-		return ret;
+-	ret = phy_write(priv->phydev, MDIO_DEVAD_NONE, 0x15,
+-			RTL8211F_RX_DELAY);
+-	if (ret)
+-		return ret;
++	/*
++	 * RX clock delay only when the device tree asks the PHY for it. The
++	 * generic Realtek driver has already set both delays from phy-mode;
++	 * forcing it on here broke boards that capture RXC on a global clock
++	 * (its insertion delay plus the PHY delay sample at the end of the eye).
++	 */
++	if (priv->phydev->interface == PHY_INTERFACE_MODE_RGMII_ID ||
++	    priv->phydev->interface == PHY_INTERFACE_MODE_RGMII_RXID) {
++		ret = phy_write(priv->phydev, MDIO_DEVAD_NONE,
++				RTL8211F_PAGE_SELECT, 0x0d08);
++		if (ret)
++			return ret;
++		ret = phy_write(priv->phydev, MDIO_DEVAD_NONE, 0x15,
++				RTL8211F_RX_DELAY);
++		if (ret)
++			return ret;
++	}
+ 
+ 	ret = phy_write(priv->phydev, MDIO_DEVAD_NONE,
+ 			RTL8211F_PAGE_SELECT, 0);

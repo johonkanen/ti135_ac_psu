@@ -12,6 +12,7 @@ ones may get the **Tz100N484C3**: the design builds for either (`FPGA_DEVICE`). 
 |---|---|---|
 | FPGA | Tz100N484C3 on the Ti135N484 board, no board change | 2026-11-20 |
 | FPGA, first board | Ti135N484C4; the design builds for either chip (`fpga/tz100_soc/fpga_device.py`, default ti135) | 2026-12-03 |
+| Bring-up findings of the first card (efinix_soc_board BRINGUP.md) | RGMII without PHY RX delay (`rgmii-txid`), U-Boot patches for efinix_tse and the eMMC writes, HS200 tuning on the first window, FT4232H cable | 2026-12-04 |
 | OS | Linux (br2-efinix 2025.02: Buildroot 2025.02, Linux 6.6, U-Boot 2025.01, OpenSBI 1.6) | 2026-11-20 |
 | Repository | this fresh repo; the shared VHDL copied in, the hVHDL libraries and fpga_scope as submodules at the commits ti60_ac_inout_psu uses | 2026-11-20 |
 | Daemon | Rust: register access, web pages, tests, updates | 2026-11-20 |
@@ -76,7 +77,7 @@ brought up step by step: each step has a test that runs on the bench.
      eMMC ADMA share the SoC's DDR master port (`axi_interconnect_v1_1`). Efinix's sources come from
      `fpga/efinix_ess` (submodule, EmbeddedSystem-Solution at 4298c8b, by its own file lists: Efinix's licence,
      not copied). RGMII as the Ti60 card: DDIO resync registers, receive clocked straight from RX_CLK's global
-     clock pin (every link speed), transmit on io_tseClk, the PHY adding both delays (`phy-mode = "rgmii-id"`).
+     clock pin (every link speed), transmit on io_tseClk, the PHY delaying TXC only (`phy-mode = "rgmii-txid"`, from the card's own bring-up; was `rgmii-id`).
      Clocks: PLL_BL2 (ref L2) gives io_tseClk 125 MHz on output 2; **its output 1 cannot be used**, because it
      shares its slot in the bottom clock mux with the global clock pin CLK1, which is rgmii_rxc on the card; its
      output 0 is the feedback (M is 1, 2 or 4, so 100 MHz at most). The eMMC clocks come from PLL_BR1 fed by
@@ -101,7 +102,7 @@ brought up step by step: each step has a test that runs on the bench.
    - U-Boot: environment in the SPI flash at 0x780000, boot command loads `Image` and `linux.dtb` from the
      eMMC's FAT partition (`mmc 0:1`); `CONFIG_USE_BOOTCOMMAND` must be on (br2-efinix relies on an env file
      written for the Ti375C529, whose eMMC is `mmc 1`). The EFI capsule tool is off (it needs gnutls headers).
-   - Ethernet `phy-mode = "rgmii-id"`, PHY at MDIO address 1; eMMC HS200 at most (no data strobe for HS400).
+   - Ethernet `phy-mode = "rgmii-txid"`, PHY at MDIO address 1; eMMC HS200 at most (no data strobe for HS400).
    - The PSU register window (APB slave 0, 0xe8100000) is a `generic-uio` device for the daemon.
    - Images: `emmc.img` (FAT boot + ext4 root), `flash_boot.bin` (OpenSBI + U-Boot for flash 0x600000),
      `rootfs.cpio.uboot` (initramfs for the first programming).

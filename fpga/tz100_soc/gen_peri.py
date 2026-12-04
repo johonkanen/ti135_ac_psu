@@ -123,8 +123,9 @@ assert [float(pll_clocks[f"CLKOUT{i}_FREQ"]) for i in range(3)] == [200, 200, 20
 
 # ---- stage B: RGMII to the RTL8211FDI (1.8 V pads, bank 4B) ----
 # As the Ti60 card: DDIO resync registers; transmit on io_tseClk with TXC from a DDIO pin; receive on the PHY's
-# RX_CLK straight from its global clock pin (125 / 25 / 2.5 MHz at 1000 / 100 / 10 Mb/s). The PHY adds both
-# 2 ns delays (Linux: phy-mode "rgmii-id").
+# RX_CLK straight from its global clock pin (125 / 25 / 2.5 MHz at 1000 / 100 / 10 Mb/s). The PHY delays TXC
+# by 2 ns, not RXC (the global clock's insertion delay is the receive delay): phy-mode "rgmii-txid", as the card's
+# own bring-up found (efinix_soc_board BRINGUP.md).
 d.create_input_clock_gpio("rgmii_rxc")
 d.set_property("rgmii_rxc", {"IO_STANDARD": HSIO})
 d.assign_resource("rgmii_rxc", "GPIOB_P_14")

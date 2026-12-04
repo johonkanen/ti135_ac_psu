@@ -55,7 +55,7 @@
 
 &emmc0 {
 	efinix,tuning-algo = "center";
-	efinix,sampling-window = "right_half";
+	efinix,sampling-window = "left_half";   /* as Linux: the card's bring-up */
 };
 
 &scope_ring_uio {

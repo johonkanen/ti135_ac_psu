@@ -10,7 +10,7 @@
 #   ./flash.sh [flash.hex] [flash_boot.bin]
 #   ./flash.sh --fpga-only [flash.hex]      only the FPGA images and their state (0..0xe10000, OpenSBI and
 #                                           U-Boot erased: write them too unless they were never there)
-# JTAG_URL selects the cable (ftdi_program.py -l lists them).
+# JTAG_URL and JTAG_BOARD select the cable and its pinout profile (ftdi_program.py -l lists the cables).
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 FPGA_ONLY=
@@ -24,7 +24,10 @@ BOOT_BIN=$(realpath "${2:-$here/../linux/output/images/flash_boot.bin}")
 unset NO_PROXY no_proxy
 source "${EFINITY_SETUP:-$HOME/efinity/2026.1/bin/setup.sh}" > /dev/null
 export EFINITY_USER_DIR=${EFINITY_USER_DIR:-$HOME/.efinity}
-JTAG_URL=${JTAG_URL:-ftdi://0x0403:0x6010/1}
+# the card's cable: an FT4232H module, JTAG on its channel B (channel C is the console UART), and Efinity's pinout
+# profile for it
+JTAG_URL=${JTAG_URL:-ftdi://0x0403:0x6011/2}
+JTAG_BOARD=${JTAG_BOARD:-Generic Board Profile Using FT4232H}
 PROGRAM="$EFINITY_HOME/bin/python3 $EFXPGM_HOME/bin/efx_pgm/ftdi_program.py"
 # the chip the images are for, from the golden image's header at the start of flash.hex, and its flash loader
 CHIP=$(python3 -c '
@@ -50,6 +53,6 @@ if sys.argv[2] != "-":
 open(sys.argv[3], "w", newline="\n").write("".join(f"{b:02X}\n" for b in flash))
 PY
 if [ -n "$FPGA_ONLY" ]; then echo "flash: $FPGA_HEX"; else echo "flash: $FPGA_HEX, $BOOT_BIN at 0x600000"; fi
-$PROGRAM "$FLASH_LOADER" -m jtag -u "$JTAG_URL"
-$PROGRAM "$work/combined.hex" -m jtag_bridge -u "$JTAG_URL"
-$PROGRAM "$FPGA_BIT" -m jtag -u "$JTAG_URL"
+$PROGRAM "$FLASH_LOADER" -m jtag -u "$JTAG_URL" -b "$JTAG_BOARD"
+$PROGRAM "$work/combined.hex" -m jtag_bridge -u "$JTAG_URL" -b "$JTAG_BOARD"
+$PROGRAM "$FPGA_BIT" -m jtag -u "$JTAG_URL" -b "$JTAG_BOARD"

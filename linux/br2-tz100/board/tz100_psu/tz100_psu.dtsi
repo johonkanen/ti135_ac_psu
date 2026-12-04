@@ -291,8 +291,11 @@
 			};
 		};
 
-		/* Ethernet MAC (tseCore: efx_tsemac) to the RTL8211FDI at MDIO address 1. The PHY adds both RGMII
-		 * delays (its RXDLY strap is 1, TXDLY 0: the driver sets TX delay from phy-mode). */
+		/* Ethernet MAC (tseCore: efx_tsemac) to the RTL8211FDI at MDIO address 1. The PHY delays TXC (TXC
+		 * leaves the FPGA edge-aligned on io_tseClk), not RXC: RXC is captured on a global clock pin without
+		 * a PLL, and its insertion delay is the receive delay. As the card's bring-up (efinix_soc_board
+		 * BRINGUP.md, 2026-12-03: "rgmii", PHY RX delay off, works at 1000 Mb/s). The driver sets both PHY
+		 * delays from phy-mode, over the straps (RXDLY 1, TXDLY 0). */
 		tsemac0: ethernet@e9100000 {
 			compatible = "efinix,tsemac-0.01.a";
 			device_type = "network";
@@ -307,7 +310,7 @@
 			efx,txcsum = <0x0>;
 			efx,txmem = <0x1000>;
 			phy-handle = <&phy0>;
-			phy-mode = "rgmii-id";
+			phy-mode = "rgmii-txid";
 			clocks = <&clock>;
 			clock-frequency = <200000000>;
 			status = "okay";
@@ -343,6 +346,9 @@
 			cap-mmc-highspeed;
 			/* HS200 at most: the card has no data strobe connection for HS400 */
 			mmc-hs200-1_8v;
+			/* HS200 tuning: the first good window (the card's bring-up: Efinix's default needs the
+			 * adjustment register to flag each point, which it never does on this card) */
+			tuning_first_half_sample;
 			/* as br2-efinix's emmc.json for the same hard SoC */
 			dma-coherent;
 			status = "okay";

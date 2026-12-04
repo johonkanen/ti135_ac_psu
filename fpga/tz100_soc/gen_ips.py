@@ -78,7 +78,7 @@ overrides = {
 
 # the Ethernet MAC: RGMII receive on the DDIO resync inputs clocked by the PHY's RX_CLK, which pair the rising
 # edge nibble with the falling edge one of the same clock (the IP's "rising edge" option, as the Ti60 card);
-# transmit with TXC from a DDIO pin on io_tseClk, the PHY delaying the clock (phy-mode "rgmii-id")
+# transmit with TXC from a DDIO pin on io_tseClk, the PHY delaying the clock (phy-mode "rgmii-txid")
 overrides["gTSE"] = {
     "RGMII_RXC_EDGE": "1'b0",
     "RGMII_TXC_DLY": "1'b0",

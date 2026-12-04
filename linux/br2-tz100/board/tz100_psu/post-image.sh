@@ -1,6 +1,7 @@
 #!/bin/bash
 # Buildroot post-image script of the Tz100 card (BINARIES_DIR = output/images):
 #   emmc.img        the eMMC image (genimage.cfg): FAT boot partition (Image, linux.dtb) and the root filesystem
+#   emmc.img.gz     the same compressed, for U-Boot: tftpboot, then gzwrite to the eMMC (BRINGUP.md step 6)
 #   flash_boot.bin  OpenSBI and U-Boot as they sit in the SPI flash from 0x600000: fw_jump.bin at 0 (0x600000),
 #                   u-boot.bin at 0x80000 (0x680000). The on-chip boot loader copies them to DDR 0x02000000 and
 #                   0x02040000 (fpga/tz100_soc boot loader, br2-efinix's bootloaderConfig.h).
@@ -10,6 +11,7 @@ BOARD_DIR="$(dirname "$0")"
 rm -rf "${BUILD_DIR}/genimage.tmp"
 genimage --rootpath "${TARGET_DIR}" --tmppath "${BUILD_DIR}/genimage.tmp" --inputpath "${BINARIES_DIR}" \
          --outputpath "${BINARIES_DIR}" --config "${BOARD_DIR}/genimage.cfg"
+gzip -kf "${BINARIES_DIR}/emmc.img"
 
 opensbi_size=$(stat -c %s "${BINARIES_DIR}/fw_jump.bin")
 uboot_size=$(stat -c %s "${BINARIES_DIR}/u-boot.bin")

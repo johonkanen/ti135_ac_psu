@@ -1,0 +1,61 @@
+From: Ti135 card bring-up
+Subject: [PATCH] mmc: efx_emmc: PIO writes without buffer-write-ready, restore phase after failed tuning
+
+- Writes: the controller does not raise the buffer-write-ready interrupt (status stays 0 while PRESENT_STATE
+  shows buffer write enable), so every write timed out (-ETIMEDOUT) and left the card in the receive-data
+  state. Only reads wait for the buffer-ready interrupt; the PIO loop polls PRESENT_STATE for writes.
+- Tuning: when no tuning point is found, restore the default receive phase. The scan left the last point it
+  tried (pll_shift 7), which broke every data transfer in the DDR52 / HS52 mode the core falls back to.
+- Print the command, interrupt and present state when a command fails (it was silent).
+
+Tested on the Ti135 card (Kioxia 16 GB eMMC 5.1): 9.9 MB write + read-back compare in HS52 and DDR52, 8 bit.
+---
+--- a/drivers/mmc/efx_emmc.c
++++ b/drivers/mmc/efx_emmc.c
+@@ -694,10 +694,16 @@
+ 		u32 expected_int = (data->flags & MMC_DATA_READ) ?
+ 				   EFX_EMMC_INT_BUFFER_READ_RDY : EFX_EMMC_INT_BUFFER_WRITE_RDY;
+ 
+-		/* Wait for buffer ready interrupt first (following Linux driver order) */
+-		ret = efx_emmc_wait_interrupt(host, expected_int, 5000);
+-		if (ret)
+-			goto recover;
++		/*
++		 * Reads: wait for the buffer-read-ready interrupt. Writes: this controller does not raise
++		 * buffer-write-ready (status stays 0 while PRESENT_STATE shows buffer write enable), so the
++		 * PIO loop polls PRESENT_STATE instead.
++		 */
++		if (data->flags & MMC_DATA_READ) {
++			ret = efx_emmc_wait_interrupt(host, expected_int, 5000);
++			if (ret)
++				goto recover;
++		}
+ 
+ 		ret = efx_emmc_transfer_pio(host);
+ 		if (ret)
+@@ -734,6 +740,12 @@
+ 	return ret;
+ 
+ recover:
++	if (!mmc_is_tuning_cmd(cmd->cmdidx))
++		printf("efx_emmc: cmd%u arg=0x%08x blocks=%u ret=%d int=0x%08x state=0x%08x left=%u\n",
++		       cmd->cmdidx, cmd->cmdarg, data ? data->blocks : 0, ret,
++		       efx_emmc_readl(host, EFX_EMMC_INT_STATUS),
++		       efx_emmc_readl(host, EFX_EMMC_PRESENT_STATE),
++		       (unsigned)host->bytes_to_transfer);
+ 	efx_emmc_recover(host);
+ 	goto out;
+ }
+@@ -862,6 +874,12 @@
+ 
+ 	if (!best_len) {
+ 		free(map);
++		/*
++		 * Restore the default receive phase: the scan leaves the last point it tried (pll_shift 7),
++		 * which breaks every data transfer in the mode the core falls back to (DDR52 / HS52).
++		 */
++		efx_emmc_set_tuning(host, 0, 0);
++		host->tuned = false;
+ 		dev_err(dev, "no tuning point found\n");
+ 		return -EIO;
+ 	}
