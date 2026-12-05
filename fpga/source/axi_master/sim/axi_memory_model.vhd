@@ -4,8 +4,9 @@ library ieee;
 
     use work.axi_master_pkg.all;
 
--- For testbenches: the memory port's write side with g_beats beats of memory from g_first_address, every
--- handshake stalled at random. A burst outside the memory fails the simulation. peek_data is beat peek_beat.
+-- For testbenches: the memory port with g_beats beats of memory from g_first_address, every handshake stalled at
+-- random; writes (after their address) and reads, one of each at a time. A burst outside the memory or across a
+-- 4 kB page fails the simulation. peek_data is beat peek_beat.
 entity axi_memory_model is
     generic(
         g_first_address : unsigned(31 downto 0);
@@ -45,6 +46,9 @@ begin
         variable have_address, all_in : boolean := false;
         variable address : unsigned(31 downto 0);
         variable beats, beat, slot : natural;
+        variable have_read : boolean := false;
+        variable read_address : unsigned(31 downto 0);
+        variable read_beats, read_beat : natural := 0;
     begin
         if rising_edge(clock) then
             if axi_out.awvalid = '1' and answer.awready = '1' then
@@ -73,8 +77,33 @@ begin
             elsif have_address and all_in and answer.bvalid = '0' and chance then
                 answer.bvalid <= '1';
             end if;
+
+            if axi_out.arvalid = '1' and answer.arready = '1' then
+                read_address := unsigned(axi_out.araddr);
+                read_beats   := to_integer(unsigned(axi_out.arlen)) + 1;
+                read_beat    := 0;
+                assert read_address >= g_first_address
+                    and to_integer(read_address - g_first_address) / 16 + read_beats <= g_beats
+                    report "a read burst outside the model's memory" severity failure;
+                assert to_integer(read_address(11 downto 0)) + 16 * read_beats <= 4096
+                    report "a read burst over a 4 kB boundary" severity failure;
+                have_read := true;
+            end if;
+            if answer.rvalid = '1' and axi_out.rready = '1' then
+                answer.rvalid <= '0';
+                read_beat := read_beat + 1;
+                have_read := read_beat < read_beats;
+            end if;
+            if have_read and (answer.rvalid = '0' or axi_out.rready = '1') and read_beat < read_beats and chance then
+                answer.rdata  <= memory(to_integer(read_address - g_first_address) / 16 + read_beat);
+                answer.rresp  <= "00";
+                answer.rlast  <= '1' when read_beat = read_beats - 1 else '0';
+                answer.rvalid <= '1';
+            end if;
+
             answer.awready <= '1' when chance and not have_address else '0';
             answer.wready  <= '1' when chance and have_address and not all_in else '0';
+            answer.arready <= '1' when chance and not have_read else '0';
         end if;
     end process;
 end architecture sim;
