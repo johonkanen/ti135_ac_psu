@@ -13,8 +13,8 @@ updated over the network only (issues.md, bench setup).
 
 State 2026-12-05: the stream runs at the link's speed, 117 MB/s (PLAN.md phase 8 progress: the DDR at 3200 Mbps,
 zero-copy sends from a ring in the kernel's contiguous memory). Not yet done: the pages in a browser with the
-stream; a power cycle to see the card come up by itself on the flashed 3200 Mbps application image. Open and new:
-issues.md 9 (a golden-role image does not transmit under Linux).
+stream; a power cycle to see the card come up by itself on the flashed 3200 Mbps application image. After a JTAG load use the application image,
+not the golden one (issues.md 9).
 
 Notes:
 - The bench supply's current limit froze the card (issues.md 7): suspect it first when the console goes dead.

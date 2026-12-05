@@ -47,12 +47,12 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    every boot until the limit was raised): four cores on memory are the card's peak draw. Reproduce with
    `stress-ng --vm 4 --vm-bytes 150M --verify -t 300`.
 8. **Scope ring limited to 64 MB** by the scope DMA's 26 bit byte count; more needs scatter-gather (PLAN.md).
-9. **A golden-role image of the current design does not transmit under Linux**: loaded over JTAG (the builds of
-   2026-12-04 18:52 and 2026-12-05), Linux receives but sends one frame and stops; the transmit DMA offers data
-   that the segmenter never takes (diagnostic words: 1 = every cycle, 6..11 = 0, 12 = 1, 13 = 0). U-Boot's TFTP
-   works on the same image, and the application-role image of the same source works, loaded over JTAG too. Not
-   understood. The golden image in the flash is older (2026-12-04 10:29, no inserter or segmenter) and works:
-   **do not flash a new golden image until this is found.**
+9. **After a JTAG load of a golden image the Ethernet dies when psud asks for the application image**: psud, on a
+   golden image with an untried application image in the flash, tells the FPGA to reload; after a JTAG load the
+   FPGA cannot (issue 4) and from then on Linux receives nothing usable (no DHCP lease, pings unanswered; once
+   also the transmit side stuck). Not a fault of the golden build: the same image booted without psud answers
+   20 of 20 pings, and a card that configured itself from the flash reloads as it should. For work on a
+   JTAG-loaded card load the application image (`load.sh .../application.bit`), which asks for no reload.
 10. **DDR at 800 Mbps (DDR_FREQ 200) does not run**: U-Boot crashed in a TFTP download. Not looked into.
 
 ## Bench setup (differs from the board repo's notes)
