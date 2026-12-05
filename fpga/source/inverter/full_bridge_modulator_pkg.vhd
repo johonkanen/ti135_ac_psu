@@ -7,7 +7,7 @@ library ieee;
 
 -- The output bridge's complementary (bipolar) modulation as functions, in clock counts, so the
 -- same ones serve the RTL (full_bridge_modulator computes get_switch_times' result on a
--- fixed_dsp, full_bridge_carrier maps it with get_bridge_state) and an ODE simulation
+-- fixed_dsp, bridge_carrier maps it with dhb_modulator_pkg's get_bridge_state of to_carrier_times) and an ODE simulation
 -- (get_segments). Split as the DHB's (dhb_modulator_pkg): the modulator gives each period's
 -- switch times, the carrier maps them onto its count, dhb_deadtime adds the dead time.
 --
@@ -32,6 +32,10 @@ package full_bridge_modulator_pkg is
 
     -- the bridge state at a count: "10" leg 1 high (leg 2 low), "01" the other way
     function get_bridge_state(counter : dhb_count; times : fb_switch_times) return dhb_bridge_state;
+
+    -- the same times as bridge_carrier takes them (dhb_modulator_pkg's: each leg high from its on count up to its
+    -- off count): leg 1 from 0 to leg1_off, leg 2 from there to the period's end
+    function to_carrier_times(times : fb_switch_times) return dhb_switch_times;
 
     -- a period's segments for an ODE simulation: from start, the state, in clock counts
     type fb_segment is record
@@ -70,6 +74,12 @@ package body full_bridge_modulator_pkg is
             return "10";
         end if;
         return "01";
+    end function;
+
+    function to_carrier_times(times : fb_switch_times) return dhb_switch_times is
+    begin
+        return (period => times.period, primary_on => 0, primary_off => times.leg1_off,
+                secondary_on => times.leg1_off, secondary_off => times.period);
     end function;
 
     function get_segments(times : fb_switch_times) return fb_segment_array is

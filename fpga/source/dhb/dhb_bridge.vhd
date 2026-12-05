@@ -2,6 +2,7 @@ library ieee;
     use ieee.std_logic_1164.all;
 
     use work.dhb_modulator_pkg.all;
+    use work.bridge_carrier_pkg.all;
     use work.dhb_bridge_pkg.all;
 
 -- The dual active half bridge as a DC link isolator: the modulator, carrier, dead time and
@@ -67,6 +68,9 @@ architecture rtl of dhb_bridge is
     signal precharge_leg_enable : std_logic_vector(0 to 1);
     signal precharge_state      : dhb_precharge_state;
 
+    signal carrier_in  : bridge_carrier_in_record := bridge_carrier_in_init;
+    signal carrier_out : bridge_carrier_out_record;
+
 begin
 
     dhb_out.state        <= mode;
@@ -116,9 +120,14 @@ begin
     port map(clock, modulation_requested, settings.period, phase_now, settings.max_phase,
              modulation_ready, switch_times);
 
-    u_carrier : entity work.dhb_carrier
-    port map(clock, enable, switch_times, modulation_requested, carrier_period_start,
-             bridge_state, counter);
+    carrier_in <= (enable => enable, switch_times => switch_times);
+    u_carrier : entity work.bridge_carrier
+    generic map(g_request_clocks => 3, g_minimum_period => 4)
+    port map(clock, carrier_in, carrier_out);
+    modulation_requested <= carrier_out.modulation_requested;
+    carrier_period_start <= carrier_out.period_start;
+    bridge_state         <= carrier_out.bridge_state;
+    counter              <= carrier_out.counter;
 
     u_deadtime : entity work.dhb_deadtime
     port map(clock, enable, leg_enable, bridge_state, deadtime, gates);

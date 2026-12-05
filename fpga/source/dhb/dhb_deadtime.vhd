@@ -12,7 +12,7 @@ library ieee;
 --
 --   in   enable       - false: all four gates off
 --   in   leg_enable   - per leg, (0) primary, (1) secondary; '0' the leg's gates off
---   in   bridge_state - from dhb_carrier, '1' the high side
+--   in   bridge_state - from bridge_carrier, '1' the high side
 --   in   deadtime     - clock counts per leg
 --   out  gates        - each leg's high and low side gates, (primary) and (secondary), '1' on
 entity dhb_deadtime is

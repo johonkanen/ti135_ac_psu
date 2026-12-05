@@ -4,10 +4,11 @@ library ieee;
 
     use work.fixed_format_pkg.all;
     use work.dhb_modulator_pkg.all;
+    use work.bridge_carrier_pkg.all;
     use work.full_bridge_modulator_pkg.all;
 
 -- The output bridge, complementary (bipolar) modulation of a full bridge: the modulator
--- (full_bridge_modulator: the switch times from the duty), the carrier (full_bridge_carrier:
+-- (full_bridge_modulator: the switch times from the duty), the carrier (bridge_carrier:
 -- the times onto the count) and the dead time (dhb_deadtime) joined, as the DHB's
 -- (dhb_bridge). Leg 1's high side on for duty of each period, leg 2 the complement: the
 -- bridge's output averages (2 * duty - 1) * Vdc, 0.5 gives 0, 1.0 +Vdc, 0.0 -Vdc. A duty is
@@ -38,7 +39,8 @@ architecture rtl of full_bridge is
     signal modulation_requested, modulation_ready : boolean;
     signal switch_times : fb_switch_times;
     signal state        : dhb_bridge_state;
-    signal counter      : dhb_count;
+    signal carrier_in   : bridge_carrier_in_record := bridge_carrier_in_init;
+    signal carrier_out  : bridge_carrier_out_record;
     signal gates        : dhb_gates;
     signal deadtimes    : dhb_count_array;
 
@@ -51,8 +53,16 @@ begin
     u_modulator : entity work.full_bridge_modulator
     port map(clock, modulation_requested, period, duty, modulation_ready, switch_times);
 
-    u_carrier : entity work.full_bridge_carrier
-    port map(clock, enable, switch_times, modulation_requested, period_start, sample, state, counter);
+    -- the shared carrier, the output bridge's times as two legs' (to_carrier_times); its modulator computes with a
+    -- fixed_dsp: asked 8 clocks before a period ends
+    carrier_in <= (enable => enable, switch_times => to_carrier_times(switch_times));
+    u_carrier : entity work.bridge_carrier
+    generic map(g_request_clocks => 8, g_minimum_period => 16)
+    port map(clock, carrier_in, carrier_out);
+    modulation_requested <= carrier_out.modulation_requested;
+    period_start         <= carrier_out.period_start;
+    sample               <= carrier_out.sample;
+    state                <= carrier_out.bridge_state;
 
     u_deadtime : entity work.dhb_deadtime
     port map(clock, enable, "11", state, deadtimes, gates);

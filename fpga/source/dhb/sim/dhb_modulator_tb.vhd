@@ -6,6 +6,7 @@ library vunit_lib;
 context vunit_lib.vunit_context;
 
     use work.dhb_modulator_pkg.all;
+    use work.bridge_carrier_pkg.all;
 
 -- The DHB modulator: the package's segments against the carrier's states, and the modulator,
 -- carrier and dead time chained at 200 MHz with a 150 kHz period (1333 counts): periods, pulse
@@ -64,6 +65,9 @@ architecture vunit_simulation of dhb_modulator_tb is
         return t / clock_period;
     end function;
 
+    signal carrier_in  : bridge_carrier_in_record := bridge_carrier_in_init;
+    signal carrier_out : bridge_carrier_out_record;
+
 begin
 
     clock <= not clock after clock_period / 2;
@@ -71,8 +75,13 @@ begin
     u_modulator : entity work.dhb_modulator
     port map(clock, modulation_requested, period, phase, max_phase, modulation_ready, switch_times);
 
-    u_carrier : entity work.dhb_carrier
-    port map(clock, enable, switch_times, modulation_requested, period_start, bridge_state, counter);
+    carrier_in <= (enable => enable, switch_times => switch_times);
+    u_carrier : entity work.bridge_carrier
+    port map(clock, carrier_in, carrier_out);
+    modulation_requested <= carrier_out.modulation_requested;
+    period_start         <= carrier_out.period_start;
+    bridge_state         <= carrier_out.bridge_state;
+    counter              <= carrier_out.counter;
 
     u_deadtime : entity work.dhb_deadtime
     port map(clock, enable, leg_enables, bridge_state, deadtimes, gates);

@@ -5,7 +5,7 @@ library ieee;
 -- Single-phase-shift (SPS) modulation of a dual active half bridge (DHB): one half-bridge leg
 -- on each side of the transformer, both at a 50 % duty, the secondary shifted against the
 -- primary. Everything is in clock counts, so the same functions serve the RTL (dhb_modulator,
--- dhb_carrier) and an ODE simulation of the converter, which converts counts to seconds with
+-- bridge_carrier) and an ODE simulation of the converter, which converts counts to seconds with
 -- its clock period.
 --
 -- The carrier counts 0 .. period-1. The primary leg is high for the first half of it,
