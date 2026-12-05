@@ -17,7 +17,9 @@ checked in headless Edge, the scaling psud's, the system page) but for the panel
 step 3's loadable control programs are in (psud loads
 them into the FPGA's processor; PLAN.md). The submodule fpga/source/hVHDL_microprogram_processor is on its local
 branch `program-write-port` (one commit): push it to hVHDL before pushing this repository's commits that need it.
-Next: the larger waveform table, then the power stage (step 4, with the user at the bench). Not yet done: a power cycle to see the card come up by itself on the flashed 3200 Mbps application image. After a JTAG load use the application image,
+Next: the larger waveform table, then the power stage (step 4, with the user at the bench). Not yet done: (the power cycle is done: on
+2026-12-05 the card came up by itself, golden image, then the flashed 3200 Mbps application image with the loader,
+confirmed, the stream at 119 MB/s with every record in place). After a JTAG load use the application image,
 not the golden one (issues.md 9).
 
 Notes:
