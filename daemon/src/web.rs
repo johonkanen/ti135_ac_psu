@@ -282,6 +282,11 @@ async fn update_state(State(web): State<Web>) -> Response {
 /// held in memory) or a RAUC bundle (linux/build.sh's update.raucb, a squashfs image, streamed to the data
 /// partition).
 async fn update_upload(State(web): State<Web>, body: Body) -> Response {
+    // nothing is installed under a running supply: an FPGA image reloads the chip, a Linux update reboots the
+    // card, and either would drop the power stage's control from one clock to the next
+    if web.scope.fpga.gate_power_on() != 0 {
+        return failed(StatusCode::CONFLICT, "the gate drivers are powered: power the supply off first");
+    }
     let mut stream = body.into_data_stream();
     let mut head = Vec::new();
     while head.len() < 8 {
