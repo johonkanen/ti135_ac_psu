@@ -30,6 +30,10 @@ const MESSAGE_RECORDS: u64 = STREAM_SEGMENTS * STREAM_SEGMENT_RECORDS;
 const MARGIN_RECORDS: u64 = 256;
 /// how far behind the capture a message may start and still be read whole before the ring laps it
 const SAFE_LAG: u64 = 16384;
+/// The same when the samples are sent by reference: what a send has handed to the socket is read from the ring only
+/// when TCP sends it (and again if it sends it again), and until then the socket holds up to its send buffer of
+/// it (tcp_wmem: 4 MB). 16 MB of records; a quarter of the ring at most.
+const REFERENCED_LAG: u64 = 1 << 20;
 /// the client acknowledges nothing (its socket takes nothing) for this long: gone
 const CLIENT_GONE: Duration = Duration::from_secs(3);
 
@@ -352,6 +356,7 @@ async fn run(stream: Stream, tcp: TcpStream) {
         unsafe { libc::setsockopt(tcp.as_raw_fd(), libc::SOL_SOCKET, libc::SO_ZEROCOPY, (&raw const on).cast(), 4) == 0 }
     };
     let mut copied = false; // the kernel said it copied a zero-copy send (a device that cannot gather, loopback)
+    let safe_lag = if by_reference { REFERENCED_LAG.min(ring / 4) } else { SAFE_LAG };
     let message_bytes = MESSAGE_RECORDS as usize * CHANNELS * 2;
     let header = frame_header(0x2, message_bytes);
     let mut next = 0u64; // the first record of the next message
@@ -365,7 +370,7 @@ async fn run(stream: Stream, tcp: TcpStream) {
             break "client closed";
         }
         let written = scope.capture.lock().unwrap().stream_written();
-        if written > next + ring - SAFE_LAG {
+        if written > next + ring - safe_lag {
             scope.stream_overrun();
             break "overrun";
         }
@@ -417,7 +422,7 @@ async fn run(stream: Stream, tcp: TcpStream) {
             Err(_) => break "client gone",
         }
         // sent whole: was the ring lapped while the kernel copied it?
-        if scope.capture.lock().unwrap().stream_written() > next + ring - SAFE_LAG / 2 {
+        if scope.capture.lock().unwrap().stream_written() > next + ring - safe_lag / 2 {
             scope.stream_overrun();
             break "overrun";
         }
