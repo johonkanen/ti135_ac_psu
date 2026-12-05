@@ -9,6 +9,7 @@ context vunit_lib.vunit_context;
     use work.fpga_interconnect_pkg.all;
     use work.scope_pkg.all;
     use work.output_bridge_pkg.all;
+    use work.sdm_adc_pkg.all;
 
 -- sdm_adc with three second order sigma-delta modulator models, each with its own constant
 -- input (and a switching ripple, a triangle of a period's bits, when ripple is set), their data
@@ -57,6 +58,9 @@ architecture vunit_simulation of sdm_adc_tb is
     signal sdm_clock : std_logic;
     signal sdm_data  : std_logic_vector(0 to channels-1) := (others => '0');
 
+    signal adc_in  : sdm_adc_in_record := sdm_adc_in_init;
+    signal adc_out : sdm_adc_out_record;
+
 begin
 
     clock     <= not clock after 4 ns;
@@ -64,8 +68,12 @@ begin
 
     u_sdm : entity work.sdm_adc
     generic map(g_base_address => base, g_channels => channels)
-    port map(clock, bus_in, bus_out, results, means, is_new, sample, sampled, sampled_ready,
-             marker, raw_bits, period_start, midpoint, midpoint_ready, adc_clock, sdm_clock, sdm_data);
+    port map(clock => clock, bus_in => bus_in, bus_out => bus_out, adc_clock => adc_clock, adc_in => adc_in,
+             adc_out => adc_out);
+    adc_in <= (sample => sample, marker => marker, period_start => period_start, sdm_data => sdm_data);
+    results <= adc_out.results;  means <= adc_out.means;  is_new <= adc_out.is_new;
+    sampled <= adc_out.sampled;  sampled_ready <= adc_out.sampled_ready;  raw_bits <= adc_out.raw_bits;
+    midpoint <= adc_out.midpoint;  midpoint_ready <= adc_out.midpoint_ready;  sdm_clock <= adc_out.sdm_clock;
 
     -- second order modulators (TI, How delta-sigma ADCs work, part 1): a bit each rising edge
     modulators : for c in 0 to channels-1 generate

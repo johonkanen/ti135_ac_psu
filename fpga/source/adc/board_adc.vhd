@@ -4,6 +4,8 @@ library ieee;
 
     use work.fpga_interconnect_pkg.all;
     use work.scope_pkg.all;
+    use work.ads7056_pkg.all;
+    use work.board_adc_pkg.all;
 
 -- The ADS7056 of the control board behind an 8 input analog mux.
 --
@@ -47,19 +49,12 @@ entity board_adc is
         bus_in       : in fpga_interconnect_record;
         bus_out      : out fpga_interconnect_record;
 
-        -- latest results for the scope, 0..16383
-        latest       : out unsigned(13 downto 0);
-        positions    : out scope_sample_array(0 to 7);
-        is_new       : out boolean;
 
         adc_clock    : in std_logic;
-        mux          : out std_logic_vector(2 downto 0);
-        sclk         : out std_logic;
-        cs_n         : out std_logic;
-        sdo          : in std_logic;
 
-        -- the mux position of the result is_new announces (positions(new_position) is it)
-        new_position : out natural range 0 to 7
+        -- board_adc_pkg's records
+        adc_in : in board_adc_in_record := board_adc_in_init;
+        adc_out : out board_adc_out_record
     );
 end entity board_adc;
 
@@ -149,7 +144,24 @@ architecture rtl of board_adc is
         if b then return '1'; else return '0'; end if;
     end function;
 
+    -- ads7056's ports (u_ads7056)
+    signal ads7056_in  : ads7056_in_record := ads7056_in_init;
+    signal ads7056_out : ads7056_out_record;
+
+    -- the ports' records by the names used here
+    signal sdo : std_logic;
+    signal latest : unsigned(13 downto 0);
+    signal positions : scope_sample_array(0 to 7);
+    signal is_new : boolean;
+    signal mux : std_logic_vector(2 downto 0);
+    signal sclk : std_logic;
+    signal cs_n : std_logic;
+    signal new_position : natural range 0 to 7;
+
 begin
+
+    sdo <= adc_in.sdo;
+    adc_out <= (latest => latest, positions => positions, is_new => is_new, mux => mux, sclk => sclk, cs_n => cs_n, new_position => new_position);
 
     status    <= x"00000" & '0' & std_logic_vector(to_unsigned(last_position, 3))
                  & "0000000" & calibrated_sync(1);
@@ -219,25 +231,22 @@ begin
     port map(adc_clock, fifo_write, fifo_in, fifo_full, clock, fifo_read, fifo_out, fifo_empty, open);
 
 ------------------------------------------------------------------------
+    ads7056_in <= (sclk_high => sclk_high, sclk_low => sclk_low, cs_high => cs_high, sample_delay => sample_delay, start => start, calibrate => calibrate, sdo => sdo);
     u_ads7056 : entity work.ads7056
     port map(
-        clock           => adc_clock
-        ,sclk_high      => sclk_high
-        ,sclk_low       => sclk_low
-        ,cs_high        => cs_high
-        ,sample_delay   => sample_delay
-        ,start          => start
-        ,calibrate      => calibrate
-        ,is_ready       => adc_is_ready
-        ,is_calibrated  => is_calibrated
-        ,result         => result
-        ,result_is_new  => result_is_new
-        ,leading_error  => leading_error
-        ,trailing_error => trailing_error
-        ,sample_taken   => sample_taken
-        ,sclk           => sclk
-        ,cs_n           => cs_n
-        ,sdo            => sdo);
+         clock   => adc_clock
+        ,adc_in  => ads7056_in
+        ,adc_out => ads7056_out
+    );
+    adc_is_ready <= ads7056_out.is_ready;
+    is_calibrated <= ads7056_out.is_calibrated;
+    result <= ads7056_out.result;
+    result_is_new <= ads7056_out.result_is_new;
+    leading_error <= ads7056_out.leading_error;
+    trailing_error <= ads7056_out.trailing_error;
+    sample_taken <= ads7056_out.sample_taken;
+    sclk <= ads7056_out.sclk;
+    cs_n <= ads7056_out.cs_n;
 
     sequencer : process(adc_clock)
     begin

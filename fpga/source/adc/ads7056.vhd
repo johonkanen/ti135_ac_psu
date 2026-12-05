@@ -2,6 +2,8 @@ library ieee;
     use ieee.std_logic_1164.all;
     use ieee.numeric_std.all;
 
+    use work.ads7056_pkg.all;
+
 -- TI ADS7056, 14 bit SAR ADC with a serial interface, up to 60 MHz SCLK and 2.5 MS/s.
 -- A conversion frame: CS falls (the sample is taken), the ADC shifts out two leading zeros,
 -- the 14 bit result MSB first and two trailing zeros, the first bit on the CS edge.
@@ -25,23 +27,10 @@ entity ads7056 is
     );
     port(
         clock          : in std_logic;
-        sclk_high      : in natural range 1 to 15;
-        sclk_low       : in natural range 1 to 15;
-        cs_high        : in natural range 1 to 255;   -- clocks CS is high between frames
-        sample_delay   : in natural range 0 to 31;
-        start          : in boolean;                  -- a conversion when ready
-        calibrate      : in boolean;
-        is_ready       : out boolean;
-        is_calibrated  : out boolean;
-        result         : out unsigned(13 downto 0);
-        result_is_new  : out boolean;
-        leading_error  : out boolean;
-        trailing_error : out boolean;
-        sample_taken   : out boolean;
 
-        sclk           : out std_logic;
-        cs_n           : out std_logic;
-        sdo            : in std_logic
+        -- ads7056_pkg's records
+        adc_in : in ads7056_in_record := ads7056_in_init;
+        adc_out : out ads7056_out_record
     );
 end entity ads7056;
 
@@ -72,7 +61,34 @@ architecture rtl of ads7056 is
     signal wait_count  : natural range 0 to 255 := 0;
     signal readout_count : natural range 0 to 63 := 0;
 
+    -- the ports' records by the names used here
+    signal sclk_high : natural range 1 to 15;
+    signal sclk_low : natural range 1 to 15;
+    signal cs_high : natural range 1 to 255;
+    signal sample_delay : natural range 0 to 31;
+    signal start : boolean;
+    signal calibrate : boolean;
+    signal sdo : std_logic;
+    signal is_ready : boolean;
+    signal is_calibrated : boolean;
+    signal result : unsigned(13 downto 0);
+    signal result_is_new : boolean;
+    signal leading_error : boolean;
+    signal trailing_error : boolean;
+    signal sample_taken : boolean;
+    signal sclk : std_logic;
+    signal cs_n : std_logic;
+
 begin
+
+    sclk_high <= adc_in.sclk_high;
+    sclk_low <= adc_in.sclk_low;
+    cs_high <= adc_in.cs_high;
+    sample_delay <= adc_in.sample_delay;
+    start <= adc_in.start;
+    calibrate <= adc_in.calibrate;
+    sdo <= adc_in.sdo;
+    adc_out <= (is_ready => is_ready, is_calibrated => is_calibrated, result => result, result_is_new => result_is_new, leading_error => leading_error, trailing_error => trailing_error, sample_taken => sample_taken, sclk => sclk, cs_n => cs_n);
 
     sclk          <= sclk_r;
     cs_n          <= cs_n_r;

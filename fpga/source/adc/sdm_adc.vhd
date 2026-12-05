@@ -7,6 +7,7 @@ library ieee;
     use work.dual_port_ram_pkg.all;
     use work.fixed_dsp_pkg.all;
     use work.output_bridge_pkg.all;
+    use work.sdm_adc_pkg.all;
 
 -- Sigma-delta modulators with a common clock, as the power stage's isolated current
 -- modulators: the FPGA drives the modulator clock and reads each one's bit stream, which is
@@ -83,28 +84,11 @@ entity sdm_adc is
         clock     : in std_logic;
         bus_in    : in fpga_interconnect_record;
         bus_out   : out fpga_interconnect_record;
-        -- the results to the scope, synchronous to clock
-        results   : out scope_sample_array(0 to g_channels-1);
-        means     : out scope_sample_array(0 to g_channels-1);
-        is_new    : out boolean;
-        -- the period means at a pulse of sample
-        sample        : in boolean := false;
-        sampled       : out scope_sample_array(0 to g_channels-1);
-        sampled_ready : out boolean;
-        -- a diagnostic probe of channel g_raw_channel's bits as read, each with marker's state
-        -- at its read (e.g. a gate of the bridge whose current it measures): 7 bits a word,
-        -- bits 6..0 the bits (0 the latest), 13..7 the marker's, 15..14 the words' count; a new
-        -- word every 7 bits (350 ns at 20 MHz), stable until the next
-        marker        : in std_logic := '0';
-        raw_bits      : out scope_sample;
-        -- the midpoint sampler: the modulator's period starts in, the samples out
-        period_start   : in boolean := false;
-        midpoint       : out scope_sample;
-        midpoint_ready : out boolean;
         -- the modulators
         adc_clock : in std_logic;
-        sdm_clock : out std_logic;
-        sdm_data  : in std_logic_vector(0 to g_channels-1)
+        -- sdm_adc_pkg's records
+        adc_in : in sdm_adc_in_record := sdm_adc_in_init;
+        adc_out : out sdm_adc_out_record
     );
 end entity sdm_adc;
 
@@ -250,7 +234,30 @@ architecture rtl of sdm_adc is
         return to_probe(resize(v, 16));
     end function;
 
+    -- the ports' records by the names used here
+    signal sample : boolean;
+    signal marker : std_logic;
+    signal period_start : boolean;
+    signal sdm_data : std_logic_vector(0 to sdm_channels - 1);
+    signal results : scope_sample_array(0 to sdm_channels - 1);
+    signal means : scope_sample_array(0 to sdm_channels - 1);
+    signal is_new : boolean;
+    signal sampled : scope_sample_array(0 to sdm_channels - 1);
+    signal sampled_ready : boolean;
+    signal raw_bits : scope_sample;
+    signal midpoint : scope_sample;
+    signal midpoint_ready : boolean;
+    signal sdm_clock : std_logic;
+
 begin
+
+    assert g_channels = sdm_channels report "sdm_adc_pkg's records are for " & integer'image(sdm_channels) & " channels" severity failure;
+
+    sample <= adc_in.sample;
+    marker <= adc_in.marker;
+    period_start <= adc_in.period_start;
+    sdm_data <= adc_in.sdm_data;
+    adc_out <= (results => results, means => means, is_new => is_new, sampled => sampled, sampled_ready => sampled_ready, raw_bits => raw_bits, midpoint => midpoint, midpoint_ready => midpoint_ready, sdm_clock => sdm_clock);
 
     results   <= results_r;
     means     <= means_r;

@@ -6,6 +6,8 @@ library ieee;
     use work.scope_pkg.all;
     use work.fixed_format_pkg.all;
     use work.ad_subsystem_pkg.all;
+    use work.board_adc_pkg.all;
+    use work.sdm_adc_pkg.all;
 
 -- The control board's two ADS7056, each behind its own 8 input analog mux
 -- (source/adc/board_adc.vhd), with the pins and names of the power supply design
@@ -67,6 +69,18 @@ architecture rtl of ad_subsystem is
     signal sec_mux, pri_mux             : std_logic_vector(2 downto 0);
     signal sdm_data                     : std_logic_vector(0 to 2);
 
+    -- board_adc's ports (u_sec_adc)
+    signal sec_adc_in  : board_adc_in_record := board_adc_in_init;
+    signal sec_adc_out : board_adc_out_record;
+
+    -- board_adc's ports (u_pri_adc)
+    signal pri_adc_in  : board_adc_in_record := board_adc_in_init;
+    signal pri_adc_out : board_adc_out_record;
+
+    -- sdm_adc's ports (u_sdm_adc)
+    signal sdm_adc_in  : sdm_adc_in_record := sdm_adc_in_init;
+    signal sdm_adc_out : sdm_adc_out_record;
+
 begin
 
     sdm_sample       <= sync.sdm_sample;
@@ -82,61 +96,64 @@ begin
     pins_out <= (sec => (sclk => sec_sclk, cs_n => sec_cs_n, mux => sec_mux),
                  pri => (sclk => pri_sclk, cs_n => pri_cs_n, mux => pri_mux), sdm_clock => sdm_clock);
 
+    sec_adc_in <= (sdo => sec_sdo);
     u_sec_adc : entity work.board_adc
     generic map(g_base_address => g_sec_address)
     port map(
-        clock      => clock,
-        bus_in     => bus_in,
-        bus_out    => bus_from_sec,
-        latest     => sec_result,
-        positions  => sec_pos,
-        is_new     => sec_new,
-        adc_clock  => adc_clock,
-        mux        => sec_mux,
-        sclk       => sec_sclk,
-        cs_n       => sec_cs_n,
-        sdo        => sec_sdo,
-        new_position => sec_new_position
+         clock     => clock
+        ,bus_in    => bus_in
+        ,bus_out   => bus_from_sec
+        ,adc_clock => adc_clock
+        ,adc_in    => sec_adc_in
+        ,adc_out   => sec_adc_out
     );
+    sec_result <= sec_adc_out.latest;
+    sec_pos <= sec_adc_out.positions;
+    sec_new <= sec_adc_out.is_new;
+    sec_mux <= sec_adc_out.mux;
+    sec_sclk <= sec_adc_out.sclk;
+    sec_cs_n <= sec_adc_out.cs_n;
+    sec_new_position <= sec_adc_out.new_position;
 
+    pri_adc_in <= (sdo => pri_sdo);
     u_pri_adc : entity work.board_adc
     generic map(g_base_address => g_pri_address, g_sample_delay => 5)
     port map(
-        clock      => clock,
-        bus_in     => bus_in,
-        bus_out    => bus_from_pri,
-        latest     => pri_result,
-        positions  => pri_pos,
-        is_new     => pri_new,
-        adc_clock  => adc_clock,
-        mux        => pri_mux,
-        sclk       => pri_sclk,
-        cs_n       => pri_cs_n,
-        sdo        => pri_sdo,
-        new_position => pri_new_position
+         clock     => clock
+        ,bus_in    => bus_in
+        ,bus_out   => bus_from_pri
+        ,adc_clock => adc_clock
+        ,adc_in    => pri_adc_in
+        ,adc_out   => pri_adc_out
     );
+    pri_result <= pri_adc_out.latest;
+    pri_pos <= pri_adc_out.positions;
+    pri_new <= pri_adc_out.is_new;
+    pri_mux <= pri_adc_out.mux;
+    pri_sclk <= pri_adc_out.sclk;
+    pri_cs_n <= pri_adc_out.cs_n;
+    pri_new_position <= pri_adc_out.new_position;
 
+    sdm_adc_in <= (sample => sdm_sample, marker => sdm_marker, period_start => sdm_period_start, sdm_data => sdm_data);
     u_sdm_adc : entity work.sdm_adc
     generic map(g_base_address => g_sdm_address, g_channels => 3)
     port map(
-        clock      => clock,
-        bus_in     => bus_in,
-        bus_out    => bus_from_sdm,
-        results    => sdm_res,
-        means      => sdm_mean,
-        is_new     => sdm_new,
-        sample        => sdm_sample,
-        sampled       => sdm_samp,
-        sampled_ready => sdm_sampled_ready,
-        marker        => sdm_marker,
-        raw_bits      => sdm_raw_bits,
-        period_start   => sdm_period_start,
-        midpoint       => sdm_mid,
-        midpoint_ready => sdm_mid_ready,
-        adc_clock  => adc_clock,
-        sdm_clock  => sdm_clock,
-        sdm_data   => sdm_data
+         clock     => clock
+        ,bus_in    => bus_in
+        ,bus_out   => bus_from_sdm
+        ,adc_clock => adc_clock
+        ,adc_in    => sdm_adc_in
+        ,adc_out   => sdm_adc_out
     );
+    sdm_res <= sdm_adc_out.results;
+    sdm_mean <= sdm_adc_out.means;
+    sdm_new <= sdm_adc_out.is_new;
+    sdm_samp <= sdm_adc_out.sampled;
+    sdm_sampled_ready <= sdm_adc_out.sampled_ready;
+    sdm_raw_bits <= sdm_adc_out.raw_bits;
+    sdm_mid <= sdm_adc_out.midpoint;
+    sdm_mid_ready <= sdm_adc_out.midpoint_ready;
+    sdm_clock <= sdm_adc_out.sdm_clock;
 
     bus_out    <= bus_from_sec and bus_from_pri and bus_from_sdm;
     sec_latest <= to_probe(sec_result);

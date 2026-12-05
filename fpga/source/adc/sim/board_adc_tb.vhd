@@ -7,6 +7,7 @@ context vunit_lib.vunit_context;
 
     use work.fpga_interconnect_pkg.all;
     use work.scope_pkg.all;
+    use work.board_adc_pkg.all;
 
 -- board_adc with an ADS7056 model behind a mux model: every mux position gives its own value.
 entity board_adc_tb is
@@ -42,6 +43,9 @@ architecture vunit_simulation of board_adc_tb is
         return 1000 + 1700 * p + 3;   -- odd values exercise the low bits
     end function;
 
+    signal adc_in  : board_adc_in_record := board_adc_in_init;
+    signal adc_out : board_adc_out_record;
+
 begin
 
     clock     <= not clock after 4 ns;
@@ -49,7 +53,11 @@ begin
 
     u_adc : entity work.board_adc
     generic map(g_base_address => base)
-    port map(clock, bus_in, bus_out, latest, positions, is_new, adc_clock, mux, sclk, cs_n, sdo);
+    port map(clock => clock, bus_in => bus_in, bus_out => bus_out, adc_clock => adc_clock, adc_in => adc_in,
+             adc_out => adc_out);
+    adc_in <= (sdo => sdo);
+    latest <= adc_out.latest;  positions <= adc_out.positions;  is_new <= adc_out.is_new;
+    mux <= adc_out.mux;  sclk <= adc_out.sclk;  cs_n <= adc_out.cs_n;
 
     -- the mux output follows the selection
     value <= mux_value(to_integer(unsigned(mux)));
