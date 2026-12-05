@@ -296,6 +296,24 @@ Progress (2026-12-04):
   60 MB/s from a file (psud's HTTP). Left for the last 20-30 %: zero-copy sends (step 4), per-packet transmit
   completions in the driver instead of the sysctl, the ACKs' load on CPU0.
 
+Progress (2026-12-05):
+- Per-descriptor transmit completions in the driver (instead of the sysctl): no gain, with or without the sysctl
+  (46 MB/s without it, as before), dropped.
+- What held the stream at 86 MB/s: one core. psud's sending thread was 100 % in the kernel (`/proc/stat`; perf's
+  percentages across cores had misled), 60 % of it copying the samples out of the capture ring into the socket,
+  the rest TCP and the driver, which run in the sender's context. `ss -tin` (iproute2, now in the image) showed
+  the connection app_limited with tens of segments in flight; psud's new log line showed it inside socket writes
+  the whole time. Tried and measured worse or equal: writes smaller than the 1 MB message (32 kB: 46 MB/s,
+  128 kB: 68, 512 kB: 83), a larger send buffer, cubic's hystart off.
+- **The LPDDR4 at 3200 Mbps instead of 1600 (gen_ips.py DDR_FREQ 800): the stream sustains 106.6 MB/s (6.94 MS/s,
+  eight channels, 10 s, no overrun), and gives about 106 MB/s when asked for 117.6.** The copy is memory bound, so
+  the DDR's rate sets it. 800 Mbps (DDR_FREQ 200) did not run (U-Boot crashed in a TFTP download; not looked into).
+- Left to the wire's 116 MB/s (1460 of 1570 byte times a segment with the 32 clock gap): the copy itself
+  (step 4, zero-copy sends: the ring from CMA through a dma-buf heap so that its pages can be pinned, MSG_ZEROCOPY).
+- Freezes of the card on the morning of 2026-12-05 (dead console, JTAG alive, at random points of the boot, sooner
+  with more cores busy): the bench supply at its current limit, as efinix_soc_board/BRINGUP.md had found on
+  2026-12-03. `stress-ng --vm 4 --vm-bytes 150M --verify` reproduced it in minutes; with the limit raised it passes.
+
 ## Risks
 
 - **No dev kit**: the first boot of the hard SoC, the DDR calibration and the drivers happen on the new card.

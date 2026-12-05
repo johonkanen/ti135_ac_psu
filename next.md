@@ -11,7 +11,12 @@ updated over the network only (issues.md, bench setup).
 3. Waiting for the user: the corrupted-image test (needs a power cycle after it), and whether to take the scope
    ring past 64 MB (scatter-gather DMA).
 
+State 2026-12-05: the stream sustains 106.6 MB/s with the DDR at 3200 Mbps (PLAN.md phase 8 progress). Next for
+the stream: zero-copy sends (the ring from CMA through a dma-buf heap, MSG_ZEROCOPY) for the last 10 MB/s; the pages
+in a browser with the stream. Open and new: issues.md 9 (a golden-role image does not transmit under Linux).
+
 Notes:
+- The bench supply's current limit froze the card (issues.md 7): suspect it first when the console goes dead.
 - Every FPGA change restarts Linux (no partial reconfiguration on Titanium): build both images, then a Linux build
   (it carries the application image), upload `update.raucb`, make a request within 180 s.
 - Do not JTAG-load the card unless needed: it disables the FPGA's internal reconfiguration until a power cycle.

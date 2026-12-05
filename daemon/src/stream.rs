@@ -166,6 +166,8 @@ async fn run<S: AsyncRead + AsyncWrite + Send + 'static>(stream: Stream, io: S) 
     let message_bytes = MESSAGE_RECORDS as usize * CHANNELS * 2;
     let header = frame_header(0x2, message_bytes);
     let mut next = 0u64; // the first record of the next message
+    let started = std::time::Instant::now();
+    let (mut writing, mut waits) = (Duration::ZERO, 0u64); // time inside the socket writes; waits for records
     let end = loop {
         if stream.generation.load(Ordering::SeqCst) != me {
             break "new client";
@@ -179,9 +181,11 @@ async fn run<S: AsyncRead + AsyncWrite + Send + 'static>(stream: Stream, io: S) 
             break "overrun";
         }
         if written < next + MESSAGE_RECORDS + MARGIN_RECORDS {
+            waits += 1;
             tokio::time::sleep(Duration::from_millis(1)).await;
             continue;
         }
+        let write_started = std::time::Instant::now();
         let sent = tokio::time::timeout(CLIENT_GONE, async {
             writer.write_all(&header).await?;
             match view {
@@ -191,6 +195,7 @@ async fn run<S: AsyncRead + AsyncWrite + Send + 'static>(stream: Stream, io: S) 
                     while done < MESSAGE_RECORDS {
                         let at = (next + done) % v.records;
                         let n = (MESSAGE_RECORDS - done).min(v.records - at);
+                        // one write a piece: writes of 32 to 512 kB were measured slower (46 to 83 MB/s for 85)
                         // SAFETY: records at..at+n lie inside the ring's mapping (RingView), which lives as long
                         // as the process; the DMA may overwrite them meanwhile, caught by the lap check below
                         let piece = unsafe {
@@ -209,6 +214,7 @@ async fn run<S: AsyncRead + AsyncWrite + Send + 'static>(stream: Stream, io: S) 
             Ok::<(), std::io::Error>(())
         })
         .await;
+        writing += write_started.elapsed();
         match sent {
             Ok(Ok(())) => {}
             Ok(Err(_)) => break "client reset",
@@ -234,7 +240,12 @@ async fn run<S: AsyncRead + AsyncWrite + Send + 'static>(stream: Stream, io: S) 
     frame.extend_from_slice(&close);
     let _ = tokio::time::timeout(Duration::from_secs(1), writer.write_all(&frame)).await;
     let _ = writer.shutdown().await;
-    eprintln!("psud: stream ended: {end}, {next} records");
+    // where the time went: inside the socket writes (the network's pace) or waiting for records (the sample rate's)
+    eprintln!(
+        "psud: stream ended: {end}, {next} records in {:.2} s, {:.2} s in socket writes, {waits} waits for records",
+        started.elapsed().as_secs_f64(),
+        writing.as_secs_f64()
+    );
 }
 
 #[cfg(test)]

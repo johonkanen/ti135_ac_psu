@@ -23,8 +23,7 @@ from fpga_device import DEVICE, FAMILY, SOC_FAMILY  # noqa: E402  (FPGA_DEVICE)
 
 # Clock plan (PLAN.md). PLL_BL0 and PLL_BL1 have the card's 25 MHz reference on PLLIN0 (balls N7, R3; PLL_BL2's
 # is L2 and stays for Ethernet / eMMC). The generator puts the CPU system clock, the CPU memory clock and the DDR
-# clock on one PLL (PLL_BL0, VCO 2400 MHz: 800 / 200 / 400; the memory clock is 200 MHz at most on this device), the peripheral and AXI master clocks on the other.
-# DDR at 400 MHz for the first bring-up, on either chip: Topaz allows 600, Titanium 800 (efx_hard_soc: DDR_FREQ).
+# clock on one PLL (PLL_BL0, VCO 2400 MHz: 800 / 200 / 800; the memory clock is 200 MHz at most on this device), the peripheral and AXI master clocks on the other.
 # The Ti135 (Titanium) would also take LPDDR4x; the card has LPDDR4.
 overrides = {
     "hard_soc": {
@@ -37,7 +36,11 @@ overrides = {
         "DDR_DATA_WIDTH": "32",
         "DDR_PHYSICAL_RANK": "1",
         "DDR_PIN_NAME": '"ddr_inst1"',
-        "DDR_FREQ": "400",
+        # the DDR PLL clock: the data rate is four times it. 800 = 3200 Mbps (the Ti135N484C4 allows 3300, which the
+        # sys PLL's 2400 MHz VCO cannot divide to; efinix_soc_board tested 3300). At 400 the stream's copy out of the
+        # capture ring held it to 86 MB/s, at 800 it reaches 106. Topaz: 600 at most. DDR_FREQ=... ./build.sh peri
+        # for margin tests (200 did not run: U-Boot crashed in a TFTP download).
+        "DDR_FREQ": os.environ.get("DDR_FREQ", "800" if SOC_FAMILY == "TITANIUM" else "600"),
         "SYS_FREQ": "800",
         "SYS_FREQ_HIDDEN": "800",
         "MEM_FREQ": "200",

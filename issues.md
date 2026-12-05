@@ -1,6 +1,6 @@
 # Status of the first card and open issues
 
-State on 2026-12-04, about 12:00. The first card (Ti135N484C4) is on the bench, with this repository's images
+State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 9, 10 since). The first card (Ti135N484C4) is on the bench, with this repository's images
 (commits up to c5c5d1e). Bring-up follows `BRINGUP.md`; the board repo's own bring-up of the same card is in
 `efinix_soc_board/BRINGUP.md`.
 
@@ -16,7 +16,8 @@ State on 2026-12-04, about 12:00. The first card (Ti135N484C4) is on the bench, 
 | | Result |
 |---|---|
 | Efinity 2026.2 build | boots: the hard SoC's legacy SLB map (`HP32_MODEL = "0"`); the HP32 map hung the boot loader at its first DDR store |
-| DDR | LPDDR4 at 1600 Mbps, 1 GB read and written, Linux sees 1020 MiB |
+| DDR | LPDDR4 at 3200 Mbps (from 1600 on 2026-12-05): `stress-ng --vm 4 --vm-bytes 85% --vm-method all --verify` 10 min, 0 failures; Linux sees 1020 MiB |
+| Stream | port 5004 sustains 106.6 MB/s (6.94 MS/s, eight channels) to a client run by Windows' Python; PLAN.md phase 8 |
 | eMMC | HS200, tuning 3..7 (5 chosen); writes verified (Efinix eMMC controller v1.3, efinix_ess 97dbe2e) |
 | Ethernet | 1000 Mb/s, DHCP; WSL reaches the card's HTTP |
 | Warm reset | `reboot` from Linux and U-Boot's `reset` come back every time (about 15 reboots) |
@@ -42,16 +43,25 @@ State on 2026-12-04, about 12:00. The first card (Ti135N484C4) is on the bench, 
    a Linux slot without one within its three boots, falls back.
 6. **U-Boot's eMMC writes are not trusted** (gzwrite reported success while most of the image was missing, with
    the old eMMC controller); write the eMMC from a RAM-booted Linux (BRINGUP.md step 6). Not retested with v1.3.
-7. **Console went silent** a few times on the first day; probably the old bench supply (none since the change).
+7. **Freezes are the bench supply's current limit** (dead console, JTAG alive; on 2026-12-05 at random points of
+   every boot until the limit was raised): four cores on memory are the card's peak draw. Reproduce with
+   `stress-ng --vm 4 --vm-bytes 150M --verify -t 300`.
 8. **Scope ring limited to 64 MB** by the scope DMA's 26 bit byte count; more needs scatter-gather (PLAN.md).
+9. **A golden-role image of the current design does not transmit under Linux**: loaded over JTAG (the builds of
+   2026-12-04 18:52 and 2026-12-05), Linux receives but sends one frame and stops; the transmit DMA offers data
+   that the segmenter never takes (diagnostic words: 1 = every cycle, 6..11 = 0, 12 = 1, 13 = 0). U-Boot's TFTP
+   works on the same image, and the application-role image of the same source works, loaded over JTAG too. Not
+   understood. The golden image in the flash is older (2026-12-04 10:29, no inserter or segmenter) and works:
+   **do not flash a new golden image until this is found.**
+10. **DDR at 800 Mbps (DDR_FREQ 200) does not run**: U-Boot crashed in a TFTP download. Not looked into.
 
 ## Bench setup (differs from the board repo's notes)
 
 - FT4232H MiniModule: JTAG on channel B (`load.sh` and `flash.sh` find the URL), console on channel C
   (/dev/ttyUSB2). JTAG loads detach the serial ports for a moment.
-- The card is on the LAN (DHCP, 192.168.1.244); WSL is NAT but reaches the card. Files for U-Boot come from a
+- The card is on the LAN (DHCP, 192.168.1.248); WSL is NAT but reaches the card. Files for U-Boot come from a
   read-only TFTP server under Windows Python (`%TEMP%\tz100_tftpd.py`, started by `%TEMP%\tz100_tftpd_start.ps1`,
   serving `%TEMP%\tz100_tftp`, PC 192.168.1.175).
 - Console tools in `bringup/console/`: `conlog.py` (run in the background), `con.sh 'cmd' ...`, `reload.sh`.
-- Updates from the PC: `curl -X POST --data-binary @linux/output/images/update.raucb http://192.168.1.244/update`
+- Updates from the PC: `curl -X POST --data-binary @linux/output/images/update.raucb http://192.168.1.248/update`
   (or `fpga/tz100_soc/images/application_update.bin`); then a request within 180 s confirms it.
