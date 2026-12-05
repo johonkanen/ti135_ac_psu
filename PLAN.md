@@ -647,6 +647,24 @@ refused; a page takes 618 clocks of 125 MHz to write (4.9 us from the request, t
 and 300 to read (2.4 us, 1.7 GB/s), against about 0.2 us a word before. The stream, a capture and the
 end-to-end test as before.
 
+The measurement log (2026-12-05): measurement_logger (fpga/source/measurements; measurement_logger_pkg has the
+record and the registers) writes every value measurement_scaler puts out as a 16 byte record (the 125 MHz clocks
+since the FPGA started, the value with 20 fractional bits, the channel, the record's number) through a ring_writer
+of its own, the interconnect's fifth master (M_LOG, ports through the platform and the top level as the scope's).
+Registers 1400..1407 (the ring's place, a restart, the records in the memory as 64 bits, those dropped, the
+clocks now), capability bit 6. psud (measurement_log.rs) allocates a 4 MB ring (262144 records) after the scope's,
+restarts the log at its start and serves it: GET /measurements/log?from=N (the binary records, the numbers in
+X-Log-First, X-Log-Next, X-Log-Written), /measurements/log/status (with the clocks and the time read together, and
+the channels' names, units and signs), and /log?from=N on the stream's port, which follows the log from its ring
+by reference as the stream does: a request a megabyte took psud about 17 ms to copy out of the ring, no faster
+than the FPGA writes it, so a reader polling HTTP fell a ring behind. On the card (build abb2bc2, slack +0.626 ns):
+1.55 M records/s, 25 MB/s (the sigma-delta currents 312.5 kHz each, the muxed ADC's five channels 107 kHz, the
+sampled output current 80 kHz), so the ring holds the last 0.17 s; daemon/tests/measurement_log_check.py followed
+it for 6 s (9.5 M records) without a gap or a dropped record, every channel at its rate, the values as /system's.
+The stream (119 MB/s in four runs of six, 57 and 110 in two right after the log's check), a capture and the
+end-to-end test as before. The first install fell back to the golden image: the card had a new DHCP address and
+the wait for it polled the old one, so nothing confirmed the image; poll bringup/find_card.sh's address.
+
 Not done:
 - The overlaps that change how the power stage is driven, for the bench and the user's review: the bridges'
   drivers apart from their tests (dhb_test, output_bridge_test), with the sequencer using the drivers' records

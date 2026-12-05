@@ -126,6 +126,9 @@ transfers so a module can read or write many words at the port's speed.
 
 ## Task 2: the measurement log in DDR
 
+(Done 2026-12-05, commits abb2bc2 and 5575510: PLAN.md, "The measurement log". The log comes at 25 MB/s, so the
+4 MB ring holds 0.17 s; a longer history needs a larger ring or fewer records, the user's choice.)
+
 The user asked whether the FPGA buffers the measurements to DDR. The scope does (the selected channels at the
 sample rate); this task adds a log of **every scaled measurement as it arrives**, so psud and the web pages can
 read history without a capture.
