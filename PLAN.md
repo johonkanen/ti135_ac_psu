@@ -619,6 +619,16 @@ access from the register bus: the example of the calls, and the path's test on t
 (bringup/memory_access_test.sh: the FPGA and Linux read each other's writes, outside the window fails). Not
 there: bursts (a word takes about 0.2 us of the port and two clock crossings), and a user in the control logic.
 
+The scope's ring without a DMA (2026-12-05): `ring_writer` (fpga/source/axi_master, ring_writer_pkg's calls:
+restart_ring, write_record, ring_is_ready, ring_is_full, get_written) writes 16 byte records around a ring in the
+SoC's memory in AXI write bursts of whatever its FIFO holds (up to 16 beats, never over a burst boundary or the
+ring's end), so a capture's last records are in memory without padding. scope_subsystem uses it in place of
+scope_axis_writer and Efinix's DMA, which are gone from the design (gen_ips.py, the platform); psud gives the
+ring's place in registers 1390.. (capability bit 5) and keeps the DMA path for older images (the golden image
+fda392d). The ring is accepted only inside linux,cma (0x1f000000..0x3fffffff) at a 4 kB page. On the card: the
+stream at 120 MB/s and captures of 4 and 32 million samples complete; descriptors and psud's re-arm thread are
+no longer used.
+
 Not done:
 - The overlaps that change how the power stage is driven, for the bench and the user's review: the bridges'
   drivers apart from their tests (dhb_test, output_bridge_test), with the sequencer using the drivers' records

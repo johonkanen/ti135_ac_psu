@@ -1,7 +1,7 @@
 #!/bin/bash
 # Linux for the Tz100 card: Buildroot 2025.02.7 (linux/buildroot) with the external trees br2-efinix (Efinix's
 # patches, packages and common configs) and br2-tz100 (the card).
-#   ./build.sh            configure (if needed) and build -> output/images/
+#   ./build.sh            configure (if needed) and build -> output/images/ (psud always built again)
 #   ./build.sh config     configure only (tz100_psu_defconfig)
 #   ./build.sh <target>   any Buildroot target, e.g. linux-rebuild, uboot-menuconfig, savedefconfig
 # Images (output/images): emmc.img (eMMC: FAT boot partition with Image and linux.dtb, ext4 root),
@@ -19,6 +19,9 @@ case "$1" in
 config) make_br tz100_psu_defconfig ;;
 "")
     [ -f "$O/.config" ] || make_br tz100_psu_defconfig
+    # psud is built from the repository's daemon/ in place (a local package): Buildroot does not see its changes,
+    # so it is built again every time (seconds when nothing changed)
+    [ -d "$O/build/psud-local" ] && make_br psud-rebuild
     make_br
     ;;
 *) make_br "$@" ;;
