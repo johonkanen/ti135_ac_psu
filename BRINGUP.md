@@ -12,7 +12,10 @@ its fixes (steps 5 and 6). The baseboard interfaces (J3, the face panel) have no
 
 **Results on the first card (2026-12-04):** steps 1-8 pass except step 8's corrupted image (not yet run) and step 9
 (power stage) not started; details and open issues in `issues.md`. Since then the card needs neither JTAG nor
-the console: Linux and FPGA updates go over psud's /update.
+the console: Linux and FPGA updates go over psud's /update, since 2026-12-05 the golden image and the boot code
+too, with SSH and the system page for looking at the card (`next.md`). **This file is the first installation of a
+card** (and the way back for one that does not start): steps 1 to 8 with JTAG and the console, after which
+neither is needed.
 
 Builds: `fpga/tz100_soc/build.sh` (the golden and application images and the flash image in `images/`),
 `linux/build.sh` (images in
@@ -30,7 +33,9 @@ Bench setup, as on the first bring-up:
 
 - Rails and sequence as the board repo's checklist; CDONE low, CRESET_N released.
 - `bringup/load.sh` loads the golden image over JTAG (the application image would go back to the golden one
-  from the flash after 180 s without psud). The programmer must find IDCODE **0x006C0A79** (Ti135N484, the first
+  from the flash after 180 s without psud). With psud running on the card load the application image instead
+  (`load.sh .../images/application.bit`): psud on a golden image asks the FPGA to reload, which it cannot do
+  after a JTAG load, and the Ethernet is dead from then on (issues.md 9). The programmer must find IDCODE **0x006C0A79** (Ti135N484, the first
   board) or **0x006C9A79** (Tz100N484), and it must be the chip the images were built for (`images/device.txt`,
   `fpga/tz100_soc/fpga_device.py`).
 - **LED0 blinks at 1.5 Hz**: configuration done, PLL_BL1 (ref R3) runs, the fabric clocks. It does not need the

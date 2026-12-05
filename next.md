@@ -1,30 +1,54 @@
 # Next
 
-Written 2026-12-04 for the next session. Read `issues.md` (the card's state) and `PLAN.md` ("Web GUI and control
-application on Linux": the plan, the user's decisions, the order). The card runs this repository's images and is
-updated over the network only (issues.md, bench setup).
+Written 2026-12-05 (evening) for the next session. `issues.md` has the card's state, `PLAN.md` the plans and what
+came of them, in the order they were made.
 
-1. **Step 1 of the web GUI plan, without the power stage**: the port 5004 stream and its rate (PLAN.md phase 8,
-   62.5 MB/s at the Ti60's maximum; `web/collect.html`), the waveform page (load and status), the face panel's LCD
-   and touch, settings kept over a reboot and an update; rename the pages (titles still "Ti60").
-2. Then: scaling owned by psud, a system page; loadable microprograms; the power stage with the user at the bench.
-3. Waiting for the user: the corrupted-image test (needs a power cycle after it), and whether to take the scope
-   ring past 64 MB (scatter-gather DMA).
+## Where it stands
 
-State 2026-12-05: the stream runs at the link's speed, 117 MB/s (PLAN.md phase 8 progress: the DDR at 3200 Mbps,
-zero-copy sends from a ring in the kernel's contiguous memory). Steps 1 and 2 of the web GUI plan are done (the pages
-checked in headless Edge, the scaling psud's, the system page) but for the panel's LCD, which is not connected;
-step 3's loadable control programs are in (psud loads
-them into the FPGA's processor; PLAN.md). The submodule fpga/source/hVHDL_microprogram_processor is on its local
-branch `program-write-port` (one commit): push it to hVHDL before pushing this repository's commits that need it.
-Next: the larger waveform table, then the power stage (step 4, with the user at the bench). Not yet done: (the power cycle is done: on
-2026-12-05 the card came up by itself, golden image, then the flashed 3200 Mbps application image with the loader,
-confirmed, the stream at 119 MB/s with every record in place). After a JTAG load use the application image,
-not the golden one (issues.md 9).
+The first card (Ti135N484C4) runs this repository's images and is worked with over the network only: the pages
+(`http://tz100-psu.local/`), SSH (`ssh admin@tz100-psu.local`, password admin, sudo), `bringup/find_card.sh` and
+`bringup/card.sh 'command'`. Updates are one file, `linux/output/images/update.raucb` (Linux, psud, the pages, the
+control programs and the FPGA application image), through the system page or
+`curl --data-binary @linux/output/images/update.raucb http://tz100-psu.local/update`.
 
-Notes:
-- The bench supply's current limit froze the card (issues.md 7): suspect it first when the console goes dead.
-- Every FPGA change restarts Linux (no partial reconfiguration on Titanium): build both images, then a Linux build
-  (it carries the application image), upload `update.raucb`, make a request within 180 s.
-- Do not JTAG-load the card unless needed: it disables the FPGA's internal reconfiguration until a power cycle.
-- `wsprobe.py`-style checks: a small raw-socket WebSocket client works (no websocket module on the PC).
+Done on 2026-12-05 (each in PLAN.md with its measurements):
+- the stream at the link's speed, 117 MB/s (7.35 MS/s, eight channels): the DDR at 3200 Mbps, sends from the ring
+  by reference;
+- the scope's ring 512 MB, captures up to 32,000,000 samples sent from the ring;
+- psud owns the scaling; a system page (the card's state, the updates, the control programs, the logs);
+- control programs loaded into the FPGA's processor at run time (`daemon/programs/control.prog`);
+- the waveform table 16,384 points;
+- SSH, the card found by its name; the golden FPGA image and the boot code written over the network;
+- what Linux said before a reset kept and shown on the system page.
+
+## Waiting for the user
+
+1. **A power cycle**: the golden image in the flash (build b0289b1) was written over the network and has not been
+   started from yet. If the card does not come up: JTAG (`bringup/flash.sh`).
+2. The corrupted application image test (BRINGUP.md step 8, last case): needs a power cycle after it.
+3. The face panel: its LCD is not connected.
+
+## Next work
+
+1. With the user at the bench: the power stage on this card (PLAN.md "Order", step 4), in the Ti60's order; the
+   measurements' calibration for this card's chain (the scaling is psud's: the scope page's table or /scaling);
+   a changed control law loaded and tried; the waveform table played.
+2. Without the bench: a one-step installation of a blank card (PLAN.md, "A blank card"); then the Ti60's open
+   items (OPEN_ITEMS.md of ti60_ac_inout_psu).
+
+## Notes
+
+- Every FPGA change restarts Linux (no partial reconfiguration on Titanium). Build: `fpga/tz100_soc/build.sh golden`,
+  `compile`, `images` one after the other (both at once has failed in Efinity's interface step), then
+  `linux/build.sh`, then upload the bundle. A request to psud within 180 s confirms the new image.
+- Commit before building what goes on a card: the images carry the commit's hash (the version register), and a
+  golden image is taken only as the committed build that runs as the application image.
+- After a JTAG load the FPGA cannot reload itself until a power cycle; load the application image, never the
+  golden one (issues.md 9).
+- The bench supply's current limit froze the card once (issues.md 7): `stress-ng --vm 4 --vm-bytes 150M --verify`
+  shows it within minutes.
+- Measure the stream with a client run by Windows' Python (`daemon/tests/stream_check.py`,
+  `capture_check.py`): WSL's NAT loses packets at that rate. The pages are checked in headless Edge
+  (`daemon/tests/browser_page.py`).
+- The PC's sleep detaches the USB adapter from WSL (`usbipd.exe attach --wsl --busid 4-3`, then
+  `bringup/console/conlog.py`); nothing but JTAG and the console needs it.

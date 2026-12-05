@@ -5,9 +5,11 @@ the [efinix_soc_board](https://github.com/johonkanen/efinix_soc_board) control c
 **Ti135N484C4** (the first board) or **Tz100N484C3**: Linux on the FPGA's hard quad-core RISC-V, 1 GB LPDDR4,
 Gigabit Ethernet, eMMC.
 
-Status (2026-12-04): the first card (Ti135N484C4) runs this design and Linux, and is updated over the network
-only (FPGA and Linux A/B with RAUC); the power stage is not yet run. See **[issues.md](issues.md)** for the card's
-state and **[PLAN.md](PLAN.md)** for the plan.
+Status (2026-12-05): the first card (Ti135N484C4) runs this design and Linux and is worked with over the network
+only: updates (Linux A/B with RAUC, the FPGA's images, the boot code), SSH, the pages. The scope streams every
+sample at the link's speed (7.35 MS/s on eight channels, 117 MB/s) and captures up to 32,000,000 samples. The
+power stage is not yet run. See **[next.md](next.md)** for where it stands, **[issues.md](issues.md)** for the
+card's state and **[PLAN.md](PLAN.md)** for the plans and their results.
 
 | Path | What |
 |---|---|
@@ -15,10 +17,10 @@ state and **[PLAN.md](PLAN.md)** for the plan.
 | `fpga/psu/` | the PSU logic around the SoC: register map, ADC subsystem, gate supplies, sequencer, tests, scope, remote update; `reference_ti60_top.vhd` is the Ti60 top level the card's is made from |
 | `fpga/tz100_soc/` | the card's SoC design: hard RISC-V, LPDDR4, UART, flash, Ethernet, eMMC (`./build.sh`) |
 | `fpga/efinix_ess/` | Efinix's unified hardware design (submodule): the Ethernet and eMMC sources the SoC design uses |
-| `web/` | the web pages (oscilloscope, data collection, waveform, update) |
+| `web/` | the web pages (oscilloscope, data collection, waveform, system with the updates) |
 | `linux/` | Linux: `build.sh`, Buildroot 2025.02.7 (`buildroot/`), Efinix's external tree (`br2-efinix/`) and the card's (`br2-tz100/`) |
-| `daemon/` | psud, the PSU daemon in Rust: the web pages, the scope and supply over WebSocket, the stream |
-| `bringup/` | JTAG load and flash scripts; the procedure is in [BRINGUP.md](BRINGUP.md) |
+| `daemon/` | psud, the PSU daemon in Rust: the web pages, the scope and supply over WebSocket, the stream, the updates, the scaling, the control programs (`programs/control.prog`); `tests/` the checks run against a card |
+| `bringup/` | `find_card.sh` and `card.sh` (the card's address, a command on it over SSH); the JTAG load and flash scripts and the console tools of the first installation, whose procedure is in [BRINGUP.md](BRINGUP.md) |
 | `vunit_run.py` | the VHDL testbenches |
 
 ## Setup
@@ -34,14 +36,17 @@ generator), nvc and VUnit for the testbenches.
 
 In `fpga/tz100_soc`: `./build.sh` (the interface project, the IPs, the golden and application images at once and
 the flash images; `./build.sh ips` once first generates all IPs, about 8 minutes). In `images/`: `golden.bit` and
-`application.bit` (JTAG), `flash.hex` (`bringup/flash.sh`), `application_update.bin` (the update page).
+`application.bit` (JTAG), `flash.hex` (`bringup/flash.sh`), `application_update.bin` and `golden_update.bin` (the
+system page; a Linux update carries the application image, so these are for an FPGA image alone).
 `./build.sh compile` rebuilds the application image only, `./build.sh images` the flash images. The chip:
 `FPGA_DEVICE=ti135` (default, Ti135N484 C4) or `tz100` (Tz100N484 C3) for `./build.sh` or `./build.sh peri`,
 which record it; the other commands build for the recorded chip (`fpga_device.py`).
 
 ## Linux
 
-`linux/build.sh` (Buildroot; the first build takes about half an hour). Images in `linux/output/images/`. Host
+`linux/build.sh` (Buildroot; the first build takes about half an hour). Images in `linux/output/images/`:
+`update.raucb` (the update a card takes over the network), `boot_update.bin` (OpenSBI and U-Boot, likewise),
+`emmc.img` and `flash_boot.bin` (a first installation). Host
 packages as Buildroot's manual lists them; the Zephyr SDK 1.0.1 (`~/zephyr-sdk-1.0.1`) builds the FPGA's on-chip
 boot loader.
 
