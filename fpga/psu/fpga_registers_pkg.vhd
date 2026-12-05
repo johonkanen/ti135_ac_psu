@@ -26,6 +26,7 @@
 --   1335..1336       2      version, capabilities       psu/psu_core.vhd
 --   1340..1343       4      supply sequencer            psu/supply_sequencer.vhd
 --   1360..1371      12      LCD buttons 1 and 2         source/lcd/lcd_display.vhd
+--   1380..1383       4      memory access (AXI master)  psu/memory_access_test.vhd
 --
 -- The PSU daemon has the same numbers (daemon/src/fpga.rs, capture.rs, programs.rs, update.rs).
 package fpga_registers_pkg is
@@ -57,11 +58,13 @@ package fpga_registers_pkg is
     constant version_registers          : register_block := (1335, 2);
     constant sequencer_registers        : register_block := (1340, 4);
     constant lcd_button_registers       : register_block := (1360, 12);
+    constant memory_access_registers    : register_block := (1380, 4);
 
     -- the version block's: the image's commit (psu_core), and the image's capabilities, read by psud: bit 0 the
     -- Ethernet transmit checksum inserter (Linux then leaves the checksums to the FPGA), bit 1 the TCP segmenter
     -- (TSO), bit 2 the control programs' loader (program_loader_registers), bit 3 the scope's DMA with linked
-    -- lists (a ring past 64 MB). Older images read 0 here.
+    -- lists (a ring past 64 MB), bit 4 the logic's memory access (memory_access_registers). Older images read 0
+    -- here.
     constant version_register          : natural := version_registers.base;
     constant capability_register       : natural := version_registers.base + 1;
 
@@ -71,7 +74,7 @@ package fpga_registers_pkg is
         dhb_control_registers, dhb_protection_registers, output_bridge_registers,
         observer_registers, output_control_registers, waveform_registers, program_loader_registers, input_boost_registers,
         lcd_registers, touch_registers, version_registers, sequencer_registers,
-        lcd_button_registers);
+        lcd_button_registers, memory_access_registers);
 
     -- the blocks' names, in all_register_blocks' order, for messages
     function register_block_name(index : natural) return string;
@@ -103,6 +106,7 @@ package body fpga_registers_pkg is
             when 17 => return "version";
             when 18 => return "supply sequencer";
             when 19 => return "LCD buttons";
+            when 20 => return "memory access";
             when others => return "block " & integer'image(index);
         end case;
     end function;

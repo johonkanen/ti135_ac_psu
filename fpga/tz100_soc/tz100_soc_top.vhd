@@ -9,6 +9,7 @@ library ieee;
     use work.psu_core_pkg.all;
     use work.apb_pkg.all;
     use work.eth_stream_pkg.all;
+    use work.axi_master_pkg.all;
 
 -- The Tz100 card's top level: the SoC and what it needs in the fabric (tz100_soc_platform.v: the hard RISC-V's
 -- buses, the DDR's masters, the Ethernet MAC, the eMMC, the scope's DMA; Efinix's modules, in Verilog), and the
@@ -541,7 +542,33 @@ architecture rtl of tz100_soc_top is
             s_eth_tx_tdata                     : in  std_logic_vector(7 downto 0);
             s_eth_tx_tkeep                     : in  std_logic_vector(0 downto 0);
             s_eth_tx_tdest                     : in  std_logic_vector(3 downto 0);
-            s_eth_tx_tlast                     : in  std_logic
+            s_eth_tx_tlast                     : in  std_logic;
+            -- the logic's AXI master into the memory port, in io_ddrMasters_0_clk's domain
+            logic_awvalid                      : in  std_logic;
+            logic_awaddr                       : in  std_logic_vector(31 downto 0);
+            logic_awlen                        : in  std_logic_vector(7 downto 0);
+            logic_awsize                       : in  std_logic_vector(2 downto 0);
+            logic_awburst                      : in  std_logic_vector(1 downto 0);
+            logic_wvalid                       : in  std_logic;
+            logic_wdata                        : in  std_logic_vector(127 downto 0);
+            logic_wstrb                        : in  std_logic_vector(15 downto 0);
+            logic_wlast                        : in  std_logic;
+            logic_bready                       : in  std_logic;
+            logic_arvalid                      : in  std_logic;
+            logic_araddr                       : in  std_logic_vector(31 downto 0);
+            logic_arlen                        : in  std_logic_vector(7 downto 0);
+            logic_arsize                       : in  std_logic_vector(2 downto 0);
+            logic_arburst                      : in  std_logic_vector(1 downto 0);
+            logic_rready                       : in  std_logic;
+            logic_awready                      : out std_logic;
+            logic_wready                       : out std_logic;
+            logic_bvalid                       : out std_logic;
+            logic_bresp                        : out std_logic_vector(1 downto 0);
+            logic_arready                      : out std_logic;
+            logic_rvalid                       : out std_logic;
+            logic_rdata                        : out std_logic_vector(127 downto 0);
+            logic_rresp                        : out std_logic_vector(1 downto 0);
+            logic_rlast                        : out std_logic
         );
     end component;
 
@@ -562,6 +589,13 @@ architecture rtl of tz100_soc_top is
     -- the Ethernet frames to send (eth_stream_pkg): from the platform's DMA, to its MAC
     signal dma_tx, mac_tx : eth_stream_record;
     signal dma_tx_tready, mac_tx_tready, eth_tx_reset : std_logic;
+
+    -- the PSU logic's memory accesses (axi_master_pkg): in its clock's domain, in the memory port's, and the AXI
+    -- master's port
+    signal memory_request, memory_request_ddr   : memory_request_record;
+    signal memory_response, memory_response_ddr : memory_response_record;
+    signal logic_axi_out : axi_master_out_record;
+    signal logic_axi_in  : axi_master_in_record;
 
     signal pins_in  : psu_pins_in_record;
     signal pins_out : psu_pins_out_record;
@@ -807,7 +841,56 @@ begin
             s_eth_tx_tdata    => mac_tx.tdata,
             s_eth_tx_tkeep(0) => mac_tx.tkeep,
             s_eth_tx_tdest    => mac_tx.tdest,
-            s_eth_tx_tlast    => mac_tx.tlast
+            s_eth_tx_tlast    => mac_tx.tlast,
+            logic_awvalid   => logic_axi_out.awvalid,
+            logic_awaddr    => logic_axi_out.awaddr,
+            logic_awlen     => logic_axi_out.awlen,
+            logic_awsize    => logic_axi_out.awsize,
+            logic_awburst   => logic_axi_out.awburst,
+            logic_wvalid    => logic_axi_out.wvalid,
+            logic_wdata     => logic_axi_out.wdata,
+            logic_wstrb     => logic_axi_out.wstrb,
+            logic_wlast     => logic_axi_out.wlast,
+            logic_bready    => logic_axi_out.bready,
+            logic_arvalid   => logic_axi_out.arvalid,
+            logic_araddr    => logic_axi_out.araddr,
+            logic_arlen     => logic_axi_out.arlen,
+            logic_arsize    => logic_axi_out.arsize,
+            logic_arburst   => logic_axi_out.arburst,
+            logic_rready    => logic_axi_out.rready,
+            logic_awready   => logic_axi_in.awready,
+            logic_wready    => logic_axi_in.wready,
+            logic_bvalid    => logic_axi_in.bvalid,
+            logic_bresp     => logic_axi_in.bresp,
+            logic_arready   => logic_axi_in.arready,
+            logic_rvalid    => logic_axi_in.rvalid,
+            logic_rdata     => logic_axi_in.rdata,
+            logic_rresp     => logic_axi_in.rresp,
+            logic_rlast     => logic_axi_in.rlast
+        );
+
+    -- the PSU logic's access to the SoC's memory: its requests across to the memory port's clock, and the AXI
+    -- master, which lets them into the memory reserved for the FPGA only (the device tree's linux,cma, where
+    -- psud's capture ring is)
+    u_memory_access_cdc : entity work.memory_access_cdc
+        port map (
+            user_clock       => io_tseClk
+            ,user_request    => memory_request
+            ,user_response   => memory_response
+            ,memory_clock    => io_ddrMasters_0_clk
+            ,memory_request  => memory_request_ddr
+            ,memory_response => memory_response_ddr
+        );
+
+    u_axi_master : entity work.axi_master
+        generic map (g_first_address => x"1f000000", g_last_address => x"3fffffff")
+        port map (
+            clock            => io_ddrMasters_0_clk
+            ,reset           => io_ddrMasters_0_reset
+            ,memory_request  => memory_request_ddr
+            ,memory_response => memory_response_ddr
+            ,axi_out         => logic_axi_out
+            ,axi_in          => logic_axi_in
         );
 
     -- the Ethernet transmit path between the platform's DMA and its MAC
@@ -853,6 +936,8 @@ begin
             ,scope_stream_out => scope_stream
             ,scope_tready     => scope_tready
             ,status_in        => status
+            ,memory_request   => memory_request
+            ,memory_response  => memory_response
         );
 
     ---------------------------------------------------------------------------------------- the PSU logic's pins

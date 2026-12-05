@@ -5,6 +5,7 @@ LIBRARY ieee  ;
 library vunit_lib;
 context vunit_lib.vunit_context;
     use work.psu_core_pkg.all;
+    use work.axi_master_pkg.all;
     use work.apb_pkg.all;
     use work.scope_subsystem_pkg.all;
 
@@ -139,7 +140,7 @@ begin
     port map(
         clock => clock, clock_200 => clock_200, apb_in => apb_in, apb_out => apb_out,
         pins_in => pins_in, pins_out => pins_out, scope_stream_out => scope_stream, scope_tready => '1',
-        status_in => (others => '0'));
+        status_in => (others => '0'), memory_request => open, memory_response => init_memory_response);
     scope_tvalid <= scope_stream.tvalid;  scope_tdata <= scope_stream.tdata;
     scope_tkeep <= scope_stream.tkeep;  scope_tlast <= scope_stream.tlast;
     pins_in <= (adc => (sec_sdo => '0', pri_sdo => '0', sdm_data => "000"), touch_dout => '0', cfg => (error => '0'));

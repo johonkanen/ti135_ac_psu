@@ -25,6 +25,7 @@ library ieee;
     use work.output_control_processor_pkg.all;
     use work.input_boost_control_pkg.all;
     use work.psu_core_pkg.all;
+    use work.axi_master_pkg.all;
     use work.remote_update_pkg.all;
 
 -- The AC in/out power supply's logic, as ti60_ac_inout_psu's tsemac_soc_top.vhd has it, without the Ti60's SoC,
@@ -60,6 +61,9 @@ entity psu_core is
         ;scope_tready : in std_logic
         -- for the scope's status source
         ;status_in   : in std_logic_vector(15 downto 0)
+        -- the logic's access to the SoC's memory (axi_master_pkg), in clock's domain
+        ;memory_request  : out memory_request_record
+        ;memory_response : in memory_response_record
     );
 end entity psu_core;
 
@@ -111,6 +115,7 @@ architecture rtl of psu_core is
     signal panel_stop, panel_stopping, panel_stop_dhb : boolean := false;
     signal touch_stop           : boolean;
     signal bus_from_sequencer   : fpga_interconnect_record := init_fpga_interconnect;
+    signal bus_from_memory      : fpga_interconnect_record := init_fpga_interconnect;
     signal bus_from_update      : fpga_interconnect_record := init_fpga_interconnect;
     signal gates_all_on, boost_at_reference : boolean;
     signal sequencer_in       : supply_sequencer_in_record := supply_sequencer_in_init;
@@ -280,7 +285,7 @@ begin
                        and bus_from_protection and bus_from_output and bus_from_output_control
                        and bus_from_waveform and bus_from_boost
                        and bus_from_lcd and bus_from_touch and bus_from_version
-                       and bus_from_sequencer and bus_from_update;
+                       and bus_from_sequencer and bus_from_update and bus_from_memory;
 ------------------------------------------------------------------------
     u_scope : entity work.scope_subsystem
     port map(
@@ -439,7 +444,7 @@ u_lcd : entity work.lcd_display
             connect_read_only_data_to_address(bus_to_slaves, bus_from_version, version_register,
                 std_logic_vector(to_unsigned(build_git_dirty * 8, 4)) & std_logic_vector(to_unsigned(build_git_hash, 28)));
             -- register 1336, the capabilities (fpga_registers_pkg)
-            connect_read_only_data_to_address(bus_to_slaves, bus_from_version, capability_register, x"0000000F");
+            connect_read_only_data_to_address(bus_to_slaves, bus_from_version, capability_register, x"0000001F");
         end if;
     end process;
 
@@ -563,6 +568,18 @@ u_output_control : entity work.output_control_processor
         ,bus_out    => bus_from_update
         ,cfg_out    => cfg_out
         ,cfg_in     => pins_in.cfg
+    );
+------------------------------------------------------------------------
+    -- a word of the SoC's memory written or read from the register bus (registers 1380..): the logic's memory
+    -- access tried, and the example of its use
+    u_memory_access_test : entity work.memory_access_test
+    generic map(g_base_address => memory_access_registers.base)
+    port map(
+        clock            => clock
+        ,bus_in          => bus_to_slaves
+        ,bus_out         => bus_from_memory
+        ,memory_request  => memory_request
+        ,memory_response => memory_response
     );
 ------------------------------------------------------------------------
 end rtl;

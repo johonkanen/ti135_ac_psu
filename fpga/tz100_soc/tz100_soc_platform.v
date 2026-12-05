@@ -264,7 +264,34 @@ module tz100_soc_platform (
     input  [7:0]    s_eth_tx_tdata,
     input  [0:0]    s_eth_tx_tkeep,
     input  [3:0]    s_eth_tx_tdest,
-    input           s_eth_tx_tlast
+    input           s_eth_tx_tlast,
+    // the top level's AXI master into the memory port (through the interconnect, in io_ddrMasters_0_clk's
+    // domain): single beats of 128 bits
+    input           logic_awvalid,
+    input  [31:0]   logic_awaddr,
+    input  [7:0]    logic_awlen,
+    input  [2:0]    logic_awsize,
+    input  [1:0]    logic_awburst,
+    input           logic_wvalid,
+    input  [127:0]  logic_wdata,
+    input  [15:0]   logic_wstrb,
+    input           logic_wlast,
+    input           logic_bready,
+    input           logic_arvalid,
+    input  [31:0]   logic_araddr,
+    input  [7:0]    logic_arlen,
+    input  [2:0]    logic_arsize,
+    input  [1:0]    logic_arburst,
+    input           logic_rready,
+    output          logic_awready,
+    output          logic_wready,
+    output          logic_bvalid,
+    output [1:0]    logic_bresp,
+    output          logic_arready,
+    output          logic_rvalid,
+    output [127:0]  logic_rdata,
+    output [1:0]    logic_rresp,
+    output          logic_rlast
 );
 
 localparam FAMILY = "TITANIUM";   // Topaz has Titanium's fabric (the FIFO and RAM primitives)
@@ -276,10 +303,11 @@ localparam TSE       = 2;
 localparam S_EMMC_HC = 4;
 localparam S_REG_SYS = 5;
 // DDR master interconnect ports
-localparam AXIM_DEV  = 3;
+localparam AXIM_DEV  = 4;
 localparam MTSE      = 0;
 localparam M_EMMC_HC = 1;
 localparam M_SCOPE   = 2;
+localparam M_LOGIC   = 3;   // the top level's AXI master (fpga/source/axi_master)
 localparam ADMA_DATA_WIDTH = 128;
 
 // ---------------------------------------------------------------------------------------------- resets
@@ -575,12 +603,12 @@ axi4_id_seq #(
     .axi_clk        ( io_ddrMasters_0_clk ),
     .axi_rstn       ( ~io_ddrMasters_0_reset ),
     .s_axi_awaddr   ( gAXIM_s_awaddr ),
-    .s_axi_awid     ( {4'h2, 4'h1, 4'h0} ),
+    .s_axi_awid     ( {4'h3, 4'h2, 4'h1, 4'h0} ),
     .s_axi_awlen    ( gAXIM_s_awlen ),
     .s_axi_awvalid  ( gAXIM_s_awvalid ),
     .s_axi_awready  ( gAXIM_s_awready ),
     .s_axi_araddr   ( gAXIM_s_araddr ),
-    .s_axi_arid     ( {4'h2, 4'h1, 4'h0} ),
+    .s_axi_arid     ( {4'h3, 4'h2, 4'h1, 4'h0} ),
     .s_axi_arlen    ( gAXIM_s_arlen ),
     .s_axi_arvalid  ( gAXIM_s_arvalid ),
     .s_axi_arready  ( gAXIM_s_arready ),
@@ -788,6 +816,44 @@ gDMA u_gDMA (
 // The transmit path between the DMA and the MAC (TCP segmentation, the checksums, the pause after each frame) is the
 // top level's (fpga/source/ethernet/eth_tx_path.vhd): the DMA's frames go out to it, the MAC's come back.
 assign eth_tx_reset = mac_ext_rst | dma_tx_rst;
+
+// ---------------------------------------------------------------------------------------------- the logic's AXI master
+// The top level's master (fpga/source/axi_master) as the DDR interconnect's fourth.
+assign gAXIM_s_awvalid[M_LOGIC] = logic_awvalid;
+assign gAXIM_s_awaddr[M_LOGIC*32 +: 32] = logic_awaddr;
+assign gAXIM_s_awlen[M_LOGIC*8 +: 8] = logic_awlen;
+assign gAXIM_s_awsize[M_LOGIC*3 +: 3] = logic_awsize;
+assign gAXIM_s_awburst[M_LOGIC*2 +: 2] = logic_awburst;
+assign gAXIM_s_wvalid[M_LOGIC] = logic_wvalid;
+assign gAXIM_s_wdata[M_LOGIC*128 +: 128] = logic_wdata;
+assign gAXIM_s_wstrb[M_LOGIC*16 +: 16] = logic_wstrb;
+assign gAXIM_s_wlast[M_LOGIC] = logic_wlast;
+assign gAXIM_s_bready[M_LOGIC] = logic_bready;
+assign gAXIM_s_arvalid[M_LOGIC] = logic_arvalid;
+assign gAXIM_s_araddr[M_LOGIC*32 +: 32] = logic_araddr;
+assign gAXIM_s_arlen[M_LOGIC*8 +: 8] = logic_arlen;
+assign gAXIM_s_arsize[M_LOGIC*3 +: 3] = logic_arsize;
+assign gAXIM_s_arburst[M_LOGIC*2 +: 2] = logic_arburst;
+assign gAXIM_s_rready[M_LOGIC] = logic_rready;
+assign logic_awready = gAXIM_s_awready[M_LOGIC];
+assign logic_wready = gAXIM_s_wready[M_LOGIC];
+assign logic_bvalid = gAXIM_s_bvalid[M_LOGIC];
+assign logic_bresp = gAXIM_s_bresp[M_LOGIC*2 +: 2];
+assign logic_arready = gAXIM_s_arready[M_LOGIC];
+assign logic_rvalid = gAXIM_s_rvalid[M_LOGIC];
+assign logic_rdata = gAXIM_s_rdata[M_LOGIC*128 +: 128];
+assign logic_rresp = gAXIM_s_rresp[M_LOGIC*2 +: 2];
+assign logic_rlast = gAXIM_s_rlast[M_LOGIC];
+assign gAXIM_s_awlock[M_LOGIC*2 +: 2]   = 2'b00;
+assign gAXIM_s_awcache[M_LOGIC*4 +: 4] = 4'h0;
+assign gAXIM_s_awprot[M_LOGIC*4 +: 4] = 4'h0;
+assign gAXIM_s_awqos[M_LOGIC*4 +: 4] = 4'h0;
+assign gAXIM_s_awregion[M_LOGIC*4 +: 4] = 4'h0;
+assign gAXIM_s_arlock[M_LOGIC*2 +: 2]   = 2'b00;
+assign gAXIM_s_arcache[M_LOGIC*4 +: 4] = 4'h0;
+assign gAXIM_s_arprot[M_LOGIC*4 +: 4] = 4'h0;
+assign gAXIM_s_arqos[M_LOGIC*4 +: 4] = 4'h0;
+assign gAXIM_s_arregion[M_LOGIC*4 +: 4] = 4'h0;
 
 // ---------------------------------------------------------------------------------------------- eMMC
 wire emmc_dev_rst;

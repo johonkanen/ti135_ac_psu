@@ -608,6 +608,17 @@ remote_update (remote_update_pkg: the reconfiguration interface, a record in psu
 Every module of ours now has its ports as records but clocks, resets and a stream's ready; most bodies still
 use the old names as signals glued to the records at the top of the architecture.
 
+The logic's memory access (2026-12-05): `fpga/source/axi_master`. axi_master_pkg has what a module uses to read
+and write the SoC's memory, in the register bus package's manner (init_memory_access, request_write,
+request_read, memory_is_busy, write_is_done, read_is_ready, get_read_data, access_failed on two records), and the
+AXI4 master port's records. axi_master is the master (one 32 bit word a request, as a full width beat of the
+128 bit port; only addresses in its window, on the card the device tree's linux,cma 0x1f000000..0x3fffffff),
+memory_access_cdc takes the requests from the PSU logic's clock to the memory port's. The platform's DDR
+interconnect has it as its fourth master. psu/memory_access_test (registers 1380.., capability bit 4) does one
+access from the register bus: the example of the calls, and the path's test on the card
+(bringup/memory_access_test.sh: the FPGA and Linux read each other's writes, outside the window fails). Not
+there: bursts (a word takes about 0.2 us of the port and two clock crossings), and a user in the control logic.
+
 Not done:
 - The overlaps that change how the power stage is driven, for the bench and the user's review: the bridges'
   drivers apart from their tests (dhb_test, output_bridge_test), with the sequencer using the drivers' records
