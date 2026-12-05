@@ -665,6 +665,22 @@ The stream (119 MB/s in four runs of six, 57 and 110 in two right after the log'
 end-to-end test as before. The first install fell back to the golden image: the card had a new DHCP address and
 the wait for it polled the old one, so nothing confirmed the image; poll bringup/find_card.sh's address.
 
+axi_stream_pkg (2026-12-05): fpga/source/common/axi_stream_pkg has an AXI stream record with its widths left
+open (tvalid, tdata, tkeep, tdest, tlast; the ready a std_logic of its own) and its calls (init_stream,
+write_stream, set_stream_dest, set_stream_keep; stream_data_is_valid, stream_data_is_kept, stream_is_last,
+get_stream_data, get_stream_dest, stream_is_ready, write_was_accepted). eth_stream_record is its 8 bit subtype;
+tx_tso_segmenter, tx_checksum_inserter and eth_tx_path use the calls instead of the signals glued to their ports.
+The first build (521d5a0) passed every testbench and did not start Linux on the card (twice: the reload came back
+to the golden image, no start of its own): its new code read the out ports' records inside the modules and built
+aggregates from the 'range of unconstrained out parameters, which nvc takes and Efinity apparently does not. With
+neither (each stage reads an internal signal it copies to its port, a combinational writer starts from
+eth_stream_idle, write_stream assigns tvalid, tdata and tlast only) build 7e307dc (slack +0.911 ns) runs: three
+streams of 6 s at 119 MB/s, 1,473,112 segments and no retransmission; a capture, the end-to-end test, the
+measurement log and the memory access as before. Note for later work: keep to plain VHDL in synthesised code
+here (no out port reads, no attributes of unconstrained out parameters); a testbench does not catch it. And psud,
+on any start of the application image, installs the root filesystem's FPGA image over one uploaded by hand when
+they differ: an image uploaded alone lasts until the next start; put it in a bundle.
+
 Not done:
 - The overlaps that change how the power stage is driven, for the bench and the user's review: the bridges'
   drivers apart from their tests (dhb_test, output_bridge_test), with the sequencer using the drivers' records

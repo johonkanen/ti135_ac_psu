@@ -155,6 +155,8 @@ read history without a capture.
 
 ## Task 3: `axi_stream_pkg`
 
+(Done 2026-12-05, commits 521d5a0 and 7e307dc: PLAN.md, "axi_stream_pkg".)
+
 Our AXI streams are written out by hand in each module (`tx_tso_segmenter`, `tx_checksum_inserter`,
 `eth_tx_path`; `eth_stream_pkg` has only a record).
 
