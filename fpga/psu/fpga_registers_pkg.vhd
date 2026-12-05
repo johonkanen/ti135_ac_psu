@@ -1,6 +1,6 @@
 -- The register bus's address map: every block of registers the CPU reaches (word addresses on
--- the APB bridge, the CPU's 0xF8130000 + 4 * address), its first address and how many it takes.
--- The single place to look an address up or find a free one: tsemac_soc_top takes its blocks'
+-- the APB bridge, the CPU's 0xe8100000 + 4 * address), its first address and how many it takes.
+-- The single place to look an address up or find a free one: psu_core takes its blocks'
 -- base addresses from here, and fpga_registers_tb checks that no two blocks overlap. Each
 -- block's register map is in the comment of the file named.
 --
@@ -9,25 +9,25 @@
 --   700..716        17      board ADC, secondary side   source/adc/board_adc.vhd
 --   720..736        17      board ADC, primary side     source/adc/board_adc.vhd
 --   740..759        20      sigma-delta currents        source/adc/sdm_adc.vhd
---   760..765         6      gate driver supplies        tsemac_soc/gate_power.vhd
---   780..788         9      the DHB's bursts and runs   tsemac_soc/dhb_test.vhd
+--   760..765         6      gate driver supplies        psu/gate_power.vhd
+--   780..788         9      the DHB's bursts and runs   psu/dhb_test.vhd
 --   800..803         4      remote update               psu/remote_update/remote_update.vhd
 --   900..995        96      measurement scaler          source/measurements/measurement_scaler.vhd
 --   1100..1111      12      DHB voltage control         source/control/dhb_voltage_controller.vhd
 --   1120..1126       7      DHB protection              source/control/dhb_protection.vhd
---   1140..1153      14      output bridge               tsemac_soc/output_bridge_test.vhd
+--   1140..1153      14      output bridge               psu/output_bridge_test.vhd
 --   1160..1177      18      output observer             source/control/output_control_processor.vhd
 --   1180..1198      19      output voltage control      source/control/output_control_processor.vhd
---   1200..1206       7      output waveform             source/inverter/waveform_player.vhd
+--   1200..1207       8      output waveform             source/inverter/waveform_player.vhd
+--   1220..1235      16      control programs' loader    source/control/output_control_processor.vhd
 --   1260..1279      20      input boost                 source/control/input_boost_control.vhd
 --   1300..1313      14      LCD (button 0: STOP)        source/lcd/lcd_display.vhd
 --   1320..1331      12      touch screen                source/lcd/touch_reader.vhd
---   1335..1339       5      version, HyperRAM status    tsemac_soc/tsemac_soc_top.vhd
---   1340..1343       4      supply sequencer            tsemac_soc/supply_sequencer.vhd
+--   1335..1336       2      version, capabilities       psu/psu_core.vhd
+--   1340..1343       4      supply sequencer            psu/supply_sequencer.vhd
 --   1360..1371      12      LCD buttons 1 and 2         source/lcd/lcd_display.vhd
 --
--- The firmware has the same numbers (firmware/apps/scope/src/capture_hw.c, the scope's base in
--- the board's device tree).
+-- The PSU daemon has the same numbers (daemon/src/fpga.rs, capture.rs, programs.rs, update.rs).
 package fpga_registers_pkg is
 
     type register_block is record
@@ -54,19 +54,15 @@ package fpga_registers_pkg is
     constant input_boost_registers      : register_block := (1260, 20);
     constant lcd_registers              : register_block := (1300, 14);
     constant touch_registers            : register_block := (1320, 12);
-    constant version_registers          : register_block := (1335, 5);
+    constant version_registers          : register_block := (1335, 2);
     constant sequencer_registers        : register_block := (1340, 4);
     constant lcd_button_registers       : register_block := (1360, 12);
 
-    -- the version block's: the image's commit, the HyperRAM controller's calibration status, its
-    -- read timeouts, its debug word (low half, high half)
+    -- the version block's: the image's commit (psu_core), and the image's capabilities, read by psud: bit 0 the
+    -- Ethernet transmit checksum inserter (Linux then leaves the checksums to the FPGA), bit 1 the TCP segmenter
+    -- (TSO), bit 2 the control programs' loader (program_loader_registers), bit 3 the scope's DMA with linked
+    -- lists (a ring past 64 MB). Older images read 0 here.
     constant version_register          : natural := version_registers.base;
-    constant hyperram_status_register  : natural := version_registers.base + 1;
-    constant hyperram_timeout_register : natural := version_registers.base + 2;
-    constant hyperram_debug_register   : natural := version_registers.base + 3;
-    -- the Tz100 card has no HyperRAM: its second word is the image's capabilities, read by psud; bit 0 the Ethernet
-    -- transmit checksum inserter (Linux then leaves the checksums to the FPGA), bit 1 the TCP segmenter (TSO), bit 2 the control
-    -- programs' loader (program_loader_registers), bit 3 the scope's DMA with linked lists (a ring past 64 MB). Older images read 0 here.
     constant capability_register       : natural := version_registers.base + 1;
 
     constant all_register_blocks : register_block_array := (

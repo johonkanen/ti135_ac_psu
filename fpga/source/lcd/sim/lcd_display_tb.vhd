@@ -38,7 +38,7 @@ architecture vunit_simulation of lcd_display_tb is
     type text_array is array (0 to cols * 10 - 1) of character;   -- the panel's 10 rows
     function blank_text return text_array is
         variable t : text_array := (others => ' ');
-        constant title : string := "ti60 AC PSU";
+        constant title : string := "Ti135 AC PSU";
         constant ip    : string := "IP  ...";
     begin
         for i in title'range loop t(i - 1) := title(i); end loop;

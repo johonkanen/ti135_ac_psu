@@ -139,7 +139,7 @@ architecture rtl of lcd_display is
     constant text_size : natural := 2**text_bits;
 
     function initial_text return ram_array is
-        constant title : string := "ti60 AC PSU";
+        constant title : string := "Ti135 AC PSU";
         constant ip    : string := "IP  ...";
         constant stop  : string := "STOP";
         variable text  : ram_array(0 to text_size - 1)(7 downto 0) := (others => x"20");

@@ -11,8 +11,8 @@ library ieee;
     use work.scaler_channels_pkg.all;
     use work.output_control_program_pkg.boost_max_readings;
 
--- The AC in/out power supply's logic, as ti60_ac_inout_psu's tsemac_soc_top.vhd (fpga/psu/reference_ti60_top.vhd)
--- has it, without the Ti60's SoC, HyperRAM and Ethernet: on the Tz100 card the hard RISC-V runs Linux and the
+-- The AC in/out power supply's logic, as ti60_ac_inout_psu's tsemac_soc_top.vhd has it, without the Ti60's SoC,
+-- HyperRAM and Ethernet: on the Tz100 card the hard RISC-V runs Linux and the
 -- daemon (daemon/, psud) reaches this through
 --   the register bus  an APB slave (apb_bus_bridge: register r at byte offset 4 r), in clock's domain; the card's
 --                     top level brings the SoC's APB slave 0 to it across a clock domain crossing (apb_cdc)
@@ -84,10 +84,6 @@ entity psu_core is
         ;cfg_ENA    : out std_logic
         ;cfg_CONFIG : out std_logic
         ;cfg_ERROR  : in std_logic
-
-        -- diagnostic counters from the top level, steady between their updates (the Ethernet transmit path's:
-        -- tz100_soc_top.v), read through registers 1337 (index) and 1338
-        ;diagnostics : in std_logic_vector(16*32-1 downto 0) := (others => '0')
     );
 end entity psu_core;
 
@@ -139,8 +135,6 @@ architecture rtl of psu_core is
     signal bus_from_lcd         : fpga_interconnect_record := init_fpga_interconnect;
     signal bus_from_touch       : fpga_interconnect_record := init_fpga_interconnect;
     signal bus_from_version     : fpga_interconnect_record := init_fpga_interconnect;
-    signal diagnostic_index     : integer range 0 to 2**16-1 := 0;
-    signal diagnostic_word      : std_logic_vector(31 downto 0) := (others => '0');
     constant panel_hold_clocks  : natural := 12500000;     -- 100 ms
     signal panel_stop, panel_stopping, panel_stop_dhb : boolean := false;
     signal touch_stop           : boolean;
@@ -416,18 +410,8 @@ begin
             init_bus(bus_from_version);
             connect_read_only_data_to_address(bus_to_slaves, bus_from_version, version_register,
                 std_logic_vector(to_unsigned(build_git_dirty * 8, 4)) & std_logic_vector(to_unsigned(build_git_hash, 28)));
-            -- register 1336, the capabilities: bit 0 the transmit checksum inserter in the top level's Ethernet path,
-            -- bit 1 the TCP segmenter in front of it
+            -- register 1336, the capabilities (fpga_registers_pkg)
             connect_read_only_data_to_address(bus_to_slaves, bus_from_version, capability_register, x"0000000F");
-            -- 1337 RW the index of a diagnostic counter (0..15), 1338 R its value
-            connect_data_to_address(bus_to_slaves, bus_from_version, version_register + 2, diagnostic_index);
-            connect_read_only_data_to_address(bus_to_slaves, bus_from_version, version_register + 3, diagnostic_word);
-            diagnostic_word <= (others => '0');
-            for k in 0 to 15 loop
-                if diagnostic_index mod 16 = k then
-                    diagnostic_word <= diagnostics(32 * k + 31 downto 32 * k);
-                end if;
-            end loop;
         end if;
     end process;
 
