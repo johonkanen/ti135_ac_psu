@@ -68,18 +68,10 @@ architecture rtl of gate_power is
     signal duty     : natural range 0 to 2**15 := 229;
     signal pwm_r    : std_logic_vector(1 to 6) := (others => '0');
 
-    -- the ports' records by the names used here
-    signal force_on : boolean;
-    signal pwm : std_logic_vector(1 to 6);
-    signal all_on : boolean;
-
 begin
 
-    force_on <= supplies_in.force_on;
-    supplies_out <= (pwm => pwm, all_on => all_on);
-
-    pwm <= pwm_r;
-    all_on <= is_on = "111111";
+    supplies_out.pwm <= pwm_r;
+    supplies_out.all_on <= is_on = "111111";
 
     process(clock)
         variable p : natural range 0 to 2**16-1;
@@ -107,7 +99,7 @@ begin
             end if;
             started := false;
             for n in 1 to 6 loop
-                if enables_r(n - 1) = '0' and not force_on then
+                if enables_r(n - 1) = '0' and not supplies_in.force_on then
                     is_on(n) <= '0';
                 elsif is_on(n) = '0' and not started
                       and since_on_ms >= to_integer(unsigned(stagger_r(15 downto 0))) then

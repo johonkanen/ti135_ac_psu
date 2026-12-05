@@ -151,14 +151,6 @@ architecture rtl of output_bridge_test is
         return '0';
     end function;
 
-    -- the ports' records by the names used here
-    signal allowed, trip, control_ready, waveform_finished, stop_in, arm_in : boolean;
-    signal dc_voltage, control_u, waveform_ref : fixed_number;
-    signal leg1, leg2 : dhb_leg_gates;
-    signal sample, running_out, closed_loop_out, period_start_out, waveform_start, waveform_step, active_out : boolean;
-    signal applied_reference, voltage_reference : fixed_number;
-    signal probe : scope_sample;
-
     -- voltage_modulator's ports (u_voltage_modulator)
     signal voltage_modulator_in  : voltage_modulator_in_record := voltage_modulator_in_init;
     signal voltage_modulator_out : voltage_modulator_out_record;
@@ -169,25 +161,10 @@ architecture rtl of output_bridge_test is
 
 begin
 
-    allowed           <= test_in.allowed;
-    trip              <= test_in.trip;
-    dc_voltage        <= test_in.dc_voltage;
-    control_u         <= test_in.control_u;
-    control_ready     <= test_in.control_ready;
-    waveform_ref      <= test_in.waveform_ref;
-    waveform_finished <= test_in.waveform_finished;
-    stop_in           <= test_in.stop;
-    arm_in            <= test_in.arm;
-    test_out <= (leg1 => leg1, leg2 => leg2, sample => sample, running => running_out,
-                 applied_reference => applied_reference, closed_loop => closed_loop_out,
-                 voltage_reference => voltage_reference, period_start => period_start_out,
-                 waveform_start => waveform_start, waveform_step => waveform_step, active => active_out,
-                 probe => probe);
-
     -- off at once without the DHB or on a trip, whatever the test's state
-    enable <= running and allowed and not trip;
-    leg1   <= leg1_r;
-    leg2   <= leg2_r;
+    enable <= running and test_in.allowed and not test_in.trip;
+    test_out.leg1   <= leg1_r;
+    test_out.leg2   <= leg2_r;
 
     bridge_in <= (enable => enable, period => period, duty => duty, deadtime => deadtime);
     u_bridge : entity work.full_bridge
@@ -198,7 +175,7 @@ begin
     modulator_sample <= bridge_out.sample;
 
     -- the samples: the modulator's while it runs, else a timer's
-    sample <= modulator_sample when enable else timer_sample;
+    test_out.sample <= modulator_sample when enable else timer_sample;
 
     sample_timer : process(clock)
     begin
@@ -216,14 +193,14 @@ begin
     end process;
 
     deadtime <= limit(deadtime_r, 1, 255);
-    running_out       <= enable;
-    active_out        <= armed or running;
-    applied_reference <= applied_r;
-    closed_loop_out   <= enable and closed_loop;
-    voltage_reference <= v_ref_r;
-    period_start_out  <= period_start;
+    test_out.running       <= enable;
+    test_out.active        <= armed or running;
+    test_out.applied_reference <= applied_r;
+    test_out.closed_loop   <= enable and closed_loop;
+    test_out.voltage_reference <= v_ref_r;
+    test_out.period_start  <= period_start;
 
-    voltage_modulator_in <= (request => vm_request, voltage_reference => reference, dc_voltage => dc_voltage);
+    voltage_modulator_in <= (request => vm_request, voltage_reference => reference, dc_voltage => test_in.dc_voltage);
     u_voltage_modulator : entity work.voltage_modulator
     port map(clock, voltage_modulator_in, voltage_modulator_out);
     vm_duty <= voltage_modulator_out.duty;
@@ -237,8 +214,8 @@ begin
         if rising_edge(clock) then
             vm_request <= false;
             init_bus(bus_out);
-            waveform_start <= false;
-            waveform_step  <= false;
+            test_out.waveform_start <= false;
+            test_out.waveform_step  <= false;
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 0,
                 (31 downto 4 => '0') & bit_of(watchdog_stopped) & bit_of(armed) & bit_of(stepped) &
                 bit_of(running));
@@ -267,11 +244,11 @@ begin
 
             -- (the watchdog's once: not again while the output is brought down)
             stop := (write_is_requested_to_address(bus_in, g_base_address) and get_slv_data(bus_in)(1) = '1')
-                    or (watchdog_expired and not ramping_down) or stop_in;
+                    or (watchdog_expired and not ramping_down) or test_in.stop;
             if watchdog_expired then
                 watchdog_stopped <= true;
             end if;
-            if trip or (running and not allowed) or (stop and not (running and closed_loop)) then
+            if test_in.trip or (running and not test_in.allowed) or (stop and not (running and closed_loop)) then
                 running <= false;
                 armed   <= false;
                 ramping_down <= false;
@@ -281,11 +258,11 @@ begin
                 ramping_down <= true;
                 v_ref_r      <= fixed_zero;
                 stepped      <= false;
-            elsif ((write_is_requested_to_address(bus_in, g_base_address) and get_slv_data(bus_in)(0) = '1') or arm_in)
+            elsif ((write_is_requested_to_address(bus_in, g_base_address) and get_slv_data(bus_in)(0) = '1') or test_in.arm)
                   and not running then
                 armed <= true;
                 watchdog_stopped <= false;
-            elsif armed and allowed and timer_count = period - 1 then
+            elsif armed and test_in.allowed and timer_count = period - 1 then
                 -- the start on the sample timer's period: the carrier always in the same place
                 -- against the sigma-delta modulators' bits (the timer and their clock run from
                 -- the same PLL since power up), so the switching edges' effect on their readings
@@ -297,8 +274,8 @@ begin
                 closed_loop  <= mode_r(1) = '1';
                 waveform     <= mode_r(1) = '1' and mode_r(2) = '1';
                 if mode_r(1) = '1' and mode_r(2) = '1' then
-                    v_ref_r        <= waveform_ref;   -- the first point, read ahead
-                    waveform_start <= true;
+                    v_ref_r        <= test_in.waveform_ref;   -- the first point, read ahead
+                    test_out.waveform_start <= true;
                 else
                     v_ref_r <= -signed(amplitude_r);
                 end if;
@@ -334,7 +311,7 @@ begin
                     else
                         ramp_count <= ramp_count + 1;
                     end if;
-                elsif (total /= 0 and periods_run + 1 >= total) or (waveform and waveform_finished) then
+                elsif (total /= 0 and periods_run + 1 >= total) or (waveform and test_in.waveform_finished) then
                     -- the run's periods done or the waveform's: the output brought down
                     ramping_down <= true;
                     ramp_count   <= 0;
@@ -342,9 +319,9 @@ begin
                     stepped      <= false;
                 elsif waveform then
                     -- the player's point for this period, then its step to the next period
-                    v_ref_r       <= waveform_ref;
-                    waveform_step <= true;
-                    stepped       <= waveform_ref > 0;   -- lane 1: the reference positive
+                    v_ref_r       <= test_in.waveform_ref;
+                    test_out.waveform_step <= true;
+                    stepped       <= test_in.waveform_ref > 0;   -- lane 1: the reference positive
                 elsif square_count + 1 >= half_cycle then
                     square_count <= 0;
                     v_ref_r <= -v_ref_r;
@@ -388,8 +365,8 @@ begin
             end if;
 
             -- closed loop: the control's reference, a microsecond or so into the period
-            if running and closed_loop and control_ready then
-                reference  <= control_u;
+            if running and closed_loop and test_in.control_ready then
+                reference  <= test_in.control_u;
                 vm_request <= true;
             end if;
 
@@ -398,7 +375,7 @@ begin
                 duty <= vm_duty;
             end if;
 
-            probe <= x"000" & leg2_r.high & leg1_r.high & bit_of(stepped and running) & bit_of(running);
+            test_out.probe <= x"000" & leg2_r.high & leg1_r.high & bit_of(stepped and running) & bit_of(running);
         end if;
     end process;
 

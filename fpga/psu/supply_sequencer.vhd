@@ -84,21 +84,11 @@ architecture rtl of supply_sequencer is
     signal at_reference_count : natural range 0 to at_reference_ms := 0;   -- ms at the reference
     signal pulse_clear, pulse_boost, pulse_dhb, pulse_arm, pulse_output_stop, pulse_stop : boolean := false;
 
-    -- the ports' records by the names used here
-    signal trip, gates_all_on, boost_running, boost_at_reference, dhb_running, output_running, output_active,
-           stop_in : boolean;
+    -- sequencer_out's fields: registers, false at power up
     signal gates_on, clear_trip, boost_start, dhb_start, dhb_hold, output_arm, output_stop, stop_out : boolean := false;
 
 begin
 
-    trip               <= sequencer_in.trip;
-    gates_all_on       <= sequencer_in.gates_all_on;
-    boost_running      <= sequencer_in.boost_running;
-    boost_at_reference <= sequencer_in.boost_at_reference;
-    dhb_running        <= sequencer_in.dhb_running;
-    output_running     <= sequencer_in.output_running;
-    output_active      <= sequencer_in.output_active;
-    stop_in            <= sequencer_in.stop;
     sequencer_out <= (gates_on => gates_on, clear_trip => clear_trip, boost_start => boost_start,
                       dhb_start => dhb_start, dhb_hold => dhb_hold, output_arm => output_arm,
                       output_stop => output_stop, stop => stop_out);
@@ -131,14 +121,14 @@ begin
         -- up (idle or running): a trip, or the boost or the DHB stopping by itself, ends it
         impure function failed return boolean is
         begin
-            return trip or not boost_running or not dhb_running;
+            return sequencer_in.trip or not sequencer_in.boost_running or not sequencer_in.dhb_running;
         end function;
 
         procedure fail_up is
         begin
-            if trip then
+            if sequencer_in.trip then
                 fail(1);
-            elsif not boost_running then
+            elsif not sequencer_in.boost_running then
                 fail(7);
             else
                 fail(8);
@@ -171,7 +161,7 @@ begin
                     elapsed <= elapsed + 1;
                 end if;
                 -- the boost at its reference: the ms in a row
-                if not boost_at_reference then
+                if not sequencer_in.boost_at_reference then
                     at_reference_count <= 0;
                 elsif at_reference_count < at_reference_ms then
                     at_reference_count <= at_reference_count + 1;
@@ -192,7 +182,7 @@ begin
                     end if;
 
                 when s_gates =>
-                    if gates_all_on then
+                    if sequencer_in.gates_all_on then
                         go(s_settle);
                     elsif elapsed >= 2000 then
                         fail(2);
@@ -206,7 +196,7 @@ begin
 
                 when s_check =>
                     if elapsed >= 10 then
-                        if trip then
+                        if sequencer_in.trip then
                             fail(1);
                         else
                             pulse_boost <= true;
@@ -216,9 +206,9 @@ begin
                     end if;
 
                 when s_boost =>
-                    if trip then
+                    if sequencer_in.trip then
                         fail(1);
-                    elsif elapsed >= 2 and not boost_running then
+                    elsif elapsed >= 2 and not sequencer_in.boost_running then
                         fail(7);
                     elsif at_reference_count >= at_reference_ms then
                         pulse_dhb <= true;
@@ -228,11 +218,11 @@ begin
                     end if;
 
                 when s_dhb =>
-                    if trip then
+                    if sequencer_in.trip then
                         fail(1);
-                    elsif not boost_running then
+                    elsif not sequencer_in.boost_running then
                         fail(7);
-                    elsif dhb_running then
+                    elsif sequencer_in.dhb_running then
                         go(s_idle);
                     elsif elapsed >= to_integer(unsigned(dhb_ms_r(15 downto 0))) then
                         fail(3);
@@ -249,7 +239,7 @@ begin
                 when s_output =>
                     if failed then
                         fail_up;
-                    elsif output_running then
+                    elsif sequencer_in.output_running then
                         go(s_running);
                     elsif elapsed >= 100 then
                         fail(4);
@@ -260,21 +250,21 @@ begin
                         fail_up;
                     elsif command = "10000" then
                         pulse_output_stop <= true;
-                    elsif not output_active and elapsed >= 1 then
+                    elsif not sequencer_in.output_active and elapsed >= 1 then
                         -- the output off (asked, or its waveform's end): the boost and the DHB on
                         go(s_idle);
                     end if;
 
                 when s_stopping =>
                     -- the output brought down, the DHB and the boost stopped (the panel's stop path)
-                    if not output_active and not dhb_running and not boost_running and elapsed >= 1 then
+                    if not sequencer_in.output_active and not sequencer_in.dhb_running and not sequencer_in.boost_running and elapsed >= 1 then
                         go(s_off);
                     end if;
             end case;
 
             -- a stop, whatever the state: everything stopped, the supplies kept; power off lets
             -- them go too
-            if command(1) = '1' or command(2) = '1' or stop_in then
+            if command(1) = '1' or command(2) = '1' or sequencer_in.stop then
                 if state /= s_off and state /= s_stopping then
                     pulse_stop <= true;
                     go(s_stopping);

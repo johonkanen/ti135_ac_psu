@@ -146,28 +146,11 @@ architecture rtl of dhb_test is
         return to_integer(unsigned(v));
     end function;
 
-    -- the ports' records by the names used here
-    signal probe : scope_sample;
-    signal phase : dhb_phase;
-    signal trip, bridge_running, hold, stop_in, start_in : boolean;
-    signal primary_voltage, secondary_voltage : scope_sample;
-    signal primary_gates, secondary_gates : dhb_leg_gates;
-
 begin
 
-    phase             <= test_in.phase;
-    trip              <= test_in.trip;
-    primary_voltage   <= test_in.primary_voltage;
-    secondary_voltage <= test_in.secondary_voltage;
-    hold              <= test_in.hold;
-    stop_in           <= test_in.stop;
-    start_in          <= test_in.start;
-    test_out <= (probe => probe, bridge_running => bridge_running, primary_gates => primary_gates,
-                 secondary_gates => secondary_gates);
-
     -- tripped, the gates off at once, whatever the bridge does
-    primary_gates   <= dhb_leg_gates_off when tripped else dhb_out.primary_gates;
-    secondary_gates <= dhb_leg_gates_off when tripped else secondary_pins;
+    test_out.primary_gates   <= dhb_leg_gates_off when tripped else dhb_out.primary_gates;
+    test_out.secondary_gates <= dhb_leg_gates_off when tripped else secondary_pins;
     -- the secondary leg's gates, swapped when inverted: half a period of phase
     secondary_pins  <= (high => dhb_out.secondary_gates.low, low => dhb_out.secondary_gates.high) when inverted
                        else dhb_out.secondary_gates;
@@ -192,7 +175,7 @@ begin
                 phase_count <= phase_count + 1;
             else
                 phase_count  <= 0;
-                phase_hold   <= phase;
+                phase_hold   <= test_in.phase;
                 phase_toggle <= not phase_toggle;
             end if;
 
@@ -203,12 +186,12 @@ begin
                 volts_count <= 0;
                 if readings < 2**average_bits - 1 then
                     readings      <= readings + 1;
-                    primary_sum   <= primary_sum + unsigned(primary_voltage);
-                    secondary_sum <= secondary_sum + unsigned(secondary_voltage);
+                    primary_sum   <= primary_sum + unsigned(test_in.primary_voltage);
+                    secondary_sum <= secondary_sum + unsigned(test_in.secondary_voltage);
                 else
                     readings       <= 0;
-                    primary_hold   <= to_integer(shift_right(primary_sum + unsigned(primary_voltage), average_bits));
-                    secondary_hold <= to_integer(shift_right(secondary_sum + unsigned(secondary_voltage), average_bits));
+                    primary_hold   <= to_integer(shift_right(primary_sum + unsigned(test_in.primary_voltage), average_bits));
+                    secondary_hold <= to_integer(shift_right(secondary_sum + unsigned(test_in.secondary_voltage), average_bits));
                     primary_sum    <= (others => '0');
                     secondary_sum  <= (others => '0');
                     volts_toggle   <= not volts_toggle;
@@ -223,24 +206,24 @@ begin
                 if get_slv_data(bus_in)(1) = '1' then
                     stop_toggle <= not stop_toggle;
                 end if;
-            elsif stop_in and not stop_in_d then
+            elsif test_in.stop and not stop_in_d then
                 stop_toggle <= not stop_toggle;
-            elsif start_in and not start_in_d then
+            elsif test_in.start and not start_in_d then
                 start_toggle <= not start_toggle;
             end if;
-            stop_in_d  <= stop_in;
-            start_in_d <= start_in;
+            stop_in_d  <= test_in.stop;
+            start_in_d <= test_in.start;
 
             -- back from dhb_clock: the mode and the burst flag, and the count, which changes
             -- once a period (thousands of clocks) and is only read
             status_sync <= status_sync(3 downto 0) & charged_bit & burst_bit & mode_bits;
-            bridge_running <= gates_sync(7) = '1';   -- running_bit, through two flip-flops
+            test_out.bridge_running <= gates_sync(7) = '1';   -- running_bit, through two flip-flops
             count_sync     <= std_logic_vector(to_unsigned(burst_count, 32));
             run_count_sync <= std_logic_vector(to_unsigned(run_count, 32));
             gates_sync  <= gates_sync(4 downto 0) & secondary_pins.low & secondary_pins.high & running_bit
                            & dhb_out.primary_gates.low & dhb_out.primary_gates.high;
             -- lane 0 the burst, 1 and 2 the primary's gates, 3 running, 4 and 5 the secondary's
-            probe       <= x"00" & "00" & gates_sync(9 downto 5) & status_sync(6);
+            test_out.probe       <= x"00" & "00" & gates_sync(9 downto 5) & status_sync(6);
         end if;
     end process;
 
@@ -263,7 +246,7 @@ begin
 
             start_dhb <= false;
             stop_dhb  <= false;
-            if trip then
+            if test_in.trip then
                 trip_sync <= trip_sync(0) & '1';
             else
                 trip_sync <= trip_sync(0) & '0';
@@ -307,7 +290,7 @@ begin
                     -- running: both legs, run_periods of them, and on while held
                     charged_bit <= '1';
                     if dhb_out.period_start then
-                        if run_count >= run_periods and not hold then
+                        if run_count >= run_periods and not test_in.hold then
                             stop_dhb <= true;
                             bursting <= false;
                         elsif run_count < 2**30 then
