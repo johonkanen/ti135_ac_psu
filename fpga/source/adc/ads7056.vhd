@@ -61,39 +61,12 @@ architecture rtl of ads7056 is
     signal wait_count  : natural range 0 to 255 := 0;
     signal readout_count : natural range 0 to 63 := 0;
 
-    -- the ports' records by the names used here
-    signal sclk_high : natural range 1 to 15;
-    signal sclk_low : natural range 1 to 15;
-    signal cs_high : natural range 1 to 255;
-    signal sample_delay : natural range 0 to 31;
-    signal start : boolean;
-    signal calibrate : boolean;
-    signal sdo : std_logic;
-    signal is_ready : boolean;
-    signal is_calibrated : boolean;
-    signal result : unsigned(13 downto 0);
-    signal result_is_new : boolean;
-    signal leading_error : boolean;
-    signal trailing_error : boolean;
-    signal sample_taken : boolean;
-    signal sclk : std_logic;
-    signal cs_n : std_logic;
-
 begin
 
-    sclk_high <= adc_in.sclk_high;
-    sclk_low <= adc_in.sclk_low;
-    cs_high <= adc_in.cs_high;
-    sample_delay <= adc_in.sample_delay;
-    start <= adc_in.start;
-    calibrate <= adc_in.calibrate;
-    sdo <= adc_in.sdo;
-    adc_out <= (is_ready => is_ready, is_calibrated => is_calibrated, result => result, result_is_new => result_is_new, leading_error => leading_error, trailing_error => trailing_error, sample_taken => sample_taken, sclk => sclk, cs_n => cs_n);
-
-    sclk          <= sclk_r;
-    cs_n          <= cs_n_r;
-    is_ready      <= state = idle and not start;
-    is_calibrated <= calibrated;
+    adc_out.sclk          <= sclk_r;
+    adc_out.cs_n          <= cs_n_r;
+    adc_out.is_ready      <= state = idle and not adc_in.start;
+    adc_out.is_calibrated <= calibrated;
 
     process(clock)
         procedure start_frame(sclks : natural; conversion : boolean; following : states) is
@@ -112,19 +85,19 @@ begin
         variable sampled : std_logic;
     begin
         if rising_edge(clock) then
-            result_is_new <= false;
-            sample_taken  <= false;
+            adc_out.result_is_new <= false;
+            adc_out.sample_taken  <= false;
             launch        <= '0';
             launches      <= launches(30 downto 0) & launch;
 
             -- read a bit sample_delay clocks after it was launched
-            if sample_delay = 0 then
+            if adc_in.sample_delay = 0 then
                 sampled := launch;
             else
-                sampled := launches(sample_delay - 1);
+                sampled := launches(adc_in.sample_delay - 1);
             end if;
             if sampled = '1' and bits_read < conversion_clocks then
-                shift     <= shift(shift'left-1 downto 0) & sdo;
+                shift     <= shift(shift'left-1 downto 0) & adc_in.sdo;
                 bits_read <= bits_read + 1;
             end if;
 
@@ -143,20 +116,20 @@ begin
                     start_frame(calibration_clocks, false, idle);
 
                 WHEN idle =>
-                    if calibrate then
+                    if adc_in.calibrate then
                         calibrated <= false;
                         state      <= dummy_frame;
-                    elsif start then
+                    elsif adc_in.start then
                         start_frame(conversion_clocks, true, idle);
-                        sample_taken <= true;
+                        adc_out.sample_taken <= true;
                     end if;
 
                 WHEN frame =>
                     -- low for sclk_low clocks, then high for sclk_high clocks
-                    if phase = sclk_low - 1 then
+                    if phase = adc_in.sclk_low - 1 then
                         sclk_r <= '1';
                     end if;
-                    if phase < sclk_low + sclk_high - 1 then
+                    if phase < adc_in.sclk_low + adc_in.sclk_high - 1 then
                         phase <= phase + 1;
                     else
                         phase  <= 0;
@@ -175,7 +148,7 @@ begin
                 WHEN readout =>
                     -- the last bits are read up to sample_delay clocks after the frame; a
                     -- sample_delay changed during the frame may lose a bit, so give up after 32 clocks
-                    if wait_count < cs_high then
+                    if wait_count < adc_in.cs_high then
                         wait_count <= wait_count + 1;
                     end if;
                     if readout_count < 63 then
@@ -183,17 +156,17 @@ begin
                     end if;
                     if bits_read = conversion_clocks or not is_conversion or readout_count > 32 then
                         if is_conversion then
-                            result         <= unsigned(shift(15 downto 2));
-                            leading_error  <= shift(17 downto 16) /= "00";
-                            trailing_error <= shift(1 downto 0) /= "00";
-                            result_is_new  <= true;
+                            adc_out.result         <= unsigned(shift(15 downto 2));
+                            adc_out.leading_error  <= shift(17 downto 16) /= "00";
+                            adc_out.trailing_error <= shift(1 downto 0) /= "00";
+                            adc_out.result_is_new  <= true;
                         end if;
                         state <= cs_wait;
                     end if;
 
                 WHEN cs_wait =>
                     -- starting the next frame takes three more clocks: idle, start, frame
-                    if wait_count + 3 < cs_high then
+                    if wait_count + 3 < adc_in.cs_high then
                         wait_count <= wait_count + 1;
                     else
                         if next_state = idle and not is_conversion then

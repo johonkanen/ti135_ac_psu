@@ -56,7 +56,8 @@ architecture rtl of async_fifo is
 
     signal full, empty : boolean;
 
-    -- the ports' records by the names used here
+    -- the ports' records by the names used here, kept: each record is assigned whole, as one driver (fields of
+    -- a record with an unconstrained element driven apart are what Efinity is likely to get wrong, PLAN.md)
     signal write, read, is_full, is_empty : boolean;
     signal write_data, read_data : std_logic_vector(g_width-1 downto 0);
     signal read_count : natural range 0 to 2**g_address_bits;

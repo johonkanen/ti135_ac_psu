@@ -103,19 +103,11 @@ architecture rtl of dhb_voltage_controller is
     -- half a count at the product's 40 fractional bits: the rounding
     constant half_count : signed(63 downto 0) := shift_left(to_signed(1, 64), 2 * fixed_radix - 1);
 
-    -- the ports' records by the names used here
-    signal run : boolean;
-    signal phase : dhb_phase;
-    signal secondary_voltage : fixed_number;
-
 begin
 
-    run <= controller_in.run;
-    controller_out <= (phase => phase, secondary_voltage => secondary_voltage);
+    controller_out.secondary_voltage <= secondary_filtered;
 
-    secondary_voltage <= secondary_filtered;
-
-    phase <= phase_r;
+    controller_out.phase <= phase_r;
 
     u_pi : entity work.pi_controller
     generic map(g_product_register => g_product_register)
@@ -161,8 +153,8 @@ begin
             end if;
 
             -- a new secondary voltage: an update
-            pi_in.request     <= enable_r(0) = '1' and run and scaled.ready and scaled.channel = g_secondary_channel;
-            pi_in.reset       <= enable_r(0) = '0' or not run;
+            pi_in.request     <= enable_r(0) = '1' and controller_in.run and scaled.ready and scaled.channel = g_secondary_channel;
+            pi_in.reset       <= enable_r(0) = '0' or not controller_in.run;
             pi_in.reference   <= primary_filtered;
             pi_in.measurement <= secondary_new;
             pi_in.kp          <= signed(kp_r);
@@ -177,7 +169,7 @@ begin
                 add(dsp_in, a => pi_out.output, b => signed(scale_r), c => half_count);
             end if;
 
-            if enable_r(0) = '0' or not run then
+            if enable_r(0) = '0' or not controller_in.run then
                 command <= fixed_zero;
                 phase_r <= 0;
             elsif dsp_out.ready_with_1 = '1' then

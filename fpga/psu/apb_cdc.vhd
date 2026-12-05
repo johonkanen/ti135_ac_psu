@@ -44,26 +44,13 @@ architecture rtl of apb_cdc is
     attribute async_reg : boolean;
     attribute async_reg of ack_sync : signal is true;
     attribute async_reg of req_sync : signal is true;
-    -- the ports' records by the names used here
-    signal s_psel, s_penable, s_pwrite, s_pready, s_pslverror : std_logic;
-    signal s_paddr : std_logic_vector(15 downto 0);
-    signal s_pwdata, s_prdata : std_logic_vector(31 downto 0);
-    signal m_psel, m_penable, m_pwrite, m_pready, m_pslverror : std_logic;
-    signal m_paddr : std_logic_vector(15 downto 0);
-    signal m_pwdata, m_prdata : std_logic_vector(31 downto 0);
 
 begin
 
-    s_psel <= s_in.psel;  s_penable <= s_in.penable;  s_pwrite <= s_in.pwrite;  s_paddr <= s_in.paddr;
-    s_pwdata <= s_in.pwdata;
-    s_out <= (prdata => s_prdata, pready => s_pready, pslverror => s_pslverror);
-    m_out <= (psel => m_psel, penable => m_penable, pwrite => m_pwrite, paddr => m_paddr, pwdata => m_pwdata);
-    m_prdata <= m_in.prdata;  m_pready <= m_in.pready;  m_pslverror <= m_in.pslverror;
-
     -- ------------------------------------------------------------- slave side
-    s_pready    <= ready;
-    s_prdata    <= result;      -- steady since the acknowledge
-    s_pslverror <= result_err and ready;
+    s_out.pready    <= ready;
+    s_out.prdata    <= result;      -- steady since the acknowledge
+    s_out.pslverror <= result_err and ready;
 
     process(s_clock)
     begin
@@ -75,10 +62,10 @@ begin
             else
                 case s_state is
                     when s_idle =>
-                        if s_psel = '1' and s_penable = '0' then   -- the setup phase
-                            held_addr  <= s_paddr;
-                            held_wdata <= s_pwdata;
-                            held_write <= s_pwrite;
+                        if s_in.psel = '1' and s_in.penable = '0' then   -- the setup phase
+                            held_addr  <= s_in.paddr;
+                            held_wdata <= s_in.pwdata;
+                            held_write <= s_in.pwrite;
                             request    <= not request;
                             s_state    <= s_waiting;
                         end if;
@@ -95,11 +82,11 @@ begin
     end process;
 
     -- ------------------------------------------------------------- master side
-    m_paddr  <= held_addr;      -- steady while the request is out
-    m_pwdata <= held_wdata;
-    m_pwrite <= held_write;
-    m_psel    <= '1' when m_state /= m_idle else '0';
-    m_penable <= '1' when m_state = m_access else '0';
+    m_out.paddr   <= held_addr;      -- steady while the request is out
+    m_out.pwdata  <= held_wdata;
+    m_out.pwrite  <= held_write;
+    m_out.psel    <= '1' when m_state /= m_idle else '0';
+    m_out.penable <= '1' when m_state = m_access else '0';
 
     process(m_clock)
     begin
@@ -113,9 +100,9 @@ begin
                 when m_setup =>
                     m_state <= m_access;
                 when m_access =>
-                    if m_pready = '1' then
-                        result     <= m_prdata;
-                        result_err <= m_pslverror;
+                    if m_in.pready = '1' then
+                        result     <= m_in.prdata;
+                        result_err <= m_in.pslverror;
                         ack        <= not ack;
                         m_state    <= m_idle;
                     end if;

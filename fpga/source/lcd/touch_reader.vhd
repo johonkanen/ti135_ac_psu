@@ -92,22 +92,12 @@ architecture rtl of touch_reader is
     attribute async_reg : boolean;
     attribute async_reg of dout_sync : signal is true;
 
-    -- the ports' records by the names used here
-    signal t_dout : std_logic;
-    signal t_cs : std_logic;
-    signal t_clk : std_logic;
-    signal t_din : std_logic;
-    signal stop_out : boolean;
-
 begin
 
-    t_dout <= touch_in.dout;
-    touch_out <= (cs => t_cs, clk => t_clk, din => t_din, stop => stop_out);
-
-    stop_out <= stop_r;
-    t_cs  <= cs_r;
-    t_clk <= clk_r;
-    t_din <= din_r;
+    touch_out.stop <= stop_r;
+    touch_out.cs  <= cs_r;
+    touch_out.clk <= clk_r;
+    touch_out.din <= din_r;
 
     process(clock)
         variable value : natural range 0 to 4095;
@@ -130,7 +120,7 @@ begin
 
             stop_r <= false;
 
-            dout_sync <= dout_sync(0) & t_dout;
+            dout_sync <= dout_sync(0) & touch_in.dout;
 
             if not running then
                 cs_r  <= '1';

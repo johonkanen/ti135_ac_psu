@@ -63,16 +63,9 @@ architecture rtl of dhb_protection is
     signal current_readings_r : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(3, 32));
     signal dhb_over, output_over : natural range 0 to 255 := 0;
 
-    -- the ports' records by the names used here
-    signal clear_in : boolean;
-    signal trip : boolean;
-
 begin
 
-    clear_in <= protection_in.clear;
-    protection_out <= (trip => trip);
-
-    trip <= overcurrent = '1' or overvoltage = '1';
+    protection_out.trip <= overcurrent = '1' or overvoltage = '1';
 
     process(clock)
         variable value : fixed_number;
@@ -138,7 +131,7 @@ begin
                 end if;
             end if;
 
-            if (write_is_requested_to_address(bus_in, g_base_address + 2) and get_slv_data(bus_in)(0) = '1') or clear_in then
+            if (write_is_requested_to_address(bus_in, g_base_address + 2) and get_slv_data(bus_in)(0) = '1') or protection_in.clear then
                 overcurrent <= '0';
                 overvoltage <= '0';
             end if;

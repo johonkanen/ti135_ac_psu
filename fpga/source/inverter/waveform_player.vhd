@@ -113,22 +113,10 @@ architecture rtl of waveform_player is
         return unsigned(n(31 downto 0));
     end function;
 
-    -- the ports' records by the names used here
-    signal start : boolean;
-    signal step : boolean;
-    signal running : boolean;
-    signal v_ref : fixed_number;
-    signal finished : boolean;
-
 begin
 
-    start <= player_in.start;
-    step <= player_in.step;
-    running <= player_in.running;
-    player_out <= (v_ref => v_ref, finished => finished);
-
-    v_ref    <= held_v;
-    finished <= finished_r;
+    player_out.v_ref    <= held_v;
+    player_out.finished <= finished_r;
 
     u_table : entity work.dual_port_ram
     generic map(g_dpram_subtype => ram_subtype, g_ram_init_values => ram_zeros, g_output_register => false)
@@ -188,17 +176,17 @@ begin
                 end case;
             end if;
 
-            if not running then
+            if not player_in.running then
                 playing <= false;
             end if;
 
-            if start then
+            if player_in.start then
                 -- the first point is held already (read while stopped)
                 playing     <= true;
                 finished_r  <= false;
                 held_for    <= (others => '0');
                 passes_done <= (others => '0');
-            elsif playing and step then
+            elsif playing and player_in.step then
                 if held_for + 1 >= held_n then
                     -- the held point done: the next one, or after the last pass the end
                     wrapped   := following(held_index, count) = 0;
@@ -223,13 +211,13 @@ begin
 
             -- the reads: playing, the point after the held one when it changes; stopped, the
             -- first two in turn (a table being written, a count changed: always the latest)
-            if playing or start then
-                if next_wanted and not (playing and step) then
+            if playing or player_in.start then
+                if next_wanted and not (playing and player_in.step) then
                     next_wanted <= false;
                     request_data_from_ram(read_in, following(held_index, count));
                     requested <= to_next;
                 end if;
-            elsif not (finished_r and running) then
+            elsif not (finished_r and player_in.running) then
                 -- (finished, the last point stays until the run is over)
                 idle_turn <= not idle_turn;
                 if idle_turn then
