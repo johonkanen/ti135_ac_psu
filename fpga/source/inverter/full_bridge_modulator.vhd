@@ -35,20 +35,7 @@ architecture rtl of full_bridge_modulator is
     signal dsp_in  : dsp_in_record := init_fixed_dsp_in(32);
     signal dsp_out : dsp_out_record;
 
-
-    -- the ports' records by the names used here
-    signal modulation_requested : boolean;
-    signal period : dhb_count;
-    signal duty : fixed_number;
-    signal modulation_ready : boolean;
-    signal switch_times : fb_switch_times;
-
 begin
-
-    modulation_requested <= modulator_in.modulation_requested;
-    period <= modulator_in.period;
-    duty <= modulator_in.duty;
-    modulator_out <= (modulation_ready => modulation_ready, switch_times => switch_times);
 
     u_fixed_dsp : entity work.fixed_dsp(rtl)
     generic map(g_pre_add_register => false, g_product_register => true)
@@ -58,15 +45,15 @@ begin
     begin
         if rising_edge(clock) then
             init_fixed_dsp(dsp_in);
-            modulation_ready <= false;
-            if modulation_requested then
-                add(dsp_in, a => limit_duty(duty), b => to_signed(period, 32), c => to_signed(0, 64));
+            modulator_out.modulation_ready <= false;
+            if modulator_in.modulation_requested then
+                add(dsp_in, a => limit_duty(modulator_in.duty), b => to_signed(modulator_in.period, 32), c => to_signed(0, 64));
             end if;
             if dsp_out.ready_with_1 = '1' then
                 -- 20 fractional bits off: whole counts
-                switch_times     <= (period => period,
+                modulator_out.switch_times     <= (period => modulator_in.period,
                                      leg1_off => to_integer(shift_right(dsp_out.result, fixed_radix)(16 downto 0)));
-                modulation_ready <= true;
+                modulator_out.modulation_ready <= true;
             end if;
         end if;
     end process;

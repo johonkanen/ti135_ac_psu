@@ -24,29 +24,16 @@ entity dhb_modulator is
 end entity dhb_modulator;
 
 architecture rtl of dhb_modulator is
-    -- the ports' records by the names used here
-    signal modulation_requested : boolean;
-    signal period : dhb_count;
-    signal phase : dhb_phase;
-    signal max_phase : dhb_count;
-    signal modulation_ready : boolean;
-    signal switch_times : dhb_switch_times;
 
 begin
-
-    modulation_requested <= modulator_in.modulation_requested;
-    period <= modulator_in.period;
-    phase <= modulator_in.phase;
-    max_phase <= modulator_in.max_phase;
-    modulator_out <= (modulation_ready => modulation_ready, switch_times => switch_times);
 
     process(clock)
     begin
         if rising_edge(clock) then
-            modulation_ready <= false;
-            if modulation_requested then
-                switch_times     <= get_switch_times(period, limit_phase(phase, period, max_phase));
-                modulation_ready <= true;
+            modulator_out.modulation_ready <= false;
+            if modulator_in.modulation_requested then
+                modulator_out.switch_times     <= get_switch_times(modulator_in.period, limit_phase(modulator_in.phase, modulator_in.period, modulator_in.max_phase));
+                modulator_out.modulation_ready <= true;
             end if;
         end if;
     end process;

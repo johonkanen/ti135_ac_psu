@@ -49,29 +49,13 @@ architecture rtl of full_bridge is
     signal modulator_in  : full_bridge_modulator_in_record := full_bridge_modulator_in_init;
     signal modulator_out : full_bridge_modulator_out_record;
 
-    -- the ports' records by the names used here
-    signal enable : boolean;
-    signal period : dhb_count;
-    signal duty : fixed_number;
-    signal deadtime : dhb_count;
-    signal leg1 : dhb_leg_gates;
-    signal leg2 : dhb_leg_gates;
-    signal period_start : boolean;
-    signal sample : boolean;
-
 begin
 
-    enable <= bridge_in.enable;
-    period <= bridge_in.period;
-    duty <= bridge_in.duty;
-    deadtime <= bridge_in.deadtime;
-    bridge_out <= (leg1 => leg1, leg2 => leg2, period_start => period_start, sample => sample);
+    bridge_out.leg1      <= gates(0);
+    bridge_out.leg2      <= gates(1);
+    deadtimes <= (bridge_in.deadtime, bridge_in.deadtime);
 
-    leg1      <= gates(0);
-    leg2      <= gates(1);
-    deadtimes <= (deadtime, deadtime);
-
-    modulator_in <= (modulation_requested => modulation_requested, period => period, duty => duty);
+    modulator_in <= (modulation_requested => modulation_requested, period => bridge_in.period, duty => bridge_in.duty);
     u_modulator : entity work.full_bridge_modulator
     port map(clock, modulator_in, modulator_out);
     modulation_ready <= modulator_out.modulation_ready;
@@ -79,16 +63,16 @@ begin
 
     -- the shared carrier, the output bridge's times as two legs' (to_carrier_times); its modulator computes with a
     -- fixed_dsp: asked 8 clocks before a period ends
-    carrier_in <= (enable => enable, switch_times => to_carrier_times(switch_times));
+    carrier_in <= (enable => bridge_in.enable, switch_times => to_carrier_times(switch_times));
     u_carrier : entity work.bridge_carrier
     generic map(g_request_clocks => 8, g_minimum_period => 16)
     port map(clock, carrier_in, carrier_out);
     modulation_requested <= carrier_out.modulation_requested;
-    period_start         <= carrier_out.period_start;
-    sample               <= carrier_out.sample;
+    bridge_out.period_start         <= carrier_out.period_start;
+    bridge_out.sample               <= carrier_out.sample;
     state                <= carrier_out.bridge_state;
 
-    deadtime_in <= (enable => enable, leg_enable => "11", bridge_state => state, deadtime => deadtimes);
+    deadtime_in <= (enable => bridge_in.enable, leg_enable => "11", bridge_state => state, deadtime => deadtimes);
     u_deadtime : entity work.dhb_deadtime
     port map(clock, deadtime_in, deadtime_out);
     gates <= deadtime_out.gates;

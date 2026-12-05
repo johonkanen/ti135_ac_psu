@@ -46,24 +46,11 @@ architecture rtl of voltage_modulator is
     signal limited_r : boolean := false;
     signal ready_r   : boolean := false;
 
-    -- the ports' records by the names used here
-    signal request : boolean;
-    signal voltage_reference : fixed_number;
-    signal dc_voltage : fixed_number;
-    signal duty : fixed_number;
-    signal limited : boolean;
-    signal ready : boolean;
-
 begin
 
-    request <= modulator_in.request;
-    voltage_reference <= modulator_in.voltage_reference;
-    dc_voltage <= modulator_in.dc_voltage;
-    modulator_out <= (duty => duty, limited => limited, ready => ready);
-
-    duty    <= duty_r;
-    limited <= limited_r;
-    ready   <= ready_r;
+    modulator_out.duty    <= duty_r;
+    modulator_out.limited <= limited_r;
+    modulator_out.ready   <= ready_r;
 
     u_divider : entity work.lut_divider
     generic map(g_quotient_radix => fixed_radix)
@@ -76,9 +63,9 @@ begin
             init_lut_divider(divider_in);
             ready_r <= false;
 
-            if request then
-                request_lut_division(divider_in, voltage_reference, dc_voltage);
-                no_dc <= dc_voltage < min_dc_voltage;
+            if modulator_in.request then
+                request_lut_division(divider_in, modulator_in.voltage_reference, modulator_in.dc_voltage);
+                no_dc <= modulator_in.dc_voltage < min_dc_voltage;
             end if;
 
             if divider_out.ready_with_1 = '1' then

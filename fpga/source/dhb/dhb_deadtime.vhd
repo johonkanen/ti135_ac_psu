@@ -32,40 +32,27 @@ architecture rtl of dhb_deadtime is
     signal state           : std_logic_vector(0 to 1) := "00";   -- the state being timed
     signal since_change    : count_array := (others => 0);       -- clocks since it began
 
-    -- the ports' records by the names used here
-    signal enable : boolean;
-    signal leg_enable : std_logic_vector(0 to 1);
-    signal bridge_state : dhb_bridge_state;
-    signal deadtime : dhb_count_array;
-    signal gates : dhb_gates;
-
 begin
 
-    enable <= deadtime_in.enable;
-    leg_enable <= deadtime_in.leg_enable;
-    bridge_state <= deadtime_in.bridge_state;
-    deadtime <= deadtime_in.deadtime;
-    deadtime_out <= (gates => gates);
-
-    gates <= (primary   => (high => high_on(primary),   low => low_on(primary)),
+    deadtime_out.gates <= (primary   => (high => high_on(primary),   low => low_on(primary)),
               secondary => (high => high_on(secondary), low => low_on(secondary)));
 
     process(clock)
     begin
         if rising_edge(clock) then
             for leg in 0 to 1 loop
-                if not enable or leg_enable(leg) = '0' then
+                if not deadtime_in.enable or deadtime_in.leg_enable(leg) = '0' then
                     high_on(leg)      <= '0';
                     low_on(leg)       <= '0';
-                    state(leg)        <= bridge_state(leg);
+                    state(leg)        <= deadtime_in.bridge_state(leg);
                     since_change(leg) <= 0;
-                elsif bridge_state(leg) /= state(leg) then
+                elsif deadtime_in.bridge_state(leg) /= state(leg) then
                     -- the state changed: the conducting switch off now, the time from here
                     high_on(leg)      <= '0';
                     low_on(leg)       <= '0';
-                    state(leg)        <= bridge_state(leg);
+                    state(leg)        <= deadtime_in.bridge_state(leg);
                     since_change(leg) <= 0;
-                elsif since_change(leg) + 1 >= deadtime(leg) then
+                elsif since_change(leg) + 1 >= deadtime_in.deadtime(leg) then
                     -- the dead time has passed: the switch of the state on
                     high_on(leg) <= state(leg);
                     low_on(leg)  <= not state(leg);

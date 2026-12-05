@@ -41,63 +41,44 @@ architecture rtl of dhb_precharge is
     signal ramp_count      : dhb_count := 0;     -- periods since the last ramp step
     signal stalled         : natural range 0 to 2**24-1 := 0;   -- periods at deadtime_final
 
-    -- the ports' records by the names used here
-    signal start : boolean;
-    signal stop : boolean;
-    signal period_start : boolean;
-    signal primary_voltage : integer;
-    signal secondary_voltage : integer;
-    signal settings : dhb_precharge_settings;
-    signal deadtime : dhb_count;
-    signal leg_enable : std_logic_vector(0 to 1);
-    signal state : dhb_precharge_state;
-
 begin
 
-    start <= precharge_in.start;
-    stop <= precharge_in.stop;
-    period_start <= precharge_in.period_start;
-    primary_voltage <= precharge_in.primary_voltage;
-    secondary_voltage <= precharge_in.secondary_voltage;
-    settings <= precharge_in.settings;
-    precharge_out <= (deadtime => deadtime, leg_enable => leg_enable, state => state);
-
-    deadtime   <= dt;
-    state      <= phase_of_charge;
-    leg_enable <= "10" when phase_of_charge = charging or phase_of_charge = charged else "00";
+    precharge_out.deadtime   <= dt;
+    precharge_out.state      <= phase_of_charge;
+    precharge_out.leg_enable <= "10" when phase_of_charge = charging or phase_of_charge = charged else "00";
 
     process(clock)
     begin
         if rising_edge(clock) then
-            if stop then
+            if precharge_in.stop then
                 phase_of_charge <= idle;
             else
                 case phase_of_charge is
                     when idle | failed =>
-                        if start then
+                        if precharge_in.start then
                             phase_of_charge <= charging;
-                            dt              <= settings.deadtime_start;
+                            dt              <= precharge_in.settings.deadtime_start;
                             ramp_count      <= 0;
                             stalled         <= 0;
                         end if;
 
                     when charging =>
-                        if period_start then
-                            if secondary_voltage >= primary_voltage - settings.margin then
+                        if precharge_in.period_start then
+                            if precharge_in.secondary_voltage >= precharge_in.primary_voltage - precharge_in.settings.margin then
                                 phase_of_charge <= charged;
-                            elsif dt <= settings.deadtime_final then
+                            elsif dt <= precharge_in.settings.deadtime_final then
                                 -- the pulses are at full width and the voltage is not there
-                                if stalled >= settings.timeout_periods then
+                                if stalled >= precharge_in.settings.timeout_periods then
                                     phase_of_charge <= failed;
                                 else
                                     stalled <= stalled + 1;
                                 end if;
-                            elsif ramp_count + 1 >= settings.ramp_periods then
+                            elsif ramp_count + 1 >= precharge_in.settings.ramp_periods then
                                 ramp_count <= 0;
-                                if dt - settings.deadtime_final > settings.ramp_step then
-                                    dt <= dt - settings.ramp_step;
+                                if dt - precharge_in.settings.deadtime_final > precharge_in.settings.ramp_step then
+                                    dt <= dt - precharge_in.settings.ramp_step;
                                 else
-                                    dt <= settings.deadtime_final;
+                                    dt <= precharge_in.settings.deadtime_final;
                                 end if;
                             else
                                 ramp_count <= ramp_count + 1;
