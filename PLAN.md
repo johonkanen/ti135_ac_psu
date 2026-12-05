@@ -504,9 +504,10 @@ first installation and for looking at a start that fails.
 - The golden image (`fpga/tz100_soc/images/golden_update.bin`, the header's role 0 and the build's version): taken
   only when the card runs that same build as its application image, both from committed sources. Golden and
   application are one design, so the golden image written has been seen working on this card.
-- The boot code (`linux/output/images/boot_update.bin`: OpenSBI and U-Boot): nothing of it can be tried by psud.
-  Before a new U-Boot is written, start it once from the running one (console: load u-boot.bin to 0x02040000
-  over TFTP, `go 0x02040000`) and let it boot Linux.
+- The boot code (`linux/output/images/boot_update.bin`: OpenSBI and U-Boot): nothing of it can be tried by psud,
+  and nothing need be (the user, 2026-12-05): a boot code that does not start costs a JTAG session, as any card
+  that does not start does. It can be tried beforehand from the console if one is at hand (u-boot.bin to
+  0x02040000 over TFTP, `go 0x02040000`).
 - Both through the update page (a confirmation first) or `curl --data-binary @file http://card/update`.
 - Done 2026-12-05 on the card: a golden image labelled as another build refused; the golden image of the running
   build (b0289b1) written in 32 s, the partition's checksum the file's, a second upload "already in the flash";
