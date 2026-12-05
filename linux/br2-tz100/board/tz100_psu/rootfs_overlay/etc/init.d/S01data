@@ -1,6 +1,6 @@
 #!/bin/sh
 # The data partition (eMMC p3, genimage.cfg) on /data: psud's settings and calibration (/var/lib/psud links to
-# /data/psud) and RAUC's status, kept across updates of the root slots. Formatted on the first boot (the eMMC
+# /data/psud), the SSH server's host keys (/etc/dropbear links to /data/dropbear) and RAUC's status, kept across updates of the root slots. Formatted on the first boot (the eMMC
 # image leaves it empty); checked before it is mounted.
 
 DEV=/dev/mmcblk0p3
@@ -15,7 +15,8 @@ start)
 	fi
 	fsck.ext4 -p "$DEV" > /dev/null 2>&1
 	mount -t ext4 -o noatime "$DEV" /data || { echo "FAIL"; exit 1; }
-	mkdir -p /data/psud /data/rauc
+	mkdir -p /data/psud /data/rauc /data/dropbear
+	chmod 700 /data/dropbear
 	echo "OK"
 	;;
 stop)

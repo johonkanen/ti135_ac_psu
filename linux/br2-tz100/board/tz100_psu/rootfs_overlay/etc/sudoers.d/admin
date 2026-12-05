@@ -1,0 +1,2 @@
+# the maintenance login (users.table): everything, without a password
+admin ALL=(ALL) NOPASSWD: ALL

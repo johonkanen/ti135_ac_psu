@@ -1,0 +1,10 @@
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<!-- the card's pages, announced on the LAN (mDNS service discovery): psud on port 80 -->
+<service-group>
+  <name replace-wildcards="yes">%h AC PSU</name>
+  <service>
+    <type>_http._tcp</type>
+    <port>80</port>
+  </service>
+</service-group>

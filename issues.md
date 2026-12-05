@@ -62,6 +62,8 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
 - The card is on the LAN (DHCP, 192.168.1.248); WSL is NAT but reaches the card. Files for U-Boot come from a
   read-only TFTP server under Windows Python (`%TEMP%\tz100_tftpd.py`, started by `%TEMP%\tz100_tftpd_start.ps1`,
   serving `%TEMP%\tz100_tftp`, PC 192.168.1.175).
+- The card's address: `bringup/find_card.sh` (mDNS name `tz100-psu.local`, else a scan); from Windows the name
+  works directly (`http://tz100-psu.local/`). SSH: `ssh admin@tz100-psu.local` (password admin, `sudo` for root).
 - Console tools in `bringup/console/`: `conlog.py` (run in the background), `con.sh 'cmd' ...`, `reload.sh`.
 - Updates from the PC: `curl -X POST --data-binary @linux/output/images/update.raucb http://192.168.1.248/update`
   (or `fpga/tz100_soc/images/application_update.bin`); then a request within 180 s confirms it.

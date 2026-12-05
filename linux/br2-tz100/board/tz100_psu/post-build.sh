@@ -7,6 +7,7 @@
 #                                  the FPGA application image built with this Linux (fpga/tz100_soc/images), if there
 #                                  is one: psud installs it into the SPI flash when it differs from the one there
 #   /var/lib/psud -> /data/psud    psud's settings on the data partition (S01data), kept across updates
+#   /etc/dropbear -> /data/dropbear  the SSH server's host keys, likewise
 set -e
 BOARD_DIR="$(dirname "$0")"
 REPO="$(realpath "$BOARD_DIR/../../../..")"
@@ -23,6 +24,13 @@ if [ -f "$FPGA" ]; then
 else
     echo "post-build: WARNING: no $FPGA (fpga/tz100_soc/build.sh): no FPGA image in the root filesystem"
 fi
+
+# sudo reads its rules only from files nobody else can write (git keeps no such mode)
+chmod 0440 "$TARGET_DIR/etc/sudoers.d/admin"
+
+# dropbear's host keys on the data partition: the same host after an update to the other slot
+rm -rf "$TARGET_DIR/etc/dropbear"
+ln -s /data/dropbear "$TARGET_DIR/etc/dropbear"
 
 rm -rf "$TARGET_DIR/var/lib/psud"
 ln -s /data/psud "$TARGET_DIR/var/lib/psud"

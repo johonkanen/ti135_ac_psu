@@ -429,3 +429,53 @@ Linux: measured on the card, an FPGA upload is back with the network in about 30
    recalibrate the measurements (baseboard revision to be confirmed).
 5. The Ti60's open items that remain (OPEN_ITEMS.md: boost peak current cutoff, measurement noise, output start
    offset, iac_out offset).
+
+## Maintenance access, finding the card, a larger scope ring (plan, 2026-12-05)
+
+Asked for by the user on 2026-12-05, in this order (the first two are one Linux update, the third needs an FPGA
+image too).
+
+### 1. SSH
+
+- A user `admin`, password `admin` (the user's choice: a prototype on a bench network; not for a card anywhere
+  else), with `sudo` for everything without a password. root keeps its password-less console login and no SSH
+  login (dropbear refuses an empty password).
+- dropbear's host keys on the data partition (/etc/dropbear -> /data/dropbear), so that the card is the same host
+  after an update to the other slot.
+- Check: `ssh admin@card`, `sudo -n true`, `scp`; the host key the same after an update.
+- Done 2026-12-05: all of the above checked on the card (the host key the same after an update to the other
+  slot); gesftpserver added for today's `scp` and `sftp`, which want an SFTP server.
+
+### 2. Finding the card
+
+The card's address is the LAN's DHCP server's choice and has changed between boots (.244, .248, .249, .250).
+- mDNS: avahi-daemon (no D-Bus) answers for `tz100-psu.local` and announces the pages as an HTTP service. Windows
+  resolves .local names itself; WSL behind its NAT does not hear multicast, so from WSL the name is asked through
+  Windows.
+- `bringup/find_card.sh`: prints the card's address: the mDNS name first, else a scan of the PC's /24 for psud's
+  /system (the hostname in it). The other bring-up tools take the address from it.
+- The system page already shows the address, MAC and hostname; the console (`ip addr`) always works.
+- Check: `ping tz100-psu.local` from Windows, `find_card.sh` from WSL, after a reboot with a new lease.
+- Done 2026-12-05. The efinix_tse driver cleared the interface's multicast flag, so avahi ignored eth0: patch
+  0008 keeps it. From Windows the name resolves, pings and serves the pages; `find_card.sh` takes 3 s by the
+  name, 7 s by the scan.
+
+### 3. A scope ring past 64 MB
+
+Now: 64 MB (4 M records of eight int16) from the 96 MB contiguous area, written by the scope's DMA in its direct
+mode with self restart; its byte count is 26 bits, so one transfer is 64 MB at most.
+- The scope's DMA in linked list mode (gen_ips.py `CH0_SGMode`): a circular chain of descriptors of 64 MB each,
+  in memory psud gives it. The DMA stops at a descriptor still marked completed (as the Ethernet's receive DMA
+  does), so psud re-arms each descriptor behind the capture, from its capture thread and the stream's loop.
+- Size: 512 MB as the target (8 descriptors, 32 M records: 4.4 s at 7.35 MS/s, 32 s at 1 MS/s), half of the
+  card's RAM, from a contiguous area made that much larger (reusable: Linux keeps movable pages there until psud
+  takes it at its start). To be settled by what the allocation gives at boot; psud takes the largest power of two
+  of descriptors it gets and reports it.
+- FPGA: the scope's record counters and `g_deep_records` wide enough for the ring (register 12, the start record,
+  and 22, the records written), the ring's size a register psud writes instead of a generic if the scope allows.
+- psud: `RING_RECORDS` and the stream ring from the ring it got; captures up to the ring less the padding; the
+  pages' maximum length from psud's hello.
+- Check: a capture of the whole ring with the counter source continuous through it; the stream at 117 MB/s for a
+  minute with re-arming (no overrun, every record in place); a deliberate stall of the client longer than the
+  old ring's 0.55 s that the larger ring rides through.
+

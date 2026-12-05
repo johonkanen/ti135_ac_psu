@@ -1,0 +1,4 @@
+# The card's users besides root (Buildroot's makeusers table: name uid group gid password home shell groups comment).
+# admin / admin for SSH: the user's choice for a prototype on a bench network (PLAN.md). root has no password and so
+# no SSH login (dropbear refuses it), only the console's; admin has sudo for everything (rootfs_overlay/etc/sudoers.d).
+admin -1 admin -1 =admin /home/admin /bin/sh - The card's maintenance login

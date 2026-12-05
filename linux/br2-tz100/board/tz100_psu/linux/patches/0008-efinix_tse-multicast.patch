@@ -1,0 +1,18 @@
+efinix_tse: multicast
+
+The interface keeps IFF_MULTICAST, so that mDNS (avahi) answers for the card's name on it.
+
+--- a/drivers/net/ethernet/efinix/efinix_tse.c	2026-12-05 13:20:02.040073822 +0200
++++ b/drivers/net/ethernet/efinix/efinix_tse.c	2026-12-05 13:20:02.049480953 +0200
+@@ -1346,7 +1346,10 @@
+ 	platform_set_drvdata(pdev, ndev);
+ 
+ 	SET_NETDEV_DEV(ndev, &pdev->dev);
+-	ndev->flags &= ~IFF_MULTICAST;
++	/*
++	 * Multicast stays on (the driver had it cleared): mDNS needs it, the card is found by its name. A group
++	 * joined makes the MAC promiscuous (tsemac_set_multicast_list), which it is on this card anyway.
++	 */
+ 	ndev->netdev_ops = &tsemac_netdev_ops;
+ 	ndev->ethtool_ops = &tsemac_ethtool_ops;
+ 
