@@ -79,6 +79,7 @@ SOURCES = [
     "../source/hVHDL_microprogram_processor/rtl/microprogram_core.vhd",
     "../source/hVHDL_microprogram_processor/rtl/arch_fixed_mult_add.vhd",
     "../source/control/output_control_program_pkg.vhd",
+    "../source/control/boost_step_pkg.vhd",
     "../source/control/output_control_processor.vhd",
     "../source/inverter/full_bridge_modulator_pkg.vhd",
     "../source/inverter/full_bridge_modulator.vhd",

@@ -8,6 +8,7 @@ library ieee;
     use work.output_voltage_control_pkg.all;
     use work.output_bridge_pkg.all;
     use work.output_control_program_pkg.all;
+    use work.boost_step_pkg.all;
     use work.multi_port_ram_pkg.all;
     use work.dual_port_ram_pkg.all;
     use work.microinstruction_pkg.all;
@@ -32,7 +33,7 @@ library ieee;
 -- observer step resets it: its integrals cleared, du's filter at the observer's du.
 --
 -- The input boost's voltage control (input_boost_control's) shares the core: a step, or at its
--- start a reset, at each boost_request, its inputs held by the boost until its next request; run
+-- start a reset, at each boost_step.request, its inputs held by the boost until its next request; run
 -- when the core is free, the observer's steps first. Its results come with boost_ready.
 --
 -- The inputs and the bus's coefficient writes go to the data RAM through the core's external
@@ -105,27 +106,9 @@ entity output_control_processor is
         -- ampere (+-128 A): the observer's 0 i, 1 v, 2 du, 3 iload; the control's 0 i_ref, 1 u_ref
         observer_probes : out scope_sample_array(0 to 3);
         control_probes  : out scope_sample_array(0 to 1);
-        -- the input boost's control: a step at each request (with boost_reset its reset); the
-        -- link's readings' sum and count over the period, its reference, the reference's ramp
-        -- (V/ms), d_max / 2, the PI's gains (24 fractional bits: duty/V, duty/V a period), the
-        -- reference's prefilter (24: its share of a period's difference)
-        boost_request   : in boolean := false;
-        boost_reset     : in boolean := false;
-        boost_v_sum     : in fixed_number := fixed_zero;
-        boost_count     : in natural range 0 to boost_max_readings := 0;
-        boost_v_ref     : in fixed_number := fixed_zero;
-        boost_ramp      : in fixed_number := fixed_zero;
-        boost_d_half    : in fixed_number := fixed_zero;
-        boost_kp        : in signed(31 downto 0) := (others => '0');
-        boost_ki        : in signed(31 downto 0) := (others => '0');
-        boost_alpha     : in signed(31 downto 0) := (others => '0');
-        -- its results, all of a step's written by its ready: the duty, the on time in half
-        -- clocks, the reference as ramped, the link's mean
-        boost_ready     : out boolean;
-        boost_duty      : out fixed_number;
-        boost_on_half   : out fixed_number;
-        boost_target    : out fixed_number;
-        boost_v         : out fixed_number
+        -- the input boost's control (boost_step_pkg): a step at each request, its results by their ready
+        boost_step      : in boost_step_request_record := boost_step_request_init;
+        boost_result    : out boost_step_result_record
     );
 end entity output_control_processor;
 
@@ -281,11 +264,7 @@ begin
 
     u_ref <= u_ref_r;
     ready <= ready_r;
-    boost_ready   <= boost_ready_r;
-    boost_duty    <= b_duty;
-    boost_on_half <= b_on_half;
-    boost_target  <= b_target;
-    boost_v       <= b_v;
+    boost_result <= (ready => boost_ready_r, duty => b_duty, on_half => b_on_half, target => b_target, v => b_v);
     observer_probes <= (to_probe_scaled(i_estimate, fixed_radix - 8), to_probe_scaled(v_estimate, fixed_radix - 6),
                         to_probe_scaled(du, fixed_radix - 6), to_probe_scaled(iload, fixed_radix - 8));
     control_probes  <= (to_probe_scaled(i_ref, fixed_radix - 8), to_probe_scaled(u_ref_r, fixed_radix - 6));
@@ -414,9 +393,9 @@ begin
             init_mproc(mproc_in);
             ready_r <= false;
             boost_ready_r <= false;
-            if boost_request then
+            if boost_step.request then
                 boost_pending   <= true;
-                boost_resetting <= boost_reset;
+                boost_resetting <= boost_step.reset;
             end if;
             observer_active := observer_enable(0) = '1';
             control_active  := control_enable(0) = '1' and closed_loop;
@@ -557,15 +536,15 @@ begin
                     elsif boost_pending then
                         -- the boost's step (or reset), its inputs as the boost holds them
                         boost_pending <= false;
-                        inputs(0) <= to_program(boost_v_sum);
-                        inputs(1) <= reciprocal(boost_count);
-                        inputs(2) <= one_if(boost_count > 0);
-                        inputs(3) <= to_program(boost_v_ref);
-                        inputs(4) <= to_program(boost_ramp);
-                        inputs(5) <= to_program(boost_d_half);
-                        inputs(6) <= coefficient_to_program(boost_kp);
-                        inputs(7) <= coefficient_to_program(boost_ki);
-                        inputs(8) <= coefficient_to_program(boost_alpha);
+                        inputs(0) <= to_program(boost_step.v_sum);
+                        inputs(1) <= reciprocal(boost_step.count);
+                        inputs(2) <= one_if(boost_step.count > 0);
+                        inputs(3) <= to_program(boost_step.v_ref);
+                        inputs(4) <= to_program(boost_step.ramp);
+                        inputs(5) <= to_program(boost_step.d_half);
+                        inputs(6) <= coefficient_to_program(boost_step.kp);
+                        inputs(7) <= coefficient_to_program(boost_step.ki);
+                        inputs(8) <= coefficient_to_program(boost_step.alpha);
                         input_count <= 9;
                         input_index <= 0;
                         client      <= boost;

@@ -9,7 +9,7 @@ library ieee;
     use work.dhb_modulator_pkg.all;
     use work.fixed_format_pkg.all;
     use work.scaler_channels_pkg.all;
-    use work.output_control_program_pkg.boost_max_readings;
+    use work.boost_step_pkg.all;
 
 -- The AC in/out power supply's logic, as ti60_ac_inout_psu's tsemac_soc_top.vhd has it, without the Ti60's SoC,
 -- HyperRAM and Ethernet: on the Tz100 card the hard RISC-V runs Linux and the
@@ -126,11 +126,8 @@ architecture rtl of psu_core is
     signal bus_from_boost       : fpga_interconnect_record := init_fpga_interconnect;
     signal boost_leg1, boost_leg2 : dhb_leg_gates;
     signal boost_probe          : scope_sample;
-    signal boost_request, boost_reset, boost_ready : boolean;
-    signal boost_v_sum, boost_v_ref, boost_ramp, boost_d_half : fixed_number;
-    signal boost_count          : natural range 0 to boost_max_readings;
-    signal boost_kp, boost_ki, boost_alpha : signed(31 downto 0);
-    signal boost_duty, boost_on_half, boost_target, boost_v : fixed_number;
+    signal boost_step           : boost_step_request_record;
+    signal boost_result         : boost_step_result_record;
     signal boost_running        : boolean;
     signal bus_from_lcd         : fpga_interconnect_record := init_fpga_interconnect;
     signal bus_from_touch       : fpga_interconnect_record := init_fpga_interconnect;
@@ -370,21 +367,8 @@ begin
         ,at_reference   => boost_at_reference
         ,leg1           => boost_leg1
         ,leg2           => boost_leg2
-        ,request        => boost_request
-        ,reset          => boost_reset
-        ,v_sum          => boost_v_sum
-        ,v_count        => boost_count
-        ,v_ref          => boost_v_ref
-        ,ramp           => boost_ramp
-        ,d_half         => boost_d_half
-        ,kp             => boost_kp
-        ,ki             => boost_ki
-        ,alpha          => boost_alpha
-        ,ready          => boost_ready
-        ,duty_in        => boost_duty
-        ,on_half        => boost_on_half
-        ,target_in      => boost_target
-        ,v_mean_in      => boost_v
+        ,step           => boost_step
+        ,step_result    => boost_result
         ,probe          => boost_probe
     );
 
@@ -509,21 +493,8 @@ begin
         ,ready          => control_ready
         ,observer_probes => observer_probes
         ,control_probes  => control_probes
-        ,boost_request   => boost_request
-        ,boost_reset     => boost_reset
-        ,boost_v_sum     => boost_v_sum
-        ,boost_count     => boost_count
-        ,boost_v_ref     => boost_v_ref
-        ,boost_ramp      => boost_ramp
-        ,boost_d_half    => boost_d_half
-        ,boost_kp        => boost_kp
-        ,boost_ki        => boost_ki
-        ,boost_alpha     => boost_alpha
-        ,boost_ready     => boost_ready
-        ,boost_duty      => boost_duty
-        ,boost_on_half   => boost_on_half
-        ,boost_target    => boost_target
-        ,boost_v         => boost_v
+        ,boost_step      => boost_step
+        ,boost_result    => boost_result
     );
     output_inu_leg1_hi     <= output_leg1.high;
     output_inu_leg1_low    <= output_leg1.low;

@@ -11,6 +11,7 @@ context vunit_lib.vunit_context;
     use work.dhb_modulator_pkg.all;
     use work.scaler_channels_pkg.all;
     use work.scope_pkg.all;
+    use work.boost_step_pkg.all;
     use work.input_boost_model_pkg.all;
     use work.input_boost_plant_pkg.all;
 
@@ -60,6 +61,8 @@ architecture vunit_simulation of input_boost_control_tb is
     signal probe : scope_sample;
 
     -- the boost's link to the core, the core's output side tied off
+    signal b_step   : boost_step_request_record := boost_step_request_init;
+    signal b_result : boost_step_result_record := boost_step_result_init;
     signal b_request, b_reset, b_ready : boolean := false;
     signal b_v_sum, b_v_ref, b_ramp, b_d_half : fixed_number := fixed_zero;
     signal b_count : natural range 0 to 8 := 0;
@@ -87,13 +90,19 @@ architecture vunit_simulation of input_boost_control_tb is
 
 begin
 
+    -- the step's records by the names the checks use
+    b_request <= b_step.request;  b_reset <= b_step.reset;  b_v_sum <= b_step.v_sum;  b_count <= b_step.count;
+    b_v_ref <= b_step.v_ref;  b_ramp <= b_step.ramp;  b_d_half <= b_step.d_half;
+    b_kp <= b_step.kp;  b_ki <= b_step.ki;  b_alpha <= b_step.alpha;
+    b_ready <= b_result.ready;  b_duty <= b_result.duty;  b_on_half <= b_result.on_half;
+    b_target <= b_result.target;  b_v <= b_result.v;
+
     clock <= not clock after 4 ns;
 
     dut : entity work.input_boost_control
     generic map(g_base_address => base)
     port map(clock, bus_in, bus_from_boost, scaled, scaled_ready, scaled_channel, trip, inhibit, running,
-             start_in, at_reference, leg1, leg2, b_request, b_reset, b_v_sum, b_count, b_v_ref, b_ramp, b_d_half, b_kp, b_ki, b_alpha,
-             b_ready, b_duty, b_on_half, b_target, b_v, probe);
+             start_in, at_reference, leg1, leg2, b_step, b_result, probe);
 
     core : entity work.output_control_processor
     generic map(g_observer_address => 1160, g_control_address => 1180,
@@ -102,11 +111,7 @@ begin
              run => false, u => fixed_zero, closed_loop => false, v_ref => fixed_zero, period_start => false,
              u_ref => u_ref, ready => control_ready, observer_probes => observer_probes,
              control_probes => control_probes,
-             boost_request => b_request, boost_reset => b_reset, boost_v_sum => b_v_sum,
-             boost_count => b_count, boost_v_ref => b_v_ref, boost_ramp => b_ramp,
-             boost_d_half => b_d_half, boost_kp => b_kp, boost_ki => b_ki, boost_alpha => b_alpha,
-             boost_ready => b_ready, boost_duty => b_duty, boost_on_half => b_on_half,
-             boost_target => b_target, boost_v => b_v);
+             boost_step => b_step, boost_result => b_result);
 
     bus_out <= bus_from_boost when bus_from_boost /= init_fpga_interconnect else bus_from_core;
 

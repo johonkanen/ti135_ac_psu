@@ -7,6 +7,7 @@ library ieee;
     use work.dhb_modulator_pkg.all;
     use work.output_bridge_pkg.all;
     use work.output_control_program_pkg.boost_max_readings;
+    use work.boost_step_pkg.all;
     use work.scaler_channels_pkg.all;
     use work.scope_pkg.all;
 
@@ -99,23 +100,9 @@ entity input_boost_control is
         at_reference   : out boolean;
         leg1           : out dhb_leg_gates;
         leg2           : out dhb_leg_gates;
-        -- to output_control_processor's boost inputs, held until the next request
-        request        : out boolean;
-        reset          : out boolean;
-        v_sum          : out fixed_number;
-        v_count        : out natural range 0 to boost_max_readings;
-        v_ref          : out fixed_number;
-        ramp           : out fixed_number;
-        d_half         : out fixed_number;
-        kp             : out signed(31 downto 0);
-        ki             : out signed(31 downto 0);
-        alpha          : out signed(31 downto 0);
-        -- from its boost outputs
-        ready          : in boolean;
-        duty_in        : in fixed_number;
-        on_half        : in fixed_number;
-        target_in      : in fixed_number;
-        v_mean_in      : in fixed_number;
+        -- the PI's steps on output_control_processor and their results (boost_step_pkg)
+        step           : out boost_step_request_record;
+        step_result    : in boost_step_result_record;
         -- scope lanes: 4 running, 5 the switch on, 6 leg 1 switching (the input reversed; only
         -- while running, so the lanes rise from 0 at a start)
         probe          : out scope_sample
@@ -180,7 +167,23 @@ architecture rtl of input_boost_control is
     signal duty, target, v_mean : fixed_number := fixed_zero;
     signal over_count : natural range 0 to over_in_a_row := 0;    -- readings above the stop in a row
 
+    -- the step's request and results (the ports' records), by their names here
+    signal request, reset : boolean := false;
+    signal v_sum, v_ref, ramp, d_half : fixed_number := fixed_zero;
+    signal v_count : natural range 0 to boost_max_readings := 0;
+    signal kp, ki, alpha : signed(31 downto 0) := (others => '0');
+    signal ready : boolean;
+    signal duty_in, on_half, target_in, v_mean_in : fixed_number;
+
 begin
+
+    step <= (request => request, reset => reset, v_sum => v_sum, count => v_count, v_ref => v_ref, ramp => ramp,
+             d_half => d_half, kp => kp, ki => ki, alpha => alpha);
+    ready     <= step_result.ready;
+    duty_in   <= step_result.duty;
+    on_half   <= step_result.on_half;
+    target_in <= step_result.target;
+    v_mean_in <= step_result.v;
 
     running_out <= running;
     at_reference <= running and not first and abs(target - signed(v_ref_r)) < to_fixed(0.01)
