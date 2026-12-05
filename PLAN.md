@@ -321,6 +321,13 @@ Progress (2026-12-05):
     one through 44.9 million records), and at 63.5 and 15.9 MB/s;
   - asked for 125 MB/s (more than the wire carries): 117.4 MB/s for 9 s, then the overrun ends the stream.
   psud's log line of a stream says how it was sent ("sent by reference") and where its time went.
+  - Found in a review the same evening: sent by reference, a message is read from the ring only when TCP sends
+    it, and the socket holds up to 4 MB that way. A client stalled for longer than the ring holds was sent that
+    much of newer samples as old ones before the stream ended "overrun" (seen: the counter broken 4 MB before the
+    end). psud now looks at the oldest record the socket still holds (SIOCOUTQ) before every send and every
+    20 ms while one waits, and drops the connection with all it holds (a reset) when the capture comes within
+    4 MB of it. Checked: a 6 s stall at 100 MB/s ends in a reset with every record received in place, a 3 s one
+    costs nothing, a minute at 117 MB/s as before.
 - Freezes of the card on the morning of 2026-12-05 (dead console, JTAG alive, at random points of the boot, sooner
   with more cores busy): the bench supply at its current limit, as efinix_soc_board/BRINGUP.md had found on
   2026-12-03. `stress-ng --vm 4 --vm-bytes 150M --verify` reproduced it in minutes; with the limit raised it passes.

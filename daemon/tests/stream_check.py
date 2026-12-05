@@ -1,6 +1,6 @@
 # stream_check.py host divider seconds [stall]: run on the PC (natively, not through WSL's NAT); stall: the
-# client stops reading for that many seconds after 2 s, which the ring must ride through.
-# (source 7) rising by one from the first record to the last, across all messages.
+# client stops reading for that many seconds after 2 s. A stall the ring holds must cost nothing; a longer one
+# must end the stream (a reset) with every record received before it in place.
 import socket, os, base64, json, sys, time
 from array import array
 H = sys.argv[1]; DIV = int(sys.argv[2]); SECONDS = float(sys.argv[3])
@@ -15,18 +15,23 @@ def send(s, obj):
     p = json.dumps(obj).encode(); m = os.urandom(4)
     s.sendall(bytes([0x81, 0x80 | len(p)]) + m + bytes(c ^ m[i % 4] for i, c in enumerate(p)))
 c = ws_connect(80, '/ws'); send(c, {"type": "config", "config": {"divider": DIV, "sources": list(range(8))}}); time.sleep(0.5)
-s = ws_connect(5004, '/'); s.settimeout(3)
+s = ws_connect(5004, '/'); s.settimeout(3); ended = ''
 MESSAGE = 65520 * 16; FRAME = 10 + MESSAGE
 STALL = float(sys.argv[4]) if len(sys.argv) > 4 else 0; stalled = False
 data = bytearray(int(SECONDS * 130e6) + FRAME); view = memoryview(data); got = 0; t0 = time.time()
 while time.time() - t0 < SECONDS and got < len(data) - (1 << 20):
-    n = s.recv_into(view[got:got + (1 << 20)])
-    if n == 0: break
+    try:
+        n = s.recv_into(view[got:got + (1 << 20)])
+    except OSError as e:
+        ended = f"the connection ended ({type(e).__name__})"; break
+    if n == 0: ended = "the card closed the stream"; break
     got += n
     if STALL and not stalled and time.time() - t0 > 2:
         stalled = True; time.sleep(STALL)
 elapsed = time.time() - t0
-s.close(); send(c, {"type": "config", "config": {"divider": 124}})
+s.close()
+if ended: time.sleep(1)
+send(c, {"type": "config", "config": {"divider": 124}})
 messages = got // FRAME
 counter = array('h')
 for m in range(messages):
@@ -37,7 +42,7 @@ first = counter[0] & 0xffff
 pattern = array('h', [((first + i + 0x8000) & 0xffff) - 0x8000 for i in range(65536)])
 expected = (pattern * (len(counter) // 65536 + 1))[:len(counter)]
 if counter == expected:
-    print(f"{got / 1e6:.1f} MB in {elapsed:.2f} s ({got / elapsed / 1e6:.1f} MB/s): {messages} messages, {len(counter)} records, the counter continuous through all of them")
+    print(f"{got / 1e6:.1f} MB in {elapsed:.2f} s ({got / elapsed / 1e6:.1f} MB/s): {messages} messages, {len(counter)} records, the counter continuous through all of them" + (f"; {ended}" if ended else ""))
 else:
     bad = next(i for i in range(len(counter)) if counter[i] != expected[i])
     print(f"{got / 1e6:.1f} MB in {elapsed:.2f} s: the counter breaks at record {bad} (message {bad // 65520}, record {bad % 65520} of it): {list(counter[bad - 2:bad + 3])}")

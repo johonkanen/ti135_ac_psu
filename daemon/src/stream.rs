@@ -30,10 +30,13 @@ const MESSAGE_RECORDS: u64 = STREAM_SEGMENTS * STREAM_SEGMENT_RECORDS;
 const MARGIN_RECORDS: u64 = 256;
 /// how far behind the capture a message may start and still be read whole before the ring laps it
 const SAFE_LAG: u64 = 16384;
-/// The same when the samples are sent by reference: what a send has handed to the socket is read from the ring only
-/// when TCP sends it (and again if it sends it again), and until then the socket holds up to its send buffer of
-/// it (tcp_wmem: 4 MB). 16 MB of records; a quarter of the ring at most.
-const REFERENCED_LAG: u64 = 1 << 20;
+/// The same when the samples are sent by reference. What a send has handed to the socket is read from the ring only
+/// when TCP sends it (and again if it sends it again), so the oldest record the socket still holds (not yet
+/// acknowledged) must not be lapped: looked at before every send and every 20 ms while a send waits, with this
+/// much room for what the capture writes in between (4 MB of records). Lapped, the connection is dropped at once
+/// with all the socket holds, or a client that stalled would be sent newer samples as old ones.
+const REFERENCED_LAG: u64 = 1 << 18;
+const LAPPED: &str = "the ring lapped what the socket holds";
 /// the client acknowledges nothing (its socket takes nothing) for this long: gone
 const CLIENT_GONE: Duration = Duration::from_secs(3);
 
@@ -131,13 +134,39 @@ async fn write_all(tcp: &TcpStream, mut data: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
+/// the bytes the socket holds that the client has not acknowledged (SIOCOUTQ)
+fn unacknowledged(tcp: &TcpStream) -> u64 {
+    use std::os::fd::AsRawFd;
+    let mut bytes: libc::c_int = 0;
+    // SAFETY: the ioctl writes an int
+    unsafe { libc::ioctl(tcp.as_raw_fd(), libc::TIOCOUTQ as _, &mut bytes) };
+    bytes.max(0) as u64
+}
+
+/// Drops the connection with everything the socket still holds (a disconnect: the client gets a reset).
+fn abort(tcp: &TcpStream) {
+    use std::os::fd::AsRawFd;
+    // SAFETY: connect to an address of no family disconnects a TCP socket; the structure is zeroed but its family
+    let mut nowhere: libc::sockaddr = unsafe { std::mem::zeroed() };
+    nowhere.sa_family = libc::AF_UNSPEC as _;
+    unsafe { libc::connect(tcp.as_raw_fd(), &nowhere, std::mem::size_of::<libc::sockaddr>() as _) };
+}
+
 /// Sends memory the kernel has pages for by reference (MSG_ZEROCOPY: the socket must have SO_ZEROCOPY). Without
-/// room for the kernel's bookkeeping (ENOBUFS) the piece is copied as usual.
-async fn send_pages(tcp: &TcpStream, mut data: &[u8]) -> std::io::Result<()> {
+/// room for the kernel's bookkeeping (ENOBUFS) the piece is copied as usual. `lapped`, asked before every send
+/// and every 20 ms of waiting with the bytes of this piece handed over so far, ends it with the error LAPPED.
+async fn send_pages(tcp: &TcpStream, piece: &[u8], lapped: &(dyn Fn(usize) -> bool + Sync)) -> std::io::Result<()> {
     use std::os::fd::AsRawFd;
     let fd = tcp.as_raw_fd();
+    let mut data = piece;
     while !data.is_empty() {
-        tcp.writable().await?;
+        if lapped(piece.len() - data.len()) {
+            return Err(std::io::Error::other(LAPPED));
+        }
+        match tokio::time::timeout(Duration::from_millis(20), tcp.writable()).await {
+            Ok(ready) => ready?,
+            Err(_) => continue,
+        }
         let sent = tcp.try_io(Interest::WRITABLE, || {
             // SAFETY: data is valid for its length; the kernel pins its pages for as long as it needs them
             let n = unsafe {
@@ -298,7 +327,8 @@ async fn send_capture(scope: Arc<Scope>, tcp: TcpStream, id: u32) {
                 std::slice::from_raw_parts(view.base.add(at as usize * RECORD_BYTES), n as usize * RECORD_BYTES)
             };
             if by_reference {
-                send_pages(&tcp, piece).await?;
+                // the scope does not write the ring while a capture is sent: nothing laps it
+                send_pages(&tcp, piece, &|_| false).await?;
             } else {
                 write_all(&tcp, piece).await?;
             }
@@ -356,7 +386,14 @@ async fn run(stream: Stream, tcp: TcpStream) {
         unsafe { libc::setsockopt(tcp.as_raw_fd(), libc::SOL_SOCKET, libc::SO_ZEROCOPY, (&raw const on).cast(), 4) == 0 }
     };
     let mut copied = false; // the kernel said it copied a zero-copy send (a device that cannot gather, loopback)
-    let safe_lag = if by_reference { REFERENCED_LAG.min(ring / 4) } else { SAFE_LAG };
+    // by reference: is the oldest record the socket holds about to be written over? `handed` records of the
+    // stream have gone to the socket
+    let tcp_for_check = tcp.clone();
+    let scope_for_check = scope.clone();
+    let lapped = move |handed: u64| {
+        let oldest = handed.saturating_sub(unacknowledged(&tcp_for_check) / RECORD_BYTES as u64);
+        scope_for_check.capture.lock().unwrap().stream_written() > oldest + ring - REFERENCED_LAG
+    };
     let message_bytes = MESSAGE_RECORDS as usize * CHANNELS * 2;
     let header = frame_header(0x2, message_bytes);
     let mut next = 0u64; // the first record of the next message
@@ -370,7 +407,7 @@ async fn run(stream: Stream, tcp: TcpStream) {
             break "client closed";
         }
         let written = scope.capture.lock().unwrap().stream_written();
-        if written > next + ring - safe_lag {
+        if written > next + ring - SAFE_LAG || (by_reference && lapped(next)) {
             scope.stream_overrun();
             break "overrun";
         }
@@ -396,7 +433,8 @@ async fn run(stream: Stream, tcp: TcpStream) {
                             std::slice::from_raw_parts(v.base.add(at as usize * RECORD_BYTES), n as usize * RECORD_BYTES)
                         };
                         if by_reference {
-                            send_pages(&tcp, piece).await?;
+                            let start = next + done;
+                            send_pages(&tcp, piece, &|bytes| lapped(start + (bytes / RECORD_BYTES) as u64)).await?;
                         } else {
                             write_all(&tcp, piece).await?;
                         }
@@ -418,11 +456,20 @@ async fn run(stream: Stream, tcp: TcpStream) {
         }
         match sent {
             Ok(Ok(())) => {}
+            Ok(Err(e)) if e.to_string() == LAPPED => {
+                scope.stream_overrun();
+                break "overrun";
+            }
             Ok(Err(_)) => break "client reset",
             Err(_) => break "client gone",
         }
-        // sent whole: was the ring lapped while the kernel copied it?
-        if scope.capture.lock().unwrap().stream_written() > next + ring - safe_lag / 2 {
+        // sent whole: was the ring lapped while the kernel copied it (by reference: what the socket holds)?
+        let lapped_meanwhile = if by_reference {
+            lapped(next + MESSAGE_RECORDS)
+        } else {
+            scope.capture.lock().unwrap().stream_written() > next + ring - SAFE_LAG / 2
+        };
+        if lapped_meanwhile {
             scope.stream_overrun();
             break "overrun";
         }
@@ -434,6 +481,11 @@ async fn run(stream: Stream, tcp: TcpStream) {
         scope.set_streaming(false, Some(end));
     } else {
         scope.set_streaming(true, Some(end));
+    }
+    // By reference, an end that leaves the client behind drops the connection with what the socket holds: sent
+    // later it would be read from a ring written over since. The pages take the reason from the scope's status.
+    if by_reference && (end == "overrun" || end == "client gone") {
+        abort(&tcp);
     }
     let mut close = 1000u16.to_be_bytes().to_vec();
     close.extend_from_slice(end.as_bytes());
