@@ -295,6 +295,12 @@ pub struct FpgaUpdate {
     golden: Option<Mutex<Box<dyn Flash>>>,
     /// the boot code's partitions: OpenSBI, U-Boot
     boot: Option<Mutex<(Box<dyn Flash>, Box<dyn Flash>)>>,
+    /// A file that says a reload to the application image has been asked for (its sequence number in it),
+    /// written before the reload and removed by the application image's start. Found by a start on the golden
+    /// image, the reload came back to the golden image (seen on the card 2026-12-05: at once, and without the
+    /// FPGA's error flag): the image is marked failed and not asked for again, or the card would reload at
+    /// every start.
+    switching: Option<std::path::PathBuf>,
 }
 
 /// What a write of the golden image or the boot code did.
@@ -358,7 +364,22 @@ impl FpgaUpdate {
             golden_device: None,
             golden: None,
             boot: None,
+            switching: None,
         }
+    }
+
+    /// where the reload's marker is kept (a file on the data partition)
+    pub fn with_marker(mut self, file: std::path::PathBuf) -> FpgaUpdate {
+        self.switching = Some(file);
+        self
+    }
+
+    /// the sequence number of the image a reload was asked for and not seen arriving, the marker removed
+    fn take_marker(&self) -> Option<u32> {
+        let file = self.switching.as_ref()?;
+        let sequence = std::fs::read_to_string(file).ok()?.trim().parse().ok();
+        let _ = std::fs::remove_file(file);
+        sequence
     }
 
     /// the boot code's partitions (OpenSBI, U-Boot)
@@ -654,6 +675,9 @@ impl FpgaUpdate {
             return;
         }
         eprintln!("psud: reloading the FPGA from the application image");
+        if let (Some(file), Some(s)) = (&self.switching, self.read_state()) {
+            let _ = std::fs::write(file, s.sequence.to_string());
+        }
         // SAFETY: sync takes no arguments and cannot fail
         unsafe { libc::sync() };
         std::thread::sleep(Duration::from_millis(500));
@@ -663,6 +687,7 @@ impl FpgaUpdate {
         eprintln!("psud: the FPGA did not reload: still the {} image (loaded over JTAG? internal reconfiguration \
                    works only after the FPGA configured itself from the flash)",
                   if self.role() == Some(ROLE_GOLDEN) { "golden" } else { "application" });
+        self.take_marker();
         self.untry();
     }
 
@@ -727,6 +752,7 @@ impl FpgaUpdate {
         match self.role() {
             None => false, // a design without remote_update
             Some(ROLE_APPLICATION) => {
+                self.take_marker(); // the reload arrived
                 let fallback = self.bus.read(REG_FALLBACK);
                 if fallback & FALLBACK_ARMED != 0 {
                     eprintln!("psud: FPGA fallback timer: the golden image in {} s unless a request is served",
@@ -735,6 +761,18 @@ impl FpgaUpdate {
                 false
             }
             Some(_) => {
+                let state = self.read_state();
+                // a reload asked for at the last start, and this is the golden image again
+                if let (Some(asked), Some(s)) = (self.take_marker(), &state)
+                    && asked == s.sequence
+                {
+                    eprintln!("psud: the reload to FPGA application image {} came back to the golden image: the image \
+                               is marked failed and not tried again", s.sequence);
+                    if !s.failed {
+                        self.clear_flag(FAILED);
+                    }
+                    return false;
+                }
                 let state = self.read_state();
                 if self.fell_back() {
                     // the FPGA loads no other image until it is powered off: an image installed since then has
@@ -751,6 +789,10 @@ impl FpgaUpdate {
                 match state {
                     None => {
                         eprintln!("psud: golden FPGA image, no application image");
+                        false
+                    }
+                    Some(s) if s.failed => {
+                        eprintln!("psud: golden FPGA image: application image {} failed before", s.sequence);
                         false
                     }
                     Some(s) if s.confirmed || !s.tried => {
@@ -974,6 +1016,30 @@ mod tests {
         let mut flash = Flaky { flash: FileFlash::open(&dir.join("b"), 0x10_0000).unwrap(), bad: 9 };
         assert!(write_surely(&mut flash, &data, "the test").unwrap_err().contains("BROKEN"));
         assert!(write_surely(&mut flash, &vec![0; 0x20_0000], "the test").unwrap_err().contains("fit"));
+    }
+
+    #[test]
+    fn a_reload_that_comes_back_to_golden_is_not_asked_for_again() {
+        // a confirmed application image, the card on the golden image (a power-up): switched to, the marker left
+        let c = settled_card("loop", 0x05b2d671);
+        let marker = c._dir.0.join("switching");
+        let update = Arc::try_unwrap(c.update).ok().unwrap().with_marker(marker.clone());
+        c.bus.write(REG_ROLE, ROLE_MAGIC | ROLE_GOLDEN as u32);
+        assert!(update.decide(), "a confirmed image is switched to");
+        update.switch(); // (not reconfiguring in the tests: the marker is written all the same below)
+        std::fs::write(&marker, update.read_state().unwrap().sequence.to_string()).unwrap();
+        // the next start is the golden image again: no second reload, the image failed
+        assert!(!update.decide());
+        assert!(!marker.exists());
+        assert!(update.read_state().unwrap().failed);
+        assert!(!update.decide(), "nor at the start after that");
+        // a marker of another image, or the application image's start, changes nothing
+        std::fs::write(&marker, "999").unwrap();
+        assert!(!update.decide());
+        std::fs::write(&marker, "1").unwrap();
+        c.bus.write(REG_ROLE, ROLE_MAGIC | ROLE_APPLICATION as u32);
+        assert!(!update.decide());
+        assert!(!marker.exists(), "the application image's start takes the marker");
     }
 
     #[test]

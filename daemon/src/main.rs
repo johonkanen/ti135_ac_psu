@@ -138,7 +138,7 @@ async fn main() {
     let update = Arc::new(if o.sim {
         sim_flash(bus.clone(), o.flash_dir.clone().unwrap_or_else(|| o.files_dir.join("flash")))
     } else {
-        update::FpgaUpdate::open_card(bus.clone())
+        update::FpgaUpdate::open_card(bus.clone()).with_marker(o.files_dir.join(".fpga_switching"))
     });
     if !o.sim {
         transmit_checksums(bus.as_ref());

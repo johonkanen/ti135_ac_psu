@@ -59,6 +59,16 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    also the transmit side stuck). Not a fault of the golden build: the same image booted without psud answers
    20 of 20 pings, and a card that configured itself from the flash reloads as it should. For work on a
    JTAG-loaded card load the application image (`load.sh .../application.bit`), which asks for no reload.
+11. **A reload to the application image came back to the golden image** (2026-12-05, 16:44 on): psud wrote
+   application image 22 (build 0406976a, the first after the records' refactoring) and asked for the reload; about
+   2 s later the golden image ran, without the FPGA's error flag. So did two more reloads asked for from the golden
+   image, one of them to a known good image of 2026-12-04. The flash holds the image right (its checksum), and
+   the same build loaded over JTAG runs as it should. Not understood. Either image 22 could not be loaded and the
+   FPGA then takes no other image until its power cycle (as after a failed load, but that sets the error flag),
+   or the reload itself no longer selects the application image. The card runs the build loaded over JTAG; the
+   next power cycle shows which: the golden image asks for image 25 once. psud no longer asks twice (a marker
+   on the data partition: a reload that comes back to the golden image marks the image failed), since with a
+   confirmed image it would have reloaded at every start.
 10. **DDR at 800 Mbps (DDR_FREQ 200) does not run**: U-Boot crashed in a TFTP download. Not looked into.
 
 ## Bench setup (differs from the board repo's notes)
