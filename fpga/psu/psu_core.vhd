@@ -186,52 +186,7 @@ architecture rtl of psu_core is
     signal input_boost_in  : input_boost_control_in_record := input_boost_control_in_init;
     signal input_boost_out : input_boost_control_out_record;
 
-    -- the ports' records by the names used here (the Ti60 design's)
-    signal psel, penable, pwrite, pready, pslverror : std_logic;
-    signal paddr : std_logic_vector(15 downto 0);
-    signal pwdata, prdata : std_logic_vector(31 downto 0);
-    signal adc_sclk, adc_cs_n, adc_sdo, adc_pri_sclk, adc_pri_cs_n, adc_pri_sdo : std_logic;
-    signal adc_mux, adc_pri_mux : std_logic_vector(2 downto 0);
-    signal dab_primary_hi, dab_primary_low, dab_secondary_hi, dab_secondary_low : std_logic;
-    signal output_inu_leg1_hi, output_inu_leg1_low, output_inu_leg2_hi, output_inu_leg2_low : std_logic;
-    signal grid_inu_leg1_hi, grid_inu_leg1_low, grid_inu_leg2_hi, grid_inu_leg2_low : std_logic;
-    signal primary_bypass_relay, secondary_bypass_relay : std_logic;
-    signal gate_power_pwm : std_logic_vector(1 to 6);
-    signal sdm_clock, grid_inu_sdm_data, output_inu_sdm_data, dab_sdm_data : std_logic;
-    signal lcd_cs, lcd_reset, lcd_dc, lcd_sck, lcd_mosi, lcd_led : std_logic;
-    signal touch_cs, touch_clk, touch_din, touch_dout : std_logic;
-    signal outputs_enable : std_logic;
-    signal cfg_out : reconfiguration_out_record;
-
 begin
-
-    psel    <= apb_in.psel;
-    penable <= apb_in.penable;
-    pwrite  <= apb_in.pwrite;
-    paddr   <= apb_in.paddr;
-    pwdata  <= apb_in.pwdata;
-    apb_out <= (prdata => prdata, pready => pready, pslverror => pslverror);
-    adc_sdo             <= pins_in.adc.sec_sdo;
-    adc_pri_sdo         <= pins_in.adc.pri_sdo;
-    grid_inu_sdm_data   <= pins_in.adc.sdm_data(0);
-    output_inu_sdm_data <= pins_in.adc.sdm_data(1);
-    dab_sdm_data        <= pins_in.adc.sdm_data(2);
-    touch_dout          <= pins_in.touch_dout;
-    pins_out <= (
-        adc => (sec => (sclk => adc_sclk, cs_n => adc_cs_n, mux => adc_mux),
-                pri => (sclk => adc_pri_sclk, cs_n => adc_pri_cs_n, mux => adc_pri_mux), sdm_clock => sdm_clock),
-        dhb_primary   => (high => dab_primary_hi, low => dab_primary_low),
-        dhb_secondary => (high => dab_secondary_hi, low => dab_secondary_low),
-        output_leg1   => (high => output_inu_leg1_hi, low => output_inu_leg1_low),
-        output_leg2   => (high => output_inu_leg2_hi, low => output_inu_leg2_low),
-        input_leg1    => (high => grid_inu_leg1_hi, low => grid_inu_leg1_low),
-        input_leg2    => (high => grid_inu_leg2_hi, low => grid_inu_leg2_low),
-        primary_bypass_relay => primary_bypass_relay, secondary_bypass_relay => secondary_bypass_relay,
-        gate_power_pwm => gate_power_pwm,
-        lcd => (cs => lcd_cs, reset => lcd_reset, dc => lcd_dc, sck => lcd_sck, mosi => lcd_mosi, led => lcd_led),
-        touch_cs => touch_cs, touch_clk => touch_clk, touch_din => touch_din,
-        outputs_enable => outputs_enable,
-        cfg => cfg_out);
 
     dhb_in <= (phase => dhb_phase_command, trip => dhb_trip,
                primary_voltage => adc_scope.pri_positions(1),     -- vdc_in
@@ -272,14 +227,14 @@ begin
     u_register_bus : entity work.apb_bus_bridge
     port map(
         clock      => clock
-        ,psel      => psel
-        ,penable   => penable
-        ,pwrite    => pwrite
-        ,paddr     => paddr
-        ,pwdata    => pwdata
-        ,prdata    => prdata
-        ,pready    => pready
-        ,pslverror => pslverror
+        ,psel      => apb_in.psel
+        ,penable   => apb_in.penable
+        ,pwrite    => apb_in.pwrite
+        ,paddr     => apb_in.paddr
+        ,pwdata    => apb_in.pwdata
+        ,prdata    => apb_out.prdata
+        ,pready    => apb_out.pready
+        ,pslverror => apb_out.pslverror
         ,bus_out   => bus_to_slaves
         ,bus_in    => bus_from_slaves
     );
@@ -319,15 +274,15 @@ begin
         ,pins_out     => adc_pins_out
     );
     -- the ADCs' pins by the entity's port names, the modulator's strobes
-    adc_pins_in  <= (sec_sdo => adc_sdo, pri_sdo => adc_pri_sdo,
-                     sdm_data => (grid_inu_sdm_data, output_inu_sdm_data, dab_sdm_data));
-    adc_sclk     <= adc_pins_out.sec.sclk;
-    adc_cs_n     <= adc_pins_out.sec.cs_n;
-    adc_mux      <= adc_pins_out.sec.mux;
-    adc_pri_sclk <= adc_pins_out.pri.sclk;
-    adc_pri_cs_n <= adc_pins_out.pri.cs_n;
-    adc_pri_mux  <= adc_pins_out.pri.mux;
-    sdm_clock    <= adc_pins_out.sdm_clock;
+    adc_pins_in  <= (sec_sdo => pins_in.adc.sec_sdo, pri_sdo => pins_in.adc.pri_sdo,
+                     sdm_data => (pins_in.adc.sdm_data(0), pins_in.adc.sdm_data(1), pins_in.adc.sdm_data(2)));
+    pins_out.adc.sec.sclk  <= adc_pins_out.sec.sclk;
+    pins_out.adc.sec.cs_n  <= adc_pins_out.sec.cs_n;
+    pins_out.adc.sec.mux   <= adc_pins_out.sec.mux;
+    pins_out.adc.pri.sclk  <= adc_pins_out.pri.sclk;
+    pins_out.adc.pri.cs_n  <= adc_pins_out.pri.cs_n;
+    pins_out.adc.pri.mux   <= adc_pins_out.pri.mux;
+    pins_out.adc.sdm_clock <= adc_pins_out.sdm_clock;
     adc_sync     <= (sdm_sample => output_sample, sdm_marker => output_leg1.high, sdm_period_start => output_period_start);
 ------------------------------------------------------------------------
     -- every measurement scaled to fixed point as it arrives (registers 900..)
@@ -390,7 +345,7 @@ u_dhb_protection : entity work.dhb_protection
     );
 ------------------------------------------------------------------------
     gate_supplies_in <= (force_on => sequencer_out.gates_on);
-    gate_power_pwm <= gate_supplies_out.pwm;
+    pins_out.gate_power_pwm <= gate_supplies_out.pwm;
     gates_all_on <= gate_supplies_out.all_on;
 u_gate_power : entity work.gate_power
     generic map(g_base_address => gate_power_registers.base)
@@ -442,12 +397,12 @@ u_input_boost : entity work.input_boost_control
         ,boost_out => input_boost_out
     );
 
-        lcd_cs <= lcd_out.cs;
-    lcd_reset <= lcd_out.reset;
-    lcd_dc <= lcd_out.dc;
-    lcd_sck <= lcd_out.sck;
-    lcd_mosi <= lcd_out.mosi;
-    lcd_led <= lcd_out.led;
+    pins_out.lcd.cs    <= lcd_out.cs;
+    pins_out.lcd.reset <= lcd_out.reset;
+    pins_out.lcd.dc    <= lcd_out.dc;
+    pins_out.lcd.sck   <= lcd_out.sck;
+    pins_out.lcd.mosi  <= lcd_out.mosi;
+    pins_out.lcd.led   <= lcd_out.led;
 u_lcd : entity work.lcd_display
     generic map(g_base_address => lcd_registers.base, g_buttons_address => lcd_button_registers.base)
     port map(
@@ -470,10 +425,10 @@ u_lcd : entity work.lcd_display
         end if;
     end process;
 
-    touch_in <= (dout => touch_dout);
-    touch_cs <= touch_out.cs;
-    touch_clk <= touch_out.clk;
-    touch_din <= touch_out.din;
+    touch_in <= (dout => pins_in.touch_dout);
+    pins_out.touch_cs  <= touch_out.cs;
+    pins_out.touch_clk <= touch_out.clk;
+    pins_out.touch_din <= touch_out.din;
     touch_stop <= touch_out.stop;
 u_touch : entity work.touch_reader
     generic map(g_base_address => touch_registers.base)
@@ -551,21 +506,21 @@ u_output_control : entity work.output_control_processor
         ,control_in => output_control_in
         ,control_out => output_control_out
     );
-    output_inu_leg1_hi     <= output_leg1.high;
-    output_inu_leg1_low    <= output_leg1.low;
-    output_inu_leg2_hi     <= output_leg2.high;
-    output_inu_leg2_low    <= output_leg2.low;
+    pins_out.output_leg1.high <= output_leg1.high;
+    pins_out.output_leg1.low  <= output_leg1.low;
+    pins_out.output_leg2.high <= output_leg2.high;
+    pins_out.output_leg2.low  <= output_leg2.low;
 
-    dab_primary_hi         <= dhb_primary_gates.high;
-    dab_primary_low        <= dhb_primary_gates.low;
-    dab_secondary_hi       <= dhb_secondary_gates.high;
-    dab_secondary_low      <= dhb_secondary_gates.low;
-    grid_inu_leg1_hi       <= input_leg1.high;
-    grid_inu_leg1_low      <= input_leg1.low;
-    grid_inu_leg2_hi       <= input_leg2.high;
-    grid_inu_leg2_low      <= input_leg2.low;
-    primary_bypass_relay   <= '0';
-    secondary_bypass_relay <= '0';
+    pins_out.dhb_primary.high       <= dhb_primary_gates.high;
+    pins_out.dhb_primary.low        <= dhb_primary_gates.low;
+    pins_out.dhb_secondary.high     <= dhb_secondary_gates.high;
+    pins_out.dhb_secondary.low      <= dhb_secondary_gates.low;
+    pins_out.input_leg1.high        <= input_leg1.high;
+    pins_out.input_leg1.low         <= input_leg1.low;
+    pins_out.input_leg2.high        <= input_leg2.high;
+    pins_out.input_leg2.low         <= input_leg2.low;
+    pins_out.primary_bypass_relay   <= '0';
+    pins_out.secondary_bypass_relay <= '0';
 
     -- the J3 translators enabled once every gate drive has been driven (low) for 10 ms
     process(clock)
@@ -576,7 +531,7 @@ u_output_control : entity work.output_control_processor
             end if;
         end if;
     end process;
-    outputs_enable <= '1' when enable_count = enable_delay else '0';
+    pins_out.outputs_enable <= '1' when enable_count = enable_delay else '0';
 ------------------------------------------------------------------------
     -- the golden or application image (build_info_pkg, written by fpga/tz100_soc/build.sh), and switching between
     -- them, registers at 800..; the application image goes back to the golden one unless psud stops its fallback
@@ -588,7 +543,7 @@ u_output_control : entity work.output_control_processor
         clock       => clock
         ,bus_in     => bus_to_slaves
         ,bus_out    => bus_from_update
-        ,cfg_out    => cfg_out
+        ,cfg_out    => pins_out.cfg
         ,cfg_in     => pins_in.cfg
     );
 ------------------------------------------------------------------------
