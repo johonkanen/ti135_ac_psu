@@ -23,9 +23,9 @@ Done on 2026-12-05 (each in PLAN.md with its measurements):
 
 ## Waiting for the user
 
-1. **A power cycle**: the golden image in the flash is build fda392d, the first with the reload's fix
-   (issues.md 11): it should start and reload to the application image by itself. If the card does not come
-   up: JTAG (`bringup/flash.sh`).
+1. (done 2026-12-05) A power cycle with the fixed golden image (fda392d): it started and reloaded to the
+   application image by itself. Not yet seen: a start without the JTAG and serial adapter (the UART's receive
+   pin is then open; if the card stops in U-Boot, that is why).
 2. The corrupted application image test (BRINGUP.md step 8, last case): needs a power cycle after it.
 3. The face panel: its LCD is not connected.
 

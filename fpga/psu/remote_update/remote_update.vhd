@@ -3,6 +3,7 @@ library ieee;
     use ieee.numeric_std.all;
 
     use work.fpga_interconnect_pkg.all;
+    use work.remote_update_pkg.all;
 
 -- The Titanium's internal reconfiguration interface (AN 010) on the register bus, for
 -- updating the FPGA over the network without JTAG.
@@ -42,13 +43,12 @@ entity remote_update is
         g_clock_frequency  : positive := 125_000_000
     );
     port(
-        clock      : in std_logic;
-        bus_in     : in fpga_interconnect_record;
-        bus_out    : out fpga_interconnect_record;
-        cfg_CBSEL  : out std_logic_vector(1 downto 0);
-        cfg_ENA    : out std_logic;
-        cfg_CONFIG : out std_logic;
-        cfg_ERROR  : in std_logic
+        clock   : in std_logic;
+        bus_in  : in fpga_interconnect_record;
+        bus_out : out fpga_interconnect_record;
+        -- the FPGA's reconfiguration interface (remote_update_pkg)
+        cfg_out : out reconfiguration_out_record;
+        cfg_in  : in reconfiguration_in_record
     );
 end entity remote_update;
 
@@ -79,7 +79,7 @@ begin
     begin
         if rising_edge(clock) then
             init_bus(bus_out);
-            error_sync <= error_sync(0) & cfg_ERROR;
+            error_sync <= error_sync(0) & cfg_in.error;
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 0,
                 x"5255" & x"00" & std_logic_vector(to_unsigned(g_role, 8)));
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 1,
@@ -143,8 +143,6 @@ begin
     -- decoded from the state's bits it can glitch as they change, and a pulse on it before the enable is taken
     -- reloads the FPGA without the select (seen on the card 2026-12-05, issues.md 11: reloads asked for by some
     -- builds ended on the golden image without the error flag, by others not: the decode's routing).
-    cfg_CBSEL  <= image;
-    cfg_ENA    <= ena_r;
-    cfg_CONFIG <= config_r;
+    cfg_out <= (cbsel => image, ena => ena_r, config => config_r);
 
 end architecture rtl;

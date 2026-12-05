@@ -25,6 +25,7 @@ library ieee;
     use work.output_control_processor_pkg.all;
     use work.input_boost_control_pkg.all;
     use work.psu_core_pkg.all;
+    use work.remote_update_pkg.all;
 
 -- The AC in/out power supply's logic, as ti60_ac_inout_psu's tsemac_soc_top.vhd has it, without the Ti60's SoC,
 -- HyperRAM and Ethernet: on the Tz100 card the hard RISC-V runs Linux and the
@@ -81,8 +82,7 @@ architecture rtl of psu_core is
     signal adc_pins_in        : ad_pins_in_record;
     signal adc_pins_out       : ad_pins_out_record;
     signal scaled             : scaled_measurements_record(values(0 to scaler_channels - 1));
-    signal scaler_raw         : fixed_array(0 to scaler_channels - 1);
-    signal scaler_ready       : std_logic_vector(0 to scaler_channels - 1);
+    signal to_scaler          : raw_measurements_record(values(0 to scaler_channels - 1), ready(0 to scaler_channels - 1));
     signal bus_from_scaler    : fpga_interconnect_record := init_fpga_interconnect;
     signal bus_from_dhb_control : fpga_interconnect_record := init_fpga_interconnect;
     signal dhb_phase_command    : dhb_phase;
@@ -188,8 +188,7 @@ architecture rtl of psu_core is
     signal lcd_cs, lcd_reset, lcd_dc, lcd_sck, lcd_mosi, lcd_led : std_logic;
     signal touch_cs, touch_clk, touch_din, touch_dout : std_logic;
     signal outputs_enable : std_logic;
-    signal cfg_CBSEL : std_logic_vector(1 downto 0);
-    signal cfg_ENA, cfg_CONFIG, cfg_ERROR : std_logic;
+    signal cfg_out : reconfiguration_out_record;
 
 begin
 
@@ -206,7 +205,6 @@ begin
     output_inu_sdm_data <= pins_in.adc.sdm_data(1);
     dab_sdm_data        <= pins_in.adc.sdm_data(2);
     touch_dout          <= pins_in.touch_dout;
-    cfg_ERROR           <= pins_in.cfg_error;
     pins_out <= (
         adc => (sec => (sclk => adc_sclk, cs_n => adc_cs_n, mux => adc_mux),
                 pri => (sclk => adc_pri_sclk, cs_n => adc_pri_cs_n, mux => adc_pri_mux), sdm_clock => sdm_clock),
@@ -221,7 +219,7 @@ begin
         lcd => (cs => lcd_cs, reset => lcd_reset, dc => lcd_dc, sck => lcd_sck, mosi => lcd_mosi, led => lcd_led),
         touch_cs => touch_cs, touch_clk => touch_clk, touch_din => touch_din,
         outputs_enable => outputs_enable,
-        cfg_cbsel => cfg_CBSEL, cfg_ena => cfg_ENA, cfg_config => cfg_CONFIG);
+        cfg => cfg_out);
 
     dhb_in <= (phase => dhb_phase_command, trip => dhb_trip,
                primary_voltage => adc_scope.pri_positions(1),     -- vdc_in
@@ -322,8 +320,8 @@ begin
 ------------------------------------------------------------------------
     -- every measurement scaled to fixed point as it arrives (registers 900..)
     scaler_inputs : for c in 0 to scaler_channels - 1 generate
-        scaler_raw(c)   <= adc_measurements.values(measurement_of(c));
-        scaler_ready(c) <= adc_measurements.ready(measurement_of(c));
+        to_scaler.values(c) <= adc_measurements.values(measurement_of(c));
+        to_scaler.ready(c)  <= adc_measurements.ready(measurement_of(c));
     end generate;
 
     u_scaler : entity work.measurement_scaler
@@ -332,8 +330,7 @@ begin
         clock           => clock
         ,bus_in         => bus_to_slaves
         ,bus_out        => bus_from_scaler
-        ,raw            => scaler_raw
-        ,ready          => scaler_ready
+        ,measurements   => to_scaler
         ,scaled         => scaled
     );
 
@@ -564,10 +561,8 @@ u_output_control : entity work.output_control_processor
         clock       => clock
         ,bus_in     => bus_to_slaves
         ,bus_out    => bus_from_update
-        ,cfg_CBSEL  => cfg_CBSEL
-        ,cfg_ENA    => cfg_ENA
-        ,cfg_CONFIG => cfg_CONFIG
-        ,cfg_ERROR  => cfg_ERROR
+        ,cfg_out    => cfg_out
+        ,cfg_in     => pins_in.cfg
     );
 ------------------------------------------------------------------------
 end rtl;

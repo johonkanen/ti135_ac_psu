@@ -6,6 +6,7 @@ library vunit_lib;
     context vunit_lib.vunit_context;
 
     use work.fpga_interconnect_pkg.all;
+    use work.remote_update_pkg.all;
 
 -- remote_update through apb_bus_bridge as the CPU drives it: the role and error registers,
 -- that a wrong command does nothing, and the reconfiguration sequence of a right one; the
@@ -25,6 +26,8 @@ architecture sim of remote_update_tb is
     signal cfg_CBSEL : std_logic_vector(1 downto 0);
     signal cfg_ENA, cfg_CONFIG : std_logic;
     signal cfg_ERROR : std_logic := '0';
+    signal cfg_out : reconfiguration_out_record;
+    signal cfg_in  : reconfiguration_in_record;
 begin
     clock <= not clock after 4 ns when not done;
 
@@ -35,7 +38,9 @@ begin
     dut : entity work.remote_update
     generic map(g_base_address => base, g_role => 1, g_fallback_seconds => fallback_seconds,
                 g_clock_frequency => 1000)
-    port map(clock, bus_to, bus_from, cfg_CBSEL, cfg_ENA, cfg_CONFIG, cfg_ERROR);
+    port map(clock, bus_to, bus_from, cfg_out, cfg_in);
+    cfg_CBSEL <= cfg_out.cbsel;  cfg_ENA <= cfg_out.ena;  cfg_CONFIG <= cfg_out.config;
+    cfg_in <= (error => cfg_ERROR);
 
     main : process
         procedure apb(write : boolean; register_address : natural; value : std_logic_vector(31 downto 0);

@@ -6,6 +6,7 @@ library ieee;
     use work.scope_pkg.all;
     use work.ads7056_pkg.all;
     use work.board_adc_pkg.all;
+    use work.async_fifo_pkg.all;
 
 -- The ADS7056 of the control board behind an 8 input analog mux.
 --
@@ -89,6 +90,10 @@ architecture rtl of board_adc is
     signal fifo_write, fifo_read : boolean := false;
     signal fifo_full, fifo_empty : boolean;
     signal fifo_in, fifo_out : std_logic_vector(fifo_width-1 downto 0) := (others => '0');
+    signal fifo_write_in  : fifo_write_in_record(data(fifo_width-1 downto 0));
+    signal fifo_write_out : fifo_write_out_record;
+    signal fifo_read_in   : fifo_read_in_record;
+    signal fifo_read_out  : fifo_read_out_record(data(fifo_width-1 downto 0));
     signal fifo_valid : boolean_vector(0 to 0) := (others => false);
 
     -- adc clock domain
@@ -228,7 +233,13 @@ begin
 
     u_result_fifo : entity work.async_fifo
     generic map(g_width => fifo_width, g_address_bits => 4)
-    port map(adc_clock, fifo_write, fifo_in, fifo_full, clock, fifo_read, fifo_out, fifo_empty, open);
+    port map(write_clock => adc_clock, write_in => fifo_write_in, write_out => fifo_write_out,
+             read_clock => clock, read_in => fifo_read_in, read_out => fifo_read_out);
+    fifo_write_in <= (write => fifo_write, data => fifo_in);
+    fifo_full     <= fifo_write_out.is_full;
+    fifo_read_in  <= (read => fifo_read);
+    fifo_out      <= fifo_read_out.data;
+    fifo_empty    <= fifo_read_out.is_empty;
 
 ------------------------------------------------------------------------
     ads7056_in <= (sclk_high => sclk_high, sclk_low => sclk_low, cs_high => cs_high, sample_delay => sample_delay, start => start, calibrate => calibrate, sdo => sdo);

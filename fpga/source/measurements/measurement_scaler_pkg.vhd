@@ -9,6 +9,12 @@ library ieee;
 --   signal scaled : scaled_measurements_record(values(0 to channels - 1));
 package measurement_scaler_pkg is
 
+    -- to the scaler: the channels' raw ADC counts, and a strobe each when a new one is there
+    type raw_measurements_record is record
+        values : fixed_array;
+        ready  : std_logic_vector;
+    end record;
+
     type scaled_measurements_record is record
         values  : fixed_array;   -- fixed point, 20 fractional bits
         ready   : boolean;       -- a clock's strobe: values(channel) is new

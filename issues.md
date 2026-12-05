@@ -67,8 +67,9 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    cfg_CONFIG is asynchronous to the FPGA's reconfiguration block, and a glitch on it as the state changed
    reloaded the FPGA without the image select, as each build's routing fell. Both lines now come from
    flip-flops (fda392d). Since then: the fixed application image loaded at the first try, three reloads asked
-   for by it in a row went to the application image, and the golden image is the fixed build's. To see: a power
-   cycle (the fixed golden image asking). psud's guard against asking twice stays.
+   for by it in a row went to the application image, and the golden image is the fixed build's. A power cycle
+   the same evening: the fixed golden image started, asked once, and the application image loaded. psud's guard
+   against asking twice stays.
 10. **DDR at 800 Mbps (DDR_FREQ 200) does not run**: U-Boot crashed in a TFTP download. Not looked into.
 
 ## Bench setup (differs from the board repo's notes)

@@ -602,9 +602,13 @@ inserter and the pause after each frame, which was loose logic in the Verilog pl
 stages' are eth_stream_pkg's records. The platform hands the DMA's frames out to the top level and takes the
 MAC's back. tx_tso_chain_tb runs the whole path and checks the pause and the DMA's tdest with every byte.
 
+The last plain ports (2026-12-05): apb_cdc (apb_pkg's records, which psu_core's APB ports now are too),
+remote_update (remote_update_pkg: the reconfiguration interface, a record in psu_core's pins), async_fifo
+(async_fifo_pkg, the data's width the user's) and the measurement scaler's input (raw_measurements_record).
+Every module of ours now has its ports as records but clocks, resets and a stream's ready; most bodies still
+use the old names as signals glued to the records at the top of the architecture.
+
 Not done:
-- apb_cdc: plain ports, now between two VHDL files.
-- remote_update: left as it is until the reload's problem (issues.md 11) is understood.
 - The overlaps that change how the power stage is driven, for the bench and the user's review: the bridges'
   drivers apart from their tests (dhb_test, output_bridge_test), with the sequencer using the drivers' records
   instead of their registers' meaning; the DHB's voltage loop onto the processor, and one filtering of the DC

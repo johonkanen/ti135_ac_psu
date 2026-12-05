@@ -7,6 +7,7 @@ library ieee;
     use work.lcd_display_pkg.all;
     use work.scope_subsystem_pkg.all;
     use work.psu_core_pkg.all;
+    use work.apb_pkg.all;
     use work.eth_stream_pkg.all;
 
 -- The Tz100 card's top level: the SoC and what it needs in the fabric (tz100_soc_platform.v: the hard RISC-V's
@@ -548,6 +549,8 @@ architecture rtl of tz100_soc_top is
     signal regs_PSEL, regs_PENABLE, regs_PWRITE, regs_PREADY, regs_PSLVERROR : std_logic;
     signal regs_PADDR  : std_logic_vector(15 downto 0);
     signal regs_PWDATA, regs_PRDATA : std_logic_vector(31 downto 0);
+    signal regs_in     : apb_in_record;    -- the platform's APB slave, in io_peripheralClk's domain
+    signal regs_out    : apb_out_record;
     signal apb_in      : psu_apb_in_record;
     signal apb_out     : psu_apb_out_record;
 
@@ -820,28 +823,21 @@ begin
     eth_rst_n <= eth_reset_n;
 
     -- the register bus across to the PSU logic's clock
+    regs_in <= (psel => regs_PSEL, penable => regs_PENABLE, pwrite => regs_PWRITE, paddr => regs_PADDR,
+                pwdata => regs_PWDATA);
+    regs_PRDATA    <= regs_out.prdata;
+    regs_PREADY    <= regs_out.pready;
+    regs_PSLVERROR <= regs_out.pslverror;
+
     u_apb_cdc : entity work.apb_cdc
-        generic map (g_addr_width => 16)
         port map (
-            s_clock      => io_peripheralClk
-            ,s_reset     => io_peripheralReset
-            ,s_psel      => regs_PSEL
-            ,s_penable   => regs_PENABLE
-            ,s_pwrite    => regs_PWRITE
-            ,s_paddr     => regs_PADDR
-            ,s_pwdata    => regs_PWDATA
-            ,s_prdata    => regs_PRDATA
-            ,s_pready    => regs_PREADY
-            ,s_pslverror => regs_PSLVERROR
-            ,m_clock     => io_tseClk
-            ,m_psel      => apb_in.psel
-            ,m_penable   => apb_in.penable
-            ,m_pwrite    => apb_in.pwrite
-            ,m_paddr     => apb_in.paddr
-            ,m_pwdata    => apb_in.pwdata
-            ,m_prdata    => apb_out.prdata
-            ,m_pready    => apb_out.pready
-            ,m_pslverror => apb_out.pslverror
+            s_clock  => io_peripheralClk
+            ,s_reset => io_peripheralReset
+            ,s_in    => regs_in
+            ,s_out   => regs_out
+            ,m_clock => io_tseClk
+            ,m_out   => apb_in
+            ,m_in    => apb_out
         );
 
     status <= x"000" & pll_tse_locked & emmc_pll_locked & eth_reset_n & '0';
@@ -918,9 +914,9 @@ begin
 
     -- internal reconfiguration (remote_update, in psu_core); its clock is the oscillator's, enabled here
     osc_ena    <= '1';
-    cfg_CBSEL  <= pins_out.cfg_cbsel;
-    cfg_ENA    <= pins_out.cfg_ena;
-    cfg_CONFIG <= pins_out.cfg_config;
-    pins_in.cfg_error <= cfg_ERROR;
+    cfg_CBSEL  <= pins_out.cfg.cbsel;
+    cfg_ENA    <= pins_out.cfg.ena;
+    cfg_CONFIG <= pins_out.cfg.config;
+    pins_in.cfg.error <= cfg_ERROR;
 
 end architecture rtl;

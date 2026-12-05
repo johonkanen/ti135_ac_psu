@@ -45,9 +45,8 @@ entity measurement_scaler is
         clock          : in std_logic;
         bus_in         : in fpga_interconnect_record;
         bus_out        : out fpga_interconnect_record;
-        -- the measurements: raw ADC counts, and a strobe when a new one is there
-        raw            : in fixed_array(0 to g_channels-1);
-        ready          : in std_logic_vector(0 to g_channels-1);
+        -- the measurements: raw ADC counts, and a strobe when a new one is there (measurement_scaler_pkg)
+        measurements   : in raw_measurements_record(values(0 to g_channels-1), ready(0 to g_channels-1));
         -- the scaled values, each updated in turn, and a strobe with the channel updated
         scaled         : out scaled_measurements_record(values(0 to g_channels-1))
     );
@@ -149,12 +148,12 @@ begin
                     request_data_from_ram(slope_read_in, i);
                     request_data_from_ram(offset_read_in, i);
                     ram_channels(1) <= i;
-                    ram_raws(1)     <= raw(i);
+                    ram_raws(1)     <= measurements.values(i);
                     next_pending(i) := '0';
                 end if;
             end loop;
             for i in 0 to g_channels-1 loop
-                if ready(i) = '1' then
+                if measurements.ready(i) = '1' then
                     next_pending(i) := '1';
                 end if;
             end loop;

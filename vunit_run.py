@@ -91,6 +91,7 @@ build_info.write_text("package build_info_pkg is\n    constant build_git_hash : 
                       "    constant image_fallback_seconds : natural := 180;\nend package build_info_pkg;\n")
 lib.add_source_files(build_info)
 lib.add_source_files(root / "source" / "lcd" / "lcd_font_pkg.vhd", allow_empty=True)
+lib.add_source_files(psu / "apb_pkg.vhd")
 lib.add_source_files(psu / "apb_cdc.vhd")
 lib.add_source_files(psu / "psu_core_pkg.vhd")
 lib.add_source_files(psu / "psu_core.vhd")

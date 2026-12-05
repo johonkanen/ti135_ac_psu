@@ -60,6 +60,7 @@ architecture vunit_simulation of measurement_scaler_tb is
     signal last_result_at : time := 0 ns;
     signal back_to_back  : natural := 0;   -- results a clock after the one before
 
+    signal measurements : raw_measurements_record(values(0 to channels-1), ready(0 to channels-1));
 begin
 
     scaled         <= scaled_record.values;
@@ -70,7 +71,9 @@ begin
 
     dut : entity work.measurement_scaler
     generic map(g_base_address => base, g_channels => channels)
-    port map(clock, bus_in, bus_out, raw, ready, scaled_record);
+    port map(clock, bus_in, bus_out, measurements, scaled_record);
+    measurements.values <= raw;
+    measurements.ready  <= ready;
 
     watch : process(clock)
     begin

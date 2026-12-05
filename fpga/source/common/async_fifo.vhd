@@ -2,6 +2,8 @@ library ieee;
     use ieee.std_logic_1164.all;
     use ieee.numeric_std.all;
 
+    use work.async_fifo_pkg.all;
+
 -- Dual clock FIFO with gray coded pointers crossing between the clock domains.
 -- read_data is valid the read clock after read is asserted. Writes to a full FIFO and
 -- reads from an empty one are ignored. The flags are conservative: is_full and is_empty
@@ -12,16 +14,14 @@ entity async_fifo is
         g_address_bits : positive := 4   -- depth 2**g_address_bits
     );
     port(
+        -- async_fifo_pkg's records, the data g_width wide
         write_clock : in std_logic;
-        write       : in boolean;
-        write_data  : in std_logic_vector(g_width-1 downto 0);
-        is_full     : out boolean;
+        write_in    : in fifo_write_in_record(data(g_width-1 downto 0));
+        write_out   : out fifo_write_out_record;
 
         read_clock  : in std_logic;
-        read        : in boolean;
-        read_data   : out std_logic_vector(g_width-1 downto 0);
-        is_empty    : out boolean;
-        read_count  : out natural range 0 to 2**g_address_bits   -- words to read, may lag behind
+        read_in     : in fifo_read_in_record;
+        read_out    : out fifo_read_out_record(data(g_width-1 downto 0))
     );
 end entity async_fifo;
 
@@ -56,7 +56,18 @@ architecture rtl of async_fifo is
 
     signal full, empty : boolean;
 
+    -- the ports' records by the names used here
+    signal write, read, is_full, is_empty : boolean;
+    signal write_data, read_data : std_logic_vector(g_width-1 downto 0);
+    signal read_count : natural range 0 to 2**g_address_bits;
+
 begin
+
+    write      <= write_in.write;
+    write_data <= write_in.data;
+    write_out  <= (is_full => is_full);
+    read       <= read_in.read;
+    read_out   <= (data => read_data, is_empty => is_empty, count => read_count);
 
     -- full when the write pointer is one lap ahead of the read pointer
     full  <= write_gray = (not read_gray_sync2(g_address_bits downto g_address_bits-1)

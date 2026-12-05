@@ -1,36 +1,24 @@
 library ieee;
     use ieee.std_logic_1164.all;
 
+    use work.apb_pkg.all;
+
 -- An APB access from one clock domain to another: the slave side (the SoC's APB slave, s_clock) takes an
 -- access and holds pready low, the access crosses as a toggled request and is made on the master side (m_clock)
 -- as an APB transfer, its result crosses back as a toggled acknowledge. The address, data and direction are
 -- held steady while a request is out, so only the toggles are synchronised (two registers each).
 -- One access at a time, a few clocks of each domain; for a register bus, not for throughput.
 entity apb_cdc is
-    generic (
-        g_addr_width : positive := 16
-    );
     port (
-        s_clock     : in std_logic
-        ;s_reset    : in std_logic
-        ;s_psel     : in std_logic
-        ;s_penable  : in std_logic
-        ;s_pwrite   : in std_logic
-        ;s_paddr    : in std_logic_vector(g_addr_width - 1 downto 0)
-        ;s_pwdata   : in std_logic_vector(31 downto 0)
-        ;s_prdata   : out std_logic_vector(31 downto 0)
-        ;s_pready   : out std_logic
-        ;s_pslverror : out std_logic
+        -- apb_pkg's records: the slave side in s_clock's domain, the master side in m_clock's
+        s_clock  : in std_logic
+        ;s_reset : in std_logic
+        ;s_in    : in apb_in_record
+        ;s_out   : out apb_out_record
 
-        ;m_clock    : in std_logic
-        ;m_psel     : out std_logic
-        ;m_penable  : out std_logic
-        ;m_pwrite   : out std_logic
-        ;m_paddr    : out std_logic_vector(g_addr_width - 1 downto 0)
-        ;m_pwdata   : out std_logic_vector(31 downto 0)
-        ;m_prdata   : in std_logic_vector(31 downto 0)
-        ;m_pready   : in std_logic
-        ;m_pslverror : in std_logic
+        ;m_clock : in std_logic
+        ;m_out   : out apb_in_record
+        ;m_in    : in apb_out_record
     );
 end entity apb_cdc;
 
@@ -40,7 +28,7 @@ architecture rtl of apb_cdc is
     signal s_state   : s_states := s_idle;
     signal request   : std_logic := '0';
     signal ack_sync  : std_logic_vector(2 downto 0) := (others => '0');
-    signal held_addr  : std_logic_vector(g_addr_width - 1 downto 0) := (others => '0');
+    signal held_addr  : std_logic_vector(15 downto 0) := (others => '0');
     signal held_wdata : std_logic_vector(31 downto 0) := (others => '0');
     signal held_write : std_logic := '0';
     signal ready      : std_logic := '0';
@@ -56,7 +44,21 @@ architecture rtl of apb_cdc is
     attribute async_reg : boolean;
     attribute async_reg of ack_sync : signal is true;
     attribute async_reg of req_sync : signal is true;
+    -- the ports' records by the names used here
+    signal s_psel, s_penable, s_pwrite, s_pready, s_pslverror : std_logic;
+    signal s_paddr : std_logic_vector(15 downto 0);
+    signal s_pwdata, s_prdata : std_logic_vector(31 downto 0);
+    signal m_psel, m_penable, m_pwrite, m_pready, m_pslverror : std_logic;
+    signal m_paddr : std_logic_vector(15 downto 0);
+    signal m_pwdata, m_prdata : std_logic_vector(31 downto 0);
+
 begin
+
+    s_psel <= s_in.psel;  s_penable <= s_in.penable;  s_pwrite <= s_in.pwrite;  s_paddr <= s_in.paddr;
+    s_pwdata <= s_in.pwdata;
+    s_out <= (prdata => s_prdata, pready => s_pready, pslverror => s_pslverror);
+    m_out <= (psel => m_psel, penable => m_penable, pwrite => m_pwrite, paddr => m_paddr, pwdata => m_pwdata);
+    m_prdata <= m_in.prdata;  m_pready <= m_in.pready;  m_pslverror <= m_in.pslverror;
 
     -- ------------------------------------------------------------- slave side
     s_pready    <= ready;
