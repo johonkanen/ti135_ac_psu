@@ -1,5 +1,5 @@
-# stream_check.py host divider seconds: run on the PC (natively, not through WSL's NAT).
-# Receives the card's stream for some seconds at a divider and checks every record: the counter on channel 7
+# stream_check.py host divider seconds [stall]: run on the PC (natively, not through WSL's NAT); stall: the
+# client stops reading for that many seconds after 2 s, which the ring must ride through.
 # (source 7) rising by one from the first record to the last, across all messages.
 import socket, os, base64, json, sys, time
 from array import array
@@ -17,11 +17,14 @@ def send(s, obj):
 c = ws_connect(80, '/ws'); send(c, {"type": "config", "config": {"divider": DIV, "sources": list(range(8))}}); time.sleep(0.5)
 s = ws_connect(5004, '/'); s.settimeout(3)
 MESSAGE = 65520 * 16; FRAME = 10 + MESSAGE
+STALL = float(sys.argv[4]) if len(sys.argv) > 4 else 0; stalled = False
 data = bytearray(int(SECONDS * 130e6) + FRAME); view = memoryview(data); got = 0; t0 = time.time()
 while time.time() - t0 < SECONDS and got < len(data) - (1 << 20):
     n = s.recv_into(view[got:got + (1 << 20)])
     if n == 0: break
     got += n
+    if STALL and not stalled and time.time() - t0 > 2:
+        stalled = True; time.sleep(STALL)
 elapsed = time.time() - t0
 s.close(); send(c, {"type": "config", "config": {"divider": 124}})
 messages = got // FRAME

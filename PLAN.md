@@ -478,4 +478,17 @@ mode with self restart; its byte count is 26 bits, so one transfer is 64 MB at m
 - Check: a capture of the whole ring with the counter source continuous through it; the stream at 117 MB/s for a
   minute with re-arming (no overrun, every record in place); a deliberate stall of the client longer than the
   old ring's 0.55 s that the larger ring rides through.
+- Done 2026-12-05, installed over the network (FPGA image and Linux in one bundle, no JTAG):
+  - the ring is 512 MB (psud takes the length from the scope's register 13, so an older image still gets its
+    64 MB), 8 descriptors of 64 MB (the stream: 512 messages, 64 a descriptor), a thread clearing the completed
+    marks every 20 ms; the contiguous area 528 MB at the end of the memory; capability bit 3;
+  - Efinix's DMA wrapper leaves the memory's read channel out when no channel reads data from memory, and the
+    descriptors could not be fetched (the DMA busy, nothing moving): an unused memory-to-stream channel 1 brings
+    the port (gen_ips.py, which now also fails when the generator silently writes nothing);
+  - measured: 59.6 M consecutive records (953 MB, nearly two laps) at 119 MB/s with the counter unbroken; 60 s at
+    117.6 MB/s asked: 7028 MB, no retransmission, no scope overflow; a client that stops reading for 3 s at
+    100 MB/s: no overrun, every record in place (the 64 MB ring overran after 0.6 s); the end-to-end test.
+  - Not done: captures longer than 4,000,000 samples. psud copies a capture and sends it as one WebSocket message,
+    and with the ring taking half of the memory a capture of the whole ring does not fit beside it: it needs a
+    download that sends from the ring (as the stream does). Linux has about 450 MB left with the ring taken.
 

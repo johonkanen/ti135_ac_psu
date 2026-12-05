@@ -33,7 +33,7 @@ use std::path::PathBuf;
 use std::process::exit;
 use std::sync::Arc;
 
-use bus::{RegisterBus, Ring, SimBus, UioMap};
+use bus::{RegisterBus, SimBus, UioMap};
 use capture::{Capture, HwCapture, SimCapture};
 use fpga::Fpga;
 
@@ -77,9 +77,7 @@ fn options() -> Options {
 fn open_card() -> std::io::Result<(Arc<dyn RegisterBus>, Box<dyn Capture>)> {
     let registers: Arc<dyn RegisterBus> = Arc::new(UioMap::open("psu", 0)?);
     let dma: Arc<dyn RegisterBus> = Arc::new(UioMap::open("psu", 1)?);
-    let ring = Ring::allocate(1 << 26)?;
-    eprintln!("psud: the capture ring: {} MB at {:#x}", ring.len_bytes() >> 20, ring.physical());
-    Ok((registers.clone(), Box::new(HwCapture::new(registers, dma, ring))))
+    Ok((registers.clone(), Box::new(HwCapture::open(registers, dma)?)))
 }
 
 /// the FPGA's flash partitions as files, for --sim

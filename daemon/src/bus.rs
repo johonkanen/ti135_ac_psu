@@ -161,6 +161,10 @@ impl Ring {
     pub fn as_ptr(&self) -> *const u8 {
         self.map.as_ptr()
     }
+
+    pub fn as_mut_ptr(&self) -> *mut u8 {
+        self.map.as_mut_ptr()
+    }
 }
 
 /// A register file in memory, for running without the card.

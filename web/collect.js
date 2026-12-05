@@ -245,7 +245,7 @@ function ended(s) {
   // the board's status says why (stream_end)
   setTimeout(() => {
     const why = {
-      'overrun': `stopped by the board: the PC fell more than the board's 64 MB ring (about half a second at the ` +
+      'overrun': `stopped by the board: the PC fell more than the board's ring (512 MB: about four seconds at the ` +
                  `fastest rate) behind at ${formatRate(s.rate)} (overrun); the link carries up to about ` +
                  `${STREAM_MAX_BYTES / 1e6} MB/s`,
       'client gone': 'stopped by the board: this PC acknowledged nothing for 3 s (a stalled browser or network?)',

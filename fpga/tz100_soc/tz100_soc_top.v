@@ -1281,7 +1281,8 @@ assign adclk_dab = sdm_clock;
 // the J3 translators on once the PSU logic has driven its outputs for 10 ms (off while unconfigured: pull-up)
 assign j3_oe_n = ~outputs_enable;
 
-// the scope's DMA: its records into the capture ring in DDR (write only)
+// the scope's DMA: its records into the capture ring in DDR, the ring a linked list of descriptors it reads from
+// the memory (its channel 1 is never used: gen_ips.py)
 dma_scope u_dma_scope (
     .clk             ( io_ddrMasters_0_clk ),
     .reset           ( io_ddrMasters_0_reset ),
@@ -1322,13 +1323,33 @@ dma_scope u_dma_scope (
     .dat0_i_tdata    ( scope_tdata ),
     .dat0_i_tkeep    ( scope_tkeep ),
     .dat0_i_tdest    ( 4'h0 ),
-    .dat0_i_tlast    ( scope_tlast )
+    .dat0_i_tlast    ( scope_tlast ),
+    .read_arvalid    ( gAXIM_s_arvalid[M_SCOPE] ),
+    .read_araddr     ( gAXIM_s_araddr[M_SCOPE*32 +: 32] ),
+    .read_arready    ( gAXIM_s_arready[M_SCOPE] ),
+    .read_arregion   ( gAXIM_s_arregion[M_SCOPE*4 +: 4] ),
+    .read_arlen      ( gAXIM_s_arlen[M_SCOPE*8 +: 8] ),
+    .read_arsize     ( gAXIM_s_arsize[M_SCOPE*3 +: 3] ),
+    .read_arburst    ( gAXIM_s_arburst[M_SCOPE*2 +: 2] ),
+    .read_arlock     ( gAXIM_s_arlock[M_SCOPE*2] ),
+    .read_arcache    ( gAXIM_s_arcache[M_SCOPE*4 +: 4] ),
+    .read_arqos      ( gAXIM_s_arqos[M_SCOPE*4 +: 4] ),
+    .read_arprot     ( gAXIM_s_arprot[M_SCOPE*4 +: 3] ),
+    .read_rready     ( gAXIM_s_rready[M_SCOPE] ),
+    .read_rvalid     ( gAXIM_s_rvalid[M_SCOPE] ),
+    .read_rdata      ( gAXIM_s_rdata[M_SCOPE*128 +: 128] ),
+    .read_rlast      ( gAXIM_s_rlast[M_SCOPE] ),
+    .read_rresp      ( gAXIM_s_rresp[M_SCOPE*2 +: 2] ),
+    .dat1_o_tvalid   ( ),
+    .dat1_o_tready   ( 1'b1 ),
+    .dat1_o_tdata    ( ),
+    .dat1_o_tkeep    ( ),
+    .dat1_o_tdest    ( ),
+    .dat1_o_tlast    ( ),
+    .io_0_descriptorUpdate ( )
 );
-// it only writes: its read channel idle
-assign gAXIM_s_arvalid[M_SCOPE]           = 1'b0;
-assign gAXIM_s_araddr[M_SCOPE*32 +: 32]   = 32'h0;
-assign gAXIM_s_arlen[M_SCOPE*8 +: 8]      = 8'h0;
-assign gAXIM_s_rready[M_SCOPE]            = 1'b1;
+assign gAXIM_s_arprot[M_SCOPE*4 + 3]      = 1'b0;
+assign gAXIM_s_arlock[M_SCOPE*2 + 1]      = 1'b0;
 assign gAXIM_s_awprot[M_SCOPE*4 + 3]      = 1'b0;
 assign gAXIM_s_awlock[M_SCOPE*2 + 1]      = 1'b0;
 

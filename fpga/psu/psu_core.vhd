@@ -418,7 +418,7 @@ begin
                 std_logic_vector(to_unsigned(build_git_dirty * 8, 4)) & std_logic_vector(to_unsigned(build_git_hash, 28)));
             -- register 1336, the capabilities: bit 0 the transmit checksum inserter in the top level's Ethernet path,
             -- bit 1 the TCP segmenter in front of it
-            connect_read_only_data_to_address(bus_to_slaves, bus_from_version, capability_register, x"00000007");
+            connect_read_only_data_to_address(bus_to_slaves, bus_from_version, capability_register, x"0000000F");
             -- 1337 RW the index of a diagnostic counter (0..15), 1338 R its value
             connect_data_to_address(bus_to_slaves, bus_from_version, version_register + 2, diagnostic_index);
             connect_read_only_data_to_address(bus_to_slaves, bus_from_version, version_register + 3, diagnostic_word);

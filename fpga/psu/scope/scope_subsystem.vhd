@@ -109,7 +109,7 @@ begin
     probes(25) <= input_probe;      -- lane 0 running, 1 the switch on, 2 stopped at the overvoltage
 
     u_scope : entity work.scope_capture
-    generic map(g_base_address => scope_base, g_depth => 4096, g_deep_records => 2**22,
+    generic map(g_base_address => scope_base, g_depth => 4096, g_deep_records => 2**25,
                 g_probes => probe_count, g_probe_table => probe_table)
     port map(
         clock            => clock,

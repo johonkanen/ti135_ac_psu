@@ -66,7 +66,7 @@ package fpga_registers_pkg is
     constant hyperram_debug_register   : natural := version_registers.base + 3;
     -- the Tz100 card has no HyperRAM: its second word is the image's capabilities, read by psud; bit 0 the Ethernet
     -- transmit checksum inserter (Linux then leaves the checksums to the FPGA), bit 1 the TCP segmenter (TSO), bit 2 the control
-    -- programs' loader (program_loader_registers). Older images read 0 here.
+    -- programs' loader (program_loader_registers), bit 3 the scope's DMA with linked lists (a ring past 64 MB). Older images read 0 here.
     constant capability_register       : natural := version_registers.base + 1;
 
     constant all_register_blocks : register_block_array := (

@@ -93,10 +93,12 @@ overrides["gTSE"] = {
 }
 
 # the scope's DMA (fpga/psu: scope_subsystem's records into the capture ring in DDR, daemon/src/capture.rs): one
-# stream input channel in direct mode around a circular buffer (self restart), 64 bit records in the PSU logic's
-# clock, as the Ti60 design's dma_scope
+# The scope's DMA: a stream input channel, 64 bit records in the PSU logic's clock, into the capture ring. In linked
+# list mode (a circle of descriptors, psud's capture.rs) since the ring is longer than the 64 MB one transfer moves.
+# Channel 1, memory to stream and never started, is there for the wrapper only: without a channel that reads data
+# from memory Efinix's wrapper leaves the memory's read channel out, and the descriptors could not be fetched.
 overrides["dma_scope"] = {
-    "CH0_SGMode": "1'b0",
+    "CH0_SGMode": "1'b1",
     "CH0_SR": "1'b1",
     "CH0_Width": "64",
     "CH0_Input": "1'b1",
@@ -104,7 +106,15 @@ overrides["dma_scope"] = {
     "CH0_AsyncMode": "1'b1",
     "CH0_BurstSize": "256",
     "CH0_BufferSize": "2048",
-    "CH1_Enable": "1'b0",
+    "CH1_Enable": "1'b1",
+    "CH1_Input": "1'b0",
+    "CH1_Output": "1'b1",
+    "CH1_SGMode": "1'b0",
+    "CH1_SR": "1'b0",
+    "CH1_Width": "8",
+    "CH1_AsyncMode": "1'b0",
+    "CH1_BurstSize": "256",
+    "CH1_BufferSize": "512",     # at least two bursts, or the generator fails
 }
 
 # name in the design -> its parameters in ip_settings.py. The Efinix sources (fpga/efinix_ess) instantiate the
@@ -132,7 +142,12 @@ for name, config in ips.items():
     if not ok:
         errors = results.error_tuple_msg[1] if hasattr(results, "error_tuple_msg") else results
         sys.exit(f"{name}: validation failed: {errors}")
+    # the generator's failures are not reported (only in ipm/log/efxIP.log): the IP's file must be new
+    generated = here / "ip" / name / f"{name}.v"
+    before = generated.stat().st_mtime_ns if generated.exists() else 0
     design.generate_ip(name)
+    if not generated.exists() or generated.stat().st_mtime_ns == before:
+        sys.exit(f"{name}: not generated; see {os.environ['EFXIPM_HOME']}/log/efxIP.log")
     if name == "hard_soc":
         # the generator reports success even when its design check fails and it leaves the interface project
         # as it was (ipm/log/efxIP.log has the reason): check that its blocks are there

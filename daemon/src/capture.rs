@@ -88,6 +88,7 @@ const REG_INFORMATION: u32 = 8;
 const REG_MODE: u32 = 10;
 const REG_OVERFLOWS: u32 = 11;
 const REG_START_RECORD: u32 = 12;
+const REG_DEEP_RECORDS: u32 = 13;
 const REG_SOURCES_HI: u32 = 14;
 const REG_PROBE_INDEX: u32 = 16;
 const REG_PROBE_NAME: u32 = 17;
@@ -103,7 +104,7 @@ const TRIGGER_ENABLE: u32 = 1 << 8;
 const MODE_DEEP: u32 = 1;
 const MODE_CONTINUOUS: u32 = 2;
 
-// the scope's DMA (an Efinix DMA channel 0 in direct mode, dmasg.h), word registers of its map
+// the scope's DMA (an Efinix DMA's channel 0, dmasg.h), word registers of its map
 const DMA_INPUT_STREAM: u32 = 0x08 / 4;
 const DMA_INPUT_CONFIG: u32 = 0x0c / 4;
 const DMA_OUTPUT_ADDRESS: u32 = 0x10 / 4;
@@ -114,26 +115,90 @@ const DMA_STATUS_BUSY: u32 = 1;
 const DMA_STATUS_START: u32 = 1;
 const DMA_STATUS_SELF_RESTART: u32 = 2;
 const DMA_STATUS_STOP: u32 = 4;
+const DMA_STATUS_LINKED_LIST_START: u32 = 1 << 4;
+const DMA_LINKED_LIST_HEAD: u32 = 0x70 / 4;
+/// a linked list descriptor (dmasg.h): status, control, from, to, next, in a 64 byte slot
+const DESCRIPTOR_BYTES: usize = 64;
+const DESCRIPTOR_COMPLETED: u32 = 1 << 31;
+/// the most one transfer or descriptor moves: the DMA's byte count is 26 bits (Efinix's DMA IP has no wider option)
+const TRANSFER_BYTES: u64 = 1 << 26;
+/// the FPGA image's capabilities (fpga_registers_pkg's capability_register), bit 3: the scope's DMA takes linked
+/// lists, the ring may be longer than one transfer
+const CAPABILITY_REGISTER: u32 = 1336;
+const CAPABILITY_SCOPE_LIST: u32 = 1 << 3;
 const DMA_CONFIG_MEMORY: u32 = 1 << 12;
 const DMA_BURST_BYTES: u32 = 256;
 
-/// the triggered captures' ring: a power of two of records, at least a capture and its padding. 64 MB: the whole
-/// ring (scope_subsystem's g_deep_records, bus::Ring), and the most the scope DMA moves
-/// in one transfer (its byte count is 26 bits: Efinix's DMA IP has no wider option)
-const RING_RECORDS: u32 = 1 << 22;
-const _: () = assert!(RING_RECORDS as u64 * RECORD_BYTES as u64 <= 1 << 26);
-const _: () = assert!(MAX_LENGTH + 32 <= RING_RECORDS);
-/// the stream's ring: messages of 720 segments of 91 records (as the Ti60 card's), whole DMA bursts; 61 of them fill
-/// the 64 MB ring (the Ti60 card had 32)
+/// The ring is as long as the FPGA's scope says (register 13, scope_subsystem's g_deep_records: a power of two of
+/// records, 64 MB in the first images, 512 MB since the scope's DMA takes linked lists). The triggered captures
+/// use all of it; a capture and its padding must fit.
+const _: () = assert!(MAX_LENGTH + 32 <= 1 << 22);
+/// the stream's ring: messages of 720 segments of 91 records (as the Ti60 card's), whole DMA bursts; as many as fit
+/// in the ring (61 in 64 MB, 512 in 512 MB; the Ti60 card had 32)
 pub const STREAM_SEGMENT_RECORDS: u64 = 91;
 pub const STREAM_SEGMENTS: u64 = 720;
-const STREAM_RING_RECORDS: u64 = 61 * STREAM_SEGMENTS * STREAM_SEGMENT_RECORDS;
-const _: () = assert!(STREAM_RING_RECORDS * RECORD_BYTES as u64 <= 1 << 26);
+const STREAM_MESSAGE_RECORDS: u64 = STREAM_SEGMENTS * STREAM_SEGMENT_RECORDS;
+/// the simulated capture's stream ring
+const SIM_STREAM_RING_RECORDS: u64 = 61 * STREAM_MESSAGE_RECORDS;
+
+/// The DMA's descriptors: a circular list over the ring, in memory of their own. The DMA stops at a descriptor it
+/// has completed before, so a thread clears the completed marks behind it (a lap of the ring is seconds, the
+/// thread looks every 20 ms).
+struct Descriptors {
+    memory: Ring,
+}
+
+// SAFETY: plain memory, written word by word by psud and by the DMA, each word's writer one at a time by design
+unsafe impl Send for Descriptors {}
+unsafe impl Sync for Descriptors {}
+
+impl Descriptors {
+    fn word(&self, descriptor: usize, word: usize) -> *mut u32 {
+        debug_assert!((descriptor + 1) * DESCRIPTOR_BYTES <= self.memory.len_bytes() && word < 8);
+        // SAFETY: inside the mapping (asserted above; the callers' counts come from `count`)
+        unsafe { (self.memory.as_mut_ptr() as *mut u32).add(descriptor * DESCRIPTOR_BYTES / 4 + word) }
+    }
+
+    fn count(&self) -> usize {
+        self.memory.len_bytes() / DESCRIPTOR_BYTES
+    }
+
+    /// `count` descriptors of `bytes` each over the memory from `to`, the last one's next the first
+    fn chain(&self, to: u64, bytes: u64, count: usize) {
+        assert!(count <= self.count() && bytes <= TRANSFER_BYTES);
+        let base = self.memory.physical();
+        for d in 0..count {
+            let target = to + d as u64 * bytes;
+            let next = base + ((d + 1) % count * DESCRIPTOR_BYTES) as u64;
+            let words = [0, bytes as u32 - 1, 0, 0, target as u32, (target >> 32) as u32, next as u32, (next >> 32) as u32];
+            for (w, value) in words.into_iter().enumerate() {
+                // SAFETY: word() gives an address inside the mapping
+                unsafe { std::ptr::write_volatile(self.word(d, w), value) };
+            }
+        }
+    }
+
+    /// the completed marks cleared: the DMA goes on through these descriptors at its next lap
+    fn rearm(&self) {
+        for d in 0..self.count() {
+            // SAFETY: as chain
+            unsafe {
+                if std::ptr::read_volatile(self.word(d, 0)) & DESCRIPTOR_COMPLETED != 0 {
+                    std::ptr::write_volatile(self.word(d, 0), 0);
+                }
+            }
+        }
+    }
+}
 
 pub struct HwCapture {
     registers: Arc<dyn RegisterBus>,
     dma: Arc<dyn RegisterBus>,
     ring: Ring,
+    /// with an image whose scope DMA takes linked lists
+    descriptors: Option<Arc<Descriptors>>,
+    ring_records: u32,
+    stream_ring_records: u64,
     armed: Option<ScopeConfig>,
     streaming: bool,
     written_high: u64,
@@ -141,10 +206,39 @@ pub struct HwCapture {
 }
 
 impl HwCapture {
-    pub fn new(registers: Arc<dyn RegisterBus>, dma: Arc<dyn RegisterBus>, ring: Ring) -> HwCapture {
-        assert!(ring.len_bytes() >= RING_RECORDS as usize * RECORD_BYTES);
-        assert!(ring.len_bytes() as u64 >= STREAM_RING_RECORDS * RECORD_BYTES as u64);
-        HwCapture { registers, dma, ring, armed: None, streaming: false, written_high: 0, written_low: 0 }
+    /// The card's capture: the ring as long as the FPGA's scope has it, from the kernel's contiguous memory; with
+    /// a ring longer than one transfer the descriptors' list and the thread that keeps it armed.
+    pub fn open(registers: Arc<dyn RegisterBus>, dma: Arc<dyn RegisterBus>) -> std::io::Result<HwCapture> {
+        let ring_records = registers.read(SCOPE_BASE + REG_DEEP_RECORDS);
+        if !ring_records.is_power_of_two() || ring_records < MAX_LENGTH + 32 {
+            return Err(std::io::Error::other(format!("the FPGA's scope has a ring of {ring_records} records")));
+        }
+        let ring_bytes = ring_records as u64 * RECORD_BYTES as u64;
+        let list = registers.read(CAPABILITY_REGISTER) & CAPABILITY_SCOPE_LIST != 0;
+        if ring_bytes > TRANSFER_BYTES && !list {
+            return Err(std::io::Error::other("a ring longer than one transfer, and a scope DMA without linked lists"));
+        }
+        let ring = Ring::allocate(ring_bytes as usize)?;
+        eprintln!("psud: the capture ring: {} MB at {:#x}", ring.len_bytes() >> 20, ring.physical());
+        let descriptors = if list {
+            let descriptors = Arc::new(Descriptors { memory: Ring::allocate(4096)? });
+            let keep = descriptors.clone();
+            std::thread::Builder::new().name("scope-dma".into()).spawn(move || loop {
+                keep.rearm();
+                sleep(Duration::from_millis(20));
+            })?;
+            Some(descriptors)
+        } else {
+            None
+        };
+        // whole messages, and with a list the same number of them in each descriptor
+        let pieces = ring_bytes.div_ceil(TRANSFER_BYTES);
+        let messages = ring_bytes / (STREAM_MESSAGE_RECORDS * RECORD_BYTES as u64) / pieces * pieces;
+        Ok(HwCapture {
+            registers, dma, ring, descriptors, ring_records,
+            stream_ring_records: messages * STREAM_MESSAGE_RECORDS,
+            armed: None, streaming: false, written_high: 0, written_low: 0,
+        })
     }
 
     fn reg_read(&self, r: u32) -> u32 {
@@ -155,16 +249,29 @@ impl HwCapture {
         self.registers.write(SCOPE_BASE + r, value)
     }
 
-    fn dma_restart(&self, bytes: u32) {
+    /// The DMA around the ring's first `bytes`, from its start: one transfer that restarts itself, or with a
+    /// list the descriptors' circle (as many as the bytes need, the same length each).
+    fn dma_restart(&self, bytes: u64) {
         self.dma.write(DMA_STATUS, DMA_STATUS_STOP);
         let until = Instant::now() + Duration::from_millis(10);
         while self.dma.read(DMA_STATUS) & DMA_STATUS_BUSY != 0 && Instant::now() < until {}
         self.dma.write(DMA_INPUT_STREAM, 0);
         self.dma.write(DMA_INPUT_CONFIG, 0);
-        self.dma.write(DMA_OUTPUT_ADDRESS, self.ring.physical() as u32);
         self.dma.write(DMA_OUTPUT_CONFIG, DMA_CONFIG_MEMORY | (DMA_BURST_BYTES - 1));
-        self.dma.write(DMA_DIRECT_BYTES, bytes - 1);
-        self.dma.write(DMA_STATUS, DMA_STATUS_START | DMA_STATUS_SELF_RESTART);
+        match &self.descriptors {
+            Some(descriptors) => {
+                let count = bytes.div_ceil(TRANSFER_BYTES);
+                assert!(bytes % count == 0 && bytes / count % DMA_BURST_BYTES as u64 == 0);
+                descriptors.chain(self.ring.physical(), bytes / count, count as usize);
+                self.dma.write(DMA_LINKED_LIST_HEAD, descriptors.memory.physical() as u32);
+                self.dma.write(DMA_STATUS, DMA_STATUS_LINKED_LIST_START);
+            }
+            None => {
+                self.dma.write(DMA_OUTPUT_ADDRESS, self.ring.physical() as u32);
+                self.dma.write(DMA_DIRECT_BYTES, bytes as u32 - 1);
+                self.dma.write(DMA_STATUS, DMA_STATUS_START | DMA_STATUS_SELF_RESTART);
+            }
+        }
     }
 
     fn set_sources_and_generator(&self, config: &ScopeConfig) {
@@ -185,7 +292,7 @@ impl HwCapture {
             trigger |= TRIGGER_ENABLE;
         }
         self.reg_write(REG_COMMAND, COMMAND_STOP);
-        self.dma_restart(RING_RECORDS * RECORD_BYTES as u32);
+        self.dma_restart(self.ring_records as u64 * RECORD_BYTES as u64);
         self.reg_write(REG_TRIGGER, trigger);
         self.reg_write(REG_LEVEL, config.trigger_level as u16 as u32);
         self.reg_write(REG_PRE, config.pre(config.length));
@@ -262,17 +369,17 @@ impl Capture for HwCapture {
         let lost = self.reg_read(REG_OVERFLOWS);
         // the last records are in the memory microseconds after the scope is done
         sleep(Duration::from_micros(20));
-        let start = self.reg_read(REG_START_RECORD) & (RING_RECORDS - 1);
+        let start = self.reg_read(REG_START_RECORD) & (self.ring_records - 1);
         let length = config.length.min(MAX_LENGTH);
         let mut samples = vec![0i16; length as usize * CHANNELS];
-        self.copy_ring(RING_RECORDS as u64, start as u64, &mut samples);
+        self.copy_ring(self.ring_records as u64, start as u64, &mut samples);
         Ok(Captured { samples, length, pre: config.pre(length), forced: status & STATUS_FORCED != 0, lost })
     }
 
     fn stream_start(&mut self, config: &ScopeConfig) {
         self.streaming = true;
         self.reg_write(REG_COMMAND, COMMAND_STOP);
-        self.dma_restart((STREAM_RING_RECORDS * RECORD_BYTES as u64) as u32);
+        self.dma_restart(self.stream_ring_records * RECORD_BYTES as u64);
         self.reg_write(REG_TRIGGER, 0); // no trigger: from the start
         self.reg_write(REG_PRE, 0);
         self.reg_write(REG_LENGTH, 1);
@@ -300,15 +407,15 @@ impl Capture for HwCapture {
     }
 
     fn stream_read(&mut self, first: u64, out: &mut [i16]) {
-        self.copy_ring(STREAM_RING_RECORDS, first, out);
+        self.copy_ring(self.stream_ring_records, first, out);
     }
 
     fn stream_ring_records(&self) -> u64 {
-        STREAM_RING_RECORDS
+        self.stream_ring_records
     }
 
     fn stream_ring_view(&self) -> Option<RingView> {
-        Some(RingView { base: self.ring.as_ptr(), records: STREAM_RING_RECORDS })
+        Some(RingView { base: self.ring.as_ptr(), records: self.stream_ring_records })
     }
 }
 
@@ -468,7 +575,7 @@ impl Capture for SimCapture {
     }
 
     fn stream_ring_records(&self) -> u64 {
-        STREAM_RING_RECORDS
+        SIM_STREAM_RING_RECORDS
     }
 }
 
