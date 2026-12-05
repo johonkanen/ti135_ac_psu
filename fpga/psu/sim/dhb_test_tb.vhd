@@ -9,6 +9,7 @@ context vunit_lib.vunit_context;
     use work.fpga_interconnect_pkg.all;
     use work.scope_pkg.all;
     use work.dhb_modulator_pkg.all;
+    use work.dhb_test_pkg.all;
 
 -- dhb_test through its registers: the default burst (20 ms of 200 ns pulses at 150 kHz on the
 -- primary alone), a shorter one, the pulse width limit, the burst's limit (max_periods: 1000 in
@@ -57,6 +58,9 @@ architecture vunit_simulation of dhb_test_tb is
     signal first_width   : natural := 0;
     signal narrower      : natural := 0;   -- pulses narrower than the one before
 
+    signal test_in  : dhb_test_in_record := dhb_test_in_init;
+    signal test_out : dhb_test_out_record;
+
 begin
 
     clock     <= not clock after 4 ns;
@@ -64,8 +68,13 @@ begin
 
     dut : entity work.dhb_test
     generic map(g_base_address => base, g_max_periods => max_periods)
-    port map(clock, bus_in, bus_out, probe, phase, trip, bridge_running, primary_voltage, secondary_voltage, dhb_clock,
-             primary_gates, secondary_gates, hold);
+    port map(clock, bus_in, bus_out, dhb_clock, test_in, test_out);
+    test_in <= (phase => phase, trip => trip, primary_voltage => primary_voltage,
+                secondary_voltage => secondary_voltage, hold => hold, stop => false, start => false);
+    probe           <= test_out.probe;
+    bridge_running  <= test_out.bridge_running;
+    primary_gates   <= test_out.primary_gates;
+    secondary_gates <= test_out.secondary_gates;
 
     primary_voltage   <= std_logic_vector(to_unsigned(integer(primary_counts), 16));
     secondary_voltage <= std_logic_vector(to_unsigned(maximum(0, integer(secondary_counts) + noise), 16));

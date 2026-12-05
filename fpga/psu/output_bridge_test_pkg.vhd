@@ -1,0 +1,43 @@
+library ieee;
+    use ieee.std_logic_1164.all;
+
+    use work.scope_pkg.all;
+    use work.fixed_format_pkg.all;
+    use work.dhb_modulator_pkg.all;
+
+-- output_bridge_test's ports: the output bridge's driver (open loop steps, voltage mode, the closed loop and the
+-- waveform).
+package output_bridge_test_pkg is
+
+    type output_bridge_test_in_record is record
+        allowed           : boolean;        -- the DHB running
+        trip              : boolean;        -- the protection's: everything off
+        dc_voltage        : fixed_number;   -- the bridge's DC link, voltage mode's
+        control_u         : fixed_number;   -- the closed loop's bridge reference (output_control_processor), with
+        control_ready     : boolean;        --   a clock's ready
+        waveform_ref      : fixed_number;   -- the waveform player's point held
+        waveform_finished : boolean;
+        stop              : boolean;        -- pulses
+        arm               : boolean;
+    end record;
+
+    constant output_bridge_test_in_init : output_bridge_test_in_record :=
+        (allowed => false, trip => false, dc_voltage => fixed_zero, control_u => fixed_zero, control_ready => false,
+         waveform_ref => fixed_zero, waveform_finished => false, stop => false, arm => false);
+
+    type output_bridge_test_out_record is record
+        leg1              : dhb_leg_gates;
+        leg2              : dhb_leg_gates;
+        sample            : boolean;        -- the carrier's: each period's start and middle
+        running           : boolean;
+        applied_reference : fixed_number;   -- the voltage reference the bridge applies now
+        closed_loop       : boolean;        -- the closed loop running
+        voltage_reference : fixed_number;   -- its reference
+        period_start      : boolean;
+        waveform_start    : boolean;        -- to the waveform player
+        waveform_step     : boolean;
+        active            : boolean;        -- armed or running, its ramp down too
+        probe             : scope_sample;
+    end record;
+
+end package output_bridge_test_pkg;

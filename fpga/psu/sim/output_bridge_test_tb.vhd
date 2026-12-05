@@ -10,6 +10,7 @@ context vunit_lib.vunit_context;
     use work.fixed_format_pkg.all;
     use work.output_bridge_pkg.all;
     use work.dhb_modulator_pkg.all;
+    use work.output_bridge_test_pkg.all;
 
 -- output_bridge_test through its registers: armed, it waits for the DHB and starts with it, a
 -- duty step after the set periods, the end after all of them, and off at once when the DHB stops
@@ -45,20 +46,24 @@ architecture vunit_simulation of output_bridge_test_tb is
     signal waveform_finished, waveform_start, waveform_step : boolean;
     signal active : boolean;
 
+    signal test_in  : output_bridge_test_in_record := output_bridge_test_in_init;
+    signal test_out : output_bridge_test_out_record;
+
 begin
 
     clock <= not clock after 4 ns;
 
     dut : entity work.output_bridge_test
     generic map(g_base_address => base)
-    port map(clock => clock, bus_in => bus_in, bus_out => bus_out, allowed => allowed, trip => trip,
-             dc_voltage => dc_voltage, leg1 => leg1, leg2 => leg2, sample => sample, running_out => running_out,
-             applied_reference => applied_reference, closed_loop_out => closed_loop_out,
-             voltage_reference => voltage_reference, period_start_out => period_start_out,
-             control_u => control_u, control_ready => control_ready,
-             waveform_ref => waveform_ref, waveform_finished => waveform_finished,
-             waveform_start => waveform_start, waveform_step => waveform_step, active_out => active,
-             probe => probe);
+    port map(clock => clock, bus_in => bus_in, bus_out => bus_out, test_in => test_in, test_out => test_out);
+    test_in <= (allowed => allowed, trip => trip, dc_voltage => dc_voltage, control_u => control_u,
+                control_ready => control_ready, waveform_ref => waveform_ref,
+                waveform_finished => waveform_finished, stop => false, arm => false);
+    leg1 <= test_out.leg1;  leg2 <= test_out.leg2;  sample <= test_out.sample;
+    running_out <= test_out.running;  applied_reference <= test_out.applied_reference;
+    closed_loop_out <= test_out.closed_loop;  voltage_reference <= test_out.voltage_reference;
+    period_start_out <= test_out.period_start;  waveform_start <= test_out.waveform_start;
+    waveform_step <= test_out.waveform_step;  active <= test_out.active;  probe <= test_out.probe;
 
     -- the waveform player as the top level connects it (registers at 1200, written only)
     player : entity work.waveform_player

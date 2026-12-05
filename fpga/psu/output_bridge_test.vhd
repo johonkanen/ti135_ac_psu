@@ -7,6 +7,7 @@ library ieee;
     use work.fixed_format_pkg.all;
     use work.dhb_modulator_pkg.all;
     use work.output_bridge_pkg.all;
+    use work.output_bridge_test_pkg.all;
 
 -- An open loop test of the output bridge (output_inu, a full bridge): complementary modulation
 -- (full_bridge) at 40 kHz from a duty, which steps once, to record the current's and
@@ -67,39 +68,9 @@ entity output_bridge_test is
         clock   : in std_logic;
         bus_in  : in fpga_interconnect_record;
         bus_out : out fpga_interconnect_record;
-        allowed : in boolean;    -- the DHB running
-        trip    : in boolean;    -- the protection's: everything off
-        dc_voltage : in fixed_number := fixed_zero;  -- the bridge's DC link, voltage mode's
-        leg1    : out dhb_leg_gates;
-        leg2    : out dhb_leg_gates;
-        -- twice a period: at its start and middle, to sample the measurements; the modulator's
-        -- while running, a timer's of the same period while stopped (the observer runs on)
-        sample  : out boolean;
-        -- switching, and the voltage reference of the duty it applies now (voltage mode: the
-        -- one of the period before; 0 in duty mode or stopped), for the observer
-        running_out       : out boolean;
-        applied_reference : out fixed_number;
-        -- closed loop: the control running, the voltage reference, the periods' starts; the
-        -- control's bridge reference, ready a clock
-        closed_loop_out   : out boolean;
-        voltage_reference : out fixed_number;
-        period_start_out  : out boolean;
-        control_u         : in fixed_number := fixed_zero;
-        control_ready     : in boolean := false;
-        -- closed loop on the waveform: the player's reference and end; its start (at the run's)
-        -- and a step at each period start (after the reference is taken), pulses
-        waveform_ref      : in fixed_number := fixed_zero;
-        waveform_finished : in boolean := false;
-        waveform_start    : out boolean;
-        waveform_step     : out boolean;
-        -- armed or running (its ramp down too): the DHB keeps running while it is
-        active_out        : out boolean;
-        -- a scope probe: lane 0 running, 1 stepped, 2 and 3 leg 1's and leg 2's high sides
-        probe   : out scope_sample;
-        -- a clock's pulse: stop, as the register's stop (the face panel's stop button)
-        stop_in : in boolean := false;
-        -- a clock's pulse: arm, as the register's (the supply sequencer)
-        arm_in  : in boolean := false
+        -- output_bridge_test_pkg's records
+        test_in  : in output_bridge_test_in_record := output_bridge_test_in_init;
+        test_out : out output_bridge_test_out_record
     );
 end entity output_bridge_test;
 
@@ -178,7 +149,30 @@ architecture rtl of output_bridge_test is
         return '0';
     end function;
 
+    -- the ports' records by the names used here
+    signal allowed, trip, control_ready, waveform_finished, stop_in, arm_in : boolean;
+    signal dc_voltage, control_u, waveform_ref : fixed_number;
+    signal leg1, leg2 : dhb_leg_gates;
+    signal sample, running_out, closed_loop_out, period_start_out, waveform_start, waveform_step, active_out : boolean;
+    signal applied_reference, voltage_reference : fixed_number;
+    signal probe : scope_sample;
+
 begin
+
+    allowed           <= test_in.allowed;
+    trip              <= test_in.trip;
+    dc_voltage        <= test_in.dc_voltage;
+    control_u         <= test_in.control_u;
+    control_ready     <= test_in.control_ready;
+    waveform_ref      <= test_in.waveform_ref;
+    waveform_finished <= test_in.waveform_finished;
+    stop_in           <= test_in.stop;
+    arm_in            <= test_in.arm;
+    test_out <= (leg1 => leg1, leg2 => leg2, sample => sample, running => running_out,
+                 applied_reference => applied_reference, closed_loop => closed_loop_out,
+                 voltage_reference => voltage_reference, period_start => period_start_out,
+                 waveform_start => waveform_start, waveform_step => waveform_step, active => active_out,
+                 probe => probe);
 
     -- off at once without the DHB or on a trip, whatever the test's state
     enable <= running and allowed and not trip;

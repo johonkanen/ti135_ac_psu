@@ -6,6 +6,7 @@ library ieee;
     use work.scope_pkg.all;
     use work.dhb_modulator_pkg.all;
     use work.dhb_bridge_pkg.all;
+    use work.dhb_test_pkg.all;
 
 -- A hardware test of the DHB: its precharge, a burst of the primary leg alone that stops itself
 -- after a set number of carrier periods, its pulses at a fixed width or widening on a ramp, and
@@ -61,27 +62,10 @@ entity dhb_test is
         bus_out       : out fpga_interconnect_record;
         -- a scope probe, synchronous to clock: lane 0 a burst running, 1 and 2 the primary's
         -- high and low side gates, 3 the bridge running, 4 and 5 the secondary's gates
-        probe         : out scope_sample;
-        -- the phase shift when running, carrier counts, synchronous to clock
-        phase         : in dhb_phase;
-        -- the protection's trip, synchronous to clock: everything off
-        trip          : in boolean;
-        -- the bridge running, synchronous to clock: the voltage controller acts only then
-        bridge_running : out boolean;
-        -- the DC links, ADC counts of the same scaling, synchronous to clock
-        primary_voltage   : in scope_sample;
-        secondary_voltage : in scope_sample;
         dhb_clock     : in std_logic;
-        primary_gates   : out dhb_leg_gates;
-        secondary_gates : out dhb_leg_gates;
-        -- synchronous to clock: while high the bridge runs on past its run time (the output
-        -- bridge armed or running), stopping at the first period after it falls
-        hold            : in boolean := false;
-        -- synchronous to clock: its rise stops the bridge, as the register's stop (the face
-        -- panel's stop button)
-        stop_in         : in boolean := false;
-        -- its rise starts a burst, as the register's start (the supply sequencer)
-        start_in        : in boolean := false
+        -- dhb_test_pkg's records
+        test_in       : in dhb_test_in_record := dhb_test_in_init;
+        test_out      : out dhb_test_out_record
     );
 end entity dhb_test;
 
@@ -162,7 +146,24 @@ architecture rtl of dhb_test is
         return to_integer(unsigned(v));
     end function;
 
+    -- the ports' records by the names used here
+    signal probe : scope_sample;
+    signal phase : dhb_phase;
+    signal trip, bridge_running, hold, stop_in, start_in : boolean;
+    signal primary_voltage, secondary_voltage : scope_sample;
+    signal primary_gates, secondary_gates : dhb_leg_gates;
+
 begin
+
+    phase             <= test_in.phase;
+    trip              <= test_in.trip;
+    primary_voltage   <= test_in.primary_voltage;
+    secondary_voltage <= test_in.secondary_voltage;
+    hold              <= test_in.hold;
+    stop_in           <= test_in.stop;
+    start_in          <= test_in.start;
+    test_out <= (probe => probe, bridge_running => bridge_running, primary_gates => primary_gates,
+                 secondary_gates => secondary_gates);
 
     -- tripped, the gates off at once, whatever the bridge does
     primary_gates   <= dhb_leg_gates_off when tripped else dhb_out.primary_gates;

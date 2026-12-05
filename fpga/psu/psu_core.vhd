@@ -11,6 +11,8 @@ library ieee;
     use work.measurement_scaler_pkg.all;
     use work.ad_subsystem_pkg.all;
     use work.supply_sequencer_pkg.all;
+    use work.dhb_test_pkg.all;
+    use work.output_bridge_test_pkg.all;
     use work.scope_subsystem_pkg.all;
     use work.scaler_channels_pkg.all;
     use work.boost_step_pkg.all;
@@ -162,7 +164,40 @@ architecture rtl of psu_core is
     constant enable_delay : natural := 1_250_000;
     signal enable_count   : natural range 0 to enable_delay := 0;
 
+    -- the bridge drivers' ports (dhb_test_pkg, output_bridge_test_pkg)
+    signal dhb_in     : dhb_test_in_record := dhb_test_in_init;
+    signal dhb_out    : dhb_test_out_record;
+    signal output_in  : output_bridge_test_in_record := output_bridge_test_in_init;
+    signal output_out : output_bridge_test_out_record;
+
 begin
+
+    dhb_in <= (phase => dhb_phase_command, trip => dhb_trip,
+               primary_voltage => adc_scope.pri_positions(1),     -- vdc_in
+               secondary_voltage => adc_scope.sec_positions(0),   -- vdc_out, the same scaling
+               hold => sequencer_out.dhb_hold or output_active, stop => panel_stop_dhb,
+               start => sequencer_out.dhb_start);
+    dhb_probe           <= dhb_out.probe;
+    dhb_running         <= dhb_out.bridge_running;
+    dhb_primary_gates   <= dhb_out.primary_gates;
+    dhb_secondary_gates <= dhb_out.secondary_gates;
+
+    output_in <= (allowed => dhb_running, trip => dhb_trip, dc_voltage => dhb_secondary_filtered,
+                  control_u => control_u, control_ready => control_ready, waveform_ref => waveform_ref,
+                  waveform_finished => waveform_finished, stop => panel_stop or sequencer_out.output_stop,
+                  arm => sequencer_out.output_arm);
+    output_leg1         <= output_out.leg1;
+    output_leg2         <= output_out.leg2;
+    output_sample       <= output_out.sample;
+    output_running      <= output_out.running;
+    output_reference    <= output_out.applied_reference;
+    closed_loop         <= output_out.closed_loop;
+    output_active       <= output_out.active;
+    square_reference    <= output_out.voltage_reference;
+    output_period_start <= output_out.period_start;
+    waveform_start      <= output_out.waveform_start;
+    waveform_step       <= output_out.waveform_step;
+    output_probe        <= output_out.probe;
 
     -- the sequencer's and the scope's ports (their packages' records)
     sequencer_in <= (trip => dhb_trip, gates_all_on => gates_all_on, boost_running => boost_running,
@@ -292,18 +327,9 @@ begin
         clock          => clock
         ,bus_in        => bus_to_slaves
         ,bus_out       => bus_from_dhb
-        ,probe         => dhb_probe
-        ,phase         => dhb_phase_command
-        ,trip          => dhb_trip
-        ,bridge_running => dhb_running
-        ,hold          => sequencer_out.dhb_hold or output_active
-        ,stop_in       => panel_stop_dhb
-        ,start_in      => sequencer_out.dhb_start
-        ,primary_voltage   => adc_scope.pri_positions(1)   -- vdc_in
-        ,secondary_voltage => adc_scope.sec_positions(0)   -- vdc_out, the same scaling
         ,dhb_clock     => clock_200    -- 150 kHz, 100 ns dead time
-        ,primary_gates   => dhb_primary_gates
-        ,secondary_gates => dhb_secondary_gates
+        ,test_in       => dhb_in
+        ,test_out      => dhb_out
     );
 
     u_output_test : entity work.output_bridge_test
@@ -312,27 +338,8 @@ begin
         clock    => clock
         ,bus_in  => bus_to_slaves
         ,bus_out => bus_from_output
-        ,allowed => dhb_running
-        ,trip    => dhb_trip
-        ,dc_voltage => dhb_secondary_filtered
-        ,leg1    => output_leg1
-        ,leg2    => output_leg2
-        ,sample  => output_sample
-        ,running_out       => output_running
-        ,applied_reference => output_reference
-        ,closed_loop_out   => closed_loop
-        ,active_out        => output_active
-        ,voltage_reference => square_reference
-        ,period_start_out  => output_period_start
-        ,control_u         => control_u
-        ,control_ready     => control_ready
-        ,waveform_ref      => waveform_ref
-        ,waveform_finished => waveform_finished
-        ,waveform_start    => waveform_start
-        ,waveform_step     => waveform_step
-        ,probe   => output_probe
-        ,stop_in => panel_stop or sequencer_out.output_stop
-        ,arm_in  => sequencer_out.output_arm
+        ,test_in => output_in
+        ,test_out => output_out
     );
 
     u_input_boost : entity work.input_boost_control
