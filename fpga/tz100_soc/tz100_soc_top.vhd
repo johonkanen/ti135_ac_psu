@@ -17,7 +17,8 @@ library ieee;
 --
 --   the register bus  the SoC's APB slave 0 (0xe8100000) below 0x8000, from the platform in io_peripheralClk's
 --                     domain, across to the PSU logic's 125 MHz (apb_cdc)
---   the scope         psu_core's records to the platform's DMA, which writes them into the capture ring in DDR
+--   the scope         psu_core's ring writer straight into the capture ring in DDR (a master of the platform's
+--                     memory interconnect)
 --   Ethernet          the transmit path between the platform's DMA and its MAC (eth_tx_path: TCP segmentation,
 --                     the checksums)
 --   the pins          psu_core's by what they are (psu_core_pkg) put on the card's nets here, which are the power
@@ -523,12 +524,32 @@ architecture rtl of tz100_soc_top is
             regs_PRDATA                        : in  std_logic_vector(31 downto 0);
             regs_PREADY                        : in  std_logic;
             regs_PSLVERROR                     : in  std_logic;
-            -- the scope's records for its DMA, in io_tseClk's domain
-            scope_tvalid                       : in  std_logic;
-            scope_tready                       : out std_logic;
-            scope_tdata                        : in  std_logic_vector(63 downto 0);
-            scope_tkeep                        : in  std_logic_vector(7 downto 0);
-            scope_tlast                        : in  std_logic;
+            -- the scope's AXI master (its ring writer) into the memory port, in io_ddrMasters_0_clk's domain
+            scope_awvalid                      : in  std_logic;
+            scope_awaddr                       : in  std_logic_vector(31 downto 0);
+            scope_awlen                        : in  std_logic_vector(7 downto 0);
+            scope_awsize                       : in  std_logic_vector(2 downto 0);
+            scope_awburst                      : in  std_logic_vector(1 downto 0);
+            scope_wvalid                       : in  std_logic;
+            scope_wdata                        : in  std_logic_vector(127 downto 0);
+            scope_wstrb                        : in  std_logic_vector(15 downto 0);
+            scope_wlast                        : in  std_logic;
+            scope_bready                       : in  std_logic;
+            scope_arvalid                      : in  std_logic;
+            scope_araddr                       : in  std_logic_vector(31 downto 0);
+            scope_arlen                        : in  std_logic_vector(7 downto 0);
+            scope_arsize                       : in  std_logic_vector(2 downto 0);
+            scope_arburst                      : in  std_logic_vector(1 downto 0);
+            scope_rready                       : in  std_logic;
+            scope_awready                      : out std_logic;
+            scope_wready                       : out std_logic;
+            scope_bvalid                       : out std_logic;
+            scope_bresp                        : out std_logic_vector(1 downto 0);
+            scope_arready                      : out std_logic;
+            scope_rvalid                       : out std_logic;
+            scope_rdata                        : out std_logic_vector(127 downto 0);
+            scope_rresp                        : out std_logic_vector(1 downto 0);
+            scope_rlast                        : out std_logic;
             -- the Ethernet frames to send, in io_tseClk's domain: from the DMA, to the MAC
             eth_tx_reset                       : out std_logic;
             dma_tx_tvalid                      : out std_logic;
@@ -581,8 +602,8 @@ architecture rtl of tz100_soc_top is
     signal apb_in      : psu_apb_in_record;
     signal apb_out     : psu_apb_out_record;
 
-    signal scope_stream : scope_stream_record;
-    signal scope_tready : std_logic;
+    signal scope_axi_out : axi_master_out_record;   -- the scope's ring writer, in io_ddrMasters_0_clk's domain
+    signal scope_axi_in  : axi_master_in_record;
     signal status       : std_logic_vector(15 downto 0);
     signal eth_reset_n  : std_logic;
 
@@ -824,11 +845,31 @@ begin
             regs_PRDATA    => regs_PRDATA,
             regs_PREADY    => regs_PREADY,
             regs_PSLVERROR => regs_PSLVERROR,
-            scope_tvalid   => scope_stream.tvalid,
-            scope_tready   => scope_tready,
-            scope_tdata    => scope_stream.tdata,
-            scope_tkeep    => scope_stream.tkeep,
-            scope_tlast    => scope_stream.tlast,
+            scope_awvalid   => scope_axi_out.awvalid,
+            scope_awaddr    => scope_axi_out.awaddr,
+            scope_awlen     => scope_axi_out.awlen,
+            scope_awsize    => scope_axi_out.awsize,
+            scope_awburst   => scope_axi_out.awburst,
+            scope_wvalid    => scope_axi_out.wvalid,
+            scope_wdata     => scope_axi_out.wdata,
+            scope_wstrb     => scope_axi_out.wstrb,
+            scope_wlast     => scope_axi_out.wlast,
+            scope_bready    => scope_axi_out.bready,
+            scope_arvalid   => scope_axi_out.arvalid,
+            scope_araddr    => scope_axi_out.araddr,
+            scope_arlen     => scope_axi_out.arlen,
+            scope_arsize    => scope_axi_out.arsize,
+            scope_arburst   => scope_axi_out.arburst,
+            scope_rready    => scope_axi_out.rready,
+            scope_awready   => scope_axi_in.awready,
+            scope_wready    => scope_axi_in.wready,
+            scope_bvalid    => scope_axi_in.bvalid,
+            scope_bresp     => scope_axi_in.bresp,
+            scope_arready   => scope_axi_in.arready,
+            scope_rvalid    => scope_axi_in.rvalid,
+            scope_rdata     => scope_axi_in.rdata,
+            scope_rresp     => scope_axi_in.rresp,
+            scope_rlast     => scope_axi_in.rlast,
             eth_tx_reset    => eth_tx_reset,
             dma_tx_tvalid   => dma_tx.tvalid,
             dma_tx_tready   => dma_tx_tready,
@@ -926,6 +967,8 @@ begin
     status <= x"000" & pll_tse_locked & emmc_pll_locked & eth_reset_n & '0';
 
     u_psu_core : entity work.psu_core
+        -- the scope's ring only in the memory the device tree sets aside (linux,cma)
+        generic map (g_ring_first_address => x"1f000000", g_ring_last_address => x"3fffffff")
         port map (
             clock             => io_tseClk
             ,clock_200        => psu_clk_200
@@ -933,8 +976,10 @@ begin
             ,apb_out          => apb_out
             ,pins_in          => pins_in
             ,pins_out         => pins_out
-            ,scope_stream_out => scope_stream
-            ,scope_tready     => scope_tready
+            ,axi_clock        => io_ddrMasters_0_clk
+            ,axi_reset        => io_ddrMasters_0_reset
+            ,scope_axi_out    => scope_axi_out
+            ,scope_axi_in     => scope_axi_in
             ,status_in        => status
             ,memory_request   => memory_request
             ,memory_response  => memory_response

@@ -5,28 +5,43 @@ library ieee;
     use work.fpga_interconnect_pkg.all;
     use work.scope_pkg.all;
     use work.scope_subsystem_pkg.all;
+    use work.axi_master_pkg.all;
+    use work.ring_writer_pkg.all;
 
--- The oscilloscope (source/fpga_scope) for the SoC of sapphire_subsystem:
---   a slave of the register bus at its board_test addresses, 600..
---   the deep capture streams into the scope DMA (scope_axis_writer), which writes a
---   circular buffer in the HyperRAM that the CPU owns
--- Everything runs on one clock, the SoC's peripheral clock, which is also the sample clock.
+-- The oscilloscope (source/fpga_scope):
+--   a slave of the register bus at 600..
+--   the deep capture's records written around a ring in the SoC's memory by ring_writer, straight through the
+--   memory port (an AXI4 master in axi_clock's domain; no DMA). The ring's place is the software's, which
+--   allocates it: registers 1390.. (scope_ring_registers), taken when a capture is armed:
+--     0  RW  the ring's first byte (a 4 kB page's, inside the window)
+--     1  RW  its records (16 bytes each)
+--     2  R   bit 0 the ring ready, bit 1 its place refused (outside g_first_address .. g_last_address, not at a
+--            page, or nothing: its records are dropped), bits 31..16 the memory's error responses since the arm
+--     3  R   records in the memory since the arm (the scope's register 22 is the same count)
+-- The scope runs on clock, which is also the sample clock.
 entity scope_subsystem is
+    generic(
+        g_first_address : unsigned(31 downto 0) := x"00000000";
+        g_last_address  : unsigned(31 downto 0) := x"ffffffff"
+    );
     port(
         clock     : in std_logic;
         bus_in    : in fpga_interconnect_record;
         bus_out   : out fpga_interconnect_record;
-        -- to the scope DMA's stream input
-        -- scope_subsystem_pkg's records: the records' stream and the DMA's ready, everything that can be recorded
-        stream    : out scope_stream_record;
-        tready    : in std_logic;
-        sources   : in scope_probes_record
+        -- everything that can be recorded (scope_subsystem_pkg)
+        sources   : in scope_probes_record;
+        -- the ring writer's memory port (axi_master_pkg)
+        axi_clock : in std_logic;
+        axi_reset : in std_logic;
+        axi_out   : out axi_master_out_record;
+        axi_in    : in axi_master_in_record
     );
 end entity scope_subsystem;
 
 architecture rtl of scope_subsystem is
 
     constant scope_base : natural := work.fpga_registers_pkg.scope_registers.base;
+    constant ring_base  : natural := work.fpga_registers_pkg.scope_ring_registers.base;
 
     -- probes: add a signal with a line below and its entry in probe_table
     constant probe_count : natural := 26;
@@ -67,9 +82,13 @@ architecture rtl of scope_subsystem is
     signal capture_written : unsigned(31 downto 0);
 
     -- the ports' records by the names used here
-    signal tvalid, tlast : std_logic;
-    signal tdata  : std_logic_vector(63 downto 0);
-    signal tkeep  : std_logic_vector(7 downto 0);
+    signal bus_from_capture, bus_from_ring : fpga_interconnect_record := init_fpga_interconnect;
+    signal ring_address : std_logic_vector(31 downto 0) := (others => '0');
+    signal ring_records : std_logic_vector(31 downto 0) := (others => '0');
+    signal ring_in      : ring_write_in_record;
+    signal ring_out     : ring_write_out_record;
+    signal ring_status  : std_logic_vector(31 downto 0);
+    signal in_memory    : std_logic_vector(127 downto 0);
     signal status : std_logic_vector(15 downto 0);
     signal sec_positions, pri_positions : scope_sample_array(0 to 7);
     signal sdm_results, sdm_means, sdm_sampled : scope_sample_array(0 to 2);
@@ -77,9 +96,13 @@ architecture rtl of scope_subsystem is
     signal control_probes  : scope_sample_array(0 to 1);
     signal sdm_midpoint, dhb_probe, output_probe, input_probe : scope_sample;
 
+    function to_std_logic(b : boolean) return std_logic is
+    begin
+        if b then return '1'; else return '0'; end if;
+    end function;
+
 begin
 
-    stream <= (tvalid => tvalid, tdata => tdata, tkeep => tkeep, tlast => tlast);
     status          <= sources.status;
     sec_positions   <= sources.adc.sec_positions;
     pri_positions   <= sources.adc.pri_positions;
@@ -125,7 +148,7 @@ begin
     port map(
         clock            => clock,
         bus_in           => bus_in,
-        bus_out          => bus_out,
+        bus_out          => bus_from_capture,
         probes           => probes,
         read_address     => 0,
         read_data        => open,
@@ -138,21 +161,45 @@ begin
         capture_written  => capture_written
     );
 
-    u_writer : entity work.scope_axis_writer
+    bus_out <= bus_from_capture and bus_from_ring;
+
+    -- the ring's place and state
+    process(clock)
+    begin
+        if rising_edge(clock) then
+            init_bus(bus_from_ring);
+            connect_data_to_address(bus_in, bus_from_ring, ring_base + 0, ring_address);
+            connect_data_to_address(bus_in, bus_from_ring, ring_base + 1, ring_records);
+            connect_read_only_data_to_address(bus_in, bus_from_ring, ring_base + 2, ring_status);
+            connect_read_only_data_to_address(bus_in, bus_from_ring, ring_base + 3, std_logic_vector(ring_out.written));
+        end if;
+    end process;
+    ring_status <= std_logic_vector(ring_out.errors) & (15 downto 2 => '0')
+                 & to_std_logic(ring_out.refused) & to_std_logic(ring_out.is_ready);
+
+    -- a record as the memory holds it: 16 bit word c is channel c (little endian), which the capture has in
+    -- bits 127 - 16 c downto 112 - 16 c
+    memory_order : for c in 0 to 7 generate
+        in_memory(16*c + 15 downto 16*c) <= capture_data(127 - 16*c downto 112 - 16*c);
+    end generate;
+
+    -- the capture's reset at an arm starts the ring again at its place
+    ring_in <= (restart => capture_reset, base => ring_address, records => unsigned(ring_records),
+                write => capture_write, data => in_memory);
+    capture_is_full  <= ring_out.is_full;
+    capture_is_ready <= ring_out.is_ready;
+    capture_written  <= ring_out.written;
+
+    u_ring_writer : entity work.ring_writer
+    generic map(g_first_address => g_first_address, g_last_address => g_last_address)
     port map(
-        clock            => clock,
-        capture_reset    => capture_reset,
-        capture_write    => capture_write,
-        capture_data     => capture_data,
-        capture_flush    => capture_flush,
-        capture_is_full  => capture_is_full,
-        capture_is_ready => capture_is_ready,
-        capture_written  => capture_written,
-        tvalid           => tvalid,
-        tready           => tready,
-        tdata            => tdata,
-        tkeep            => tkeep,
-        tlast            => tlast
+        clock     => clock,
+        ring_in   => ring_in,
+        ring_out  => ring_out,
+        axi_clock => axi_clock,
+        axi_reset => axi_reset,
+        axi_out   => axi_out,
+        axi_in    => axi_in
     );
 
 end architecture rtl;

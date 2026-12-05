@@ -92,40 +92,15 @@ overrides["gTSE"] = {
     "RGMII_TXC_DLY": "1'b0",
 }
 
-# the scope's DMA (fpga/psu: scope_subsystem's records into the capture ring in DDR, daemon/src/capture.rs): one
-# The scope's DMA: a stream input channel, 64 bit records in the PSU logic's clock, into the capture ring. In linked
-# list mode (a circle of descriptors, psud's capture.rs) since the ring is longer than the 64 MB one transfer moves.
-# Channel 1, memory to stream and never started, is there for the wrapper only: without a channel that reads data
-# from memory Efinix's wrapper leaves the memory's read channel out, and the descriptors could not be fetched.
-overrides["dma_scope"] = {
-    "CH0_SGMode": "1'b1",
-    "CH0_SR": "1'b1",
-    "CH0_Width": "64",
-    "CH0_Input": "1'b1",
-    "CH0_Output": "1'b0",
-    "CH0_AsyncMode": "1'b1",
-    "CH0_BurstSize": "256",
-    "CH0_BufferSize": "2048",
-    "CH1_Enable": "1'b1",
-    "CH1_Input": "1'b0",
-    "CH1_Output": "1'b1",
-    "CH1_SGMode": "1'b0",
-    "CH1_SR": "1'b0",
-    "CH1_Width": "8",
-    "CH1_AsyncMode": "1'b0",
-    "CH1_BurstSize": "256",
-    "CH1_BufferSize": "512",     # at least two bursts, or the generator fails
-}
-
 # name in the design -> its parameters in ip_settings.py. The Efinix sources (fpga/efinix_ess) instantiate the
-# IPs by these names: tseCore.v gTSE and gTSE_1to2_switch, tz100_soc_platform.v gDMA and gAXIS_1to8_switch.
+# IPs by these names: tseCore.v gTSE and gTSE_1to2_switch, tz100_soc_platform.v gDMA and gAXIS_1to8_switch (the scope's DMA is gone: the scope writes
+# its ring itself, fpga/source/axi_master/ring_writer.vhd).
 ips = {
     "hard_soc": "EfxSapphireHpSoc_slb",
     "gTSE": "gTSE",
     "gTSE_1to2_switch": "gTSE_1to2_switch",
     "gDMA": "gDMA",
     "gAXIS_1to8_switch": "gAXIS_1to8_switch",
-    "dma_scope": "gDMA",
 }
 
 only = sys.argv[1:]

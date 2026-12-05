@@ -29,9 +29,6 @@ architecture vunit_simulation of psu_core_tb is
     signal m_paddr  : std_logic_vector(15 downto 0);
     signal m_pwdata, m_prdata : std_logic_vector(31 downto 0);
 
-    signal scope_tvalid, scope_tlast : std_logic;
-    signal scope_tdata  : std_logic_vector(63 downto 0);
-    signal scope_tkeep  : std_logic_vector(7 downto 0);
     signal gates : std_logic_vector(11 downto 0);
     signal gate_power_pwm : std_logic_vector(1 to 6);
     signal outputs_enable : std_logic;
@@ -44,7 +41,6 @@ architecture vunit_simulation of psu_core_tb is
     signal apb_out  : psu_apb_out_record;
     signal pins_in  : psu_pins_in_record;
     signal pins_out : psu_pins_out_record;
-    signal scope_stream : scope_stream_record;
 
 begin
 
@@ -139,10 +135,10 @@ begin
     dut : entity work.psu_core
     port map(
         clock => clock, clock_200 => clock_200, apb_in => apb_in, apb_out => apb_out,
-        pins_in => pins_in, pins_out => pins_out, scope_stream_out => scope_stream, scope_tready => '1',
+        pins_in => pins_in, pins_out => pins_out, axi_clock => clock_200, axi_reset => '0', scope_axi_out => open,
+        scope_axi_in => (awready => '1', wready => '1', bvalid => '1', bresp => "00", arready => '0', rvalid => '0',
+                         rdata => (others => '0'), rresp => "00", rlast => '0'),
         status_in => (others => '0'), memory_request => open, memory_response => init_memory_response);
-    scope_tvalid <= scope_stream.tvalid;  scope_tdata <= scope_stream.tdata;
-    scope_tkeep <= scope_stream.tkeep;  scope_tlast <= scope_stream.tlast;
     pins_in <= (adc => (sec_sdo => '0', pri_sdo => '0', sdm_data => "000"), touch_dout => '0', cfg => (error => '0'));
     gates(0) <= pins_out.dhb_primary.high;    gates(1) <= pins_out.dhb_primary.low;
     gates(2) <= pins_out.dhb_secondary.high;  gates(3) <= pins_out.dhb_secondary.low;

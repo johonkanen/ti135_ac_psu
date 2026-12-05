@@ -46,8 +46,12 @@ SOURCES = [
     "../source/adc/sdm_adc.vhd",
     "../source/fpga_scope/source/apb_bus_bridge.vhd",
     "../source/fpga_scope/source/scope_fifo.vhd",
-    "../source/fpga_scope/source/scope_axis_writer.vhd",
     "../psu/ad_subsystem_pkg.vhd",
+    "../source/axi_master/axi_master_pkg.vhd",
+    "../source/axi_master/axi_master.vhd",
+    "../source/axi_master/memory_access_cdc.vhd",
+    "../source/axi_master/ring_writer_pkg.vhd",
+    "../source/axi_master/ring_writer.vhd",
     "../psu/scope/scope_subsystem_pkg.vhd",
     "../psu/scope/scope_subsystem.vhd",
     "../psu/ad_subsystem.vhd",
@@ -122,9 +126,6 @@ SOURCES = [
     "../psu/remote_update/remote_update.vhd",
     "../psu/apb_pkg.vhd",
     "../psu/apb_cdc.vhd",
-    "../source/axi_master/axi_master_pkg.vhd",
-    "../source/axi_master/axi_master.vhd",
-    "../source/axi_master/memory_access_cdc.vhd",
     "../psu/memory_access_test.vhd",
     "../psu/psu_core_pkg.vhd",
     "../psu/psu_core.vhd",
@@ -148,7 +149,6 @@ IPS = {
     "gTSE_1to2_switch": "gTSE_1to2_switch.v",
     "gDMA": "gDMA.v",
     "gAXIS_1to8_switch": "gAXIS_1to8_switch.v",
-    "dma_scope": "dma_scope.v",
 }
 
 

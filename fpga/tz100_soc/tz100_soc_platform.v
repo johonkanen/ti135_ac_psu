@@ -13,8 +13,9 @@
 //     slot 5  0x1400000  eMMC control (system_reg: device and controller resets)
 //     slots 1, 3, 6, 7   (the unified design's SD host, accelerator, SDIO): not here, never accessed
 //   APB slave 0 (0xe8100000, 64 kB): 0x0000..0x7fff the PSU logic's register bus (out to the top level, which
-//               takes it into the PSU logic's 125 MHz domain), 0x8000.. the scope's DMA (dma_scope), the daemon's UIO "psu" maps
-//   Ethernet DMA (gDMA), eMMC host ADMA and the scope's DMA -> axi_interconnect_v1_1 -> the SoC's DDR master port
+//               takes it into the PSU logic's 125 MHz domain), 0x8000.. nothing (the scope's DMA was there), the daemon's UIO "psu" maps
+//   Ethernet DMA (gDMA), eMMC host ADMA, the scope's ring writer and the logic's AXI master -> axi_interconnect_v1_1
+//   -> the SoC's DDR master port
 //   interrupts: A UART0, B SPI0, C/D GPIO0, E watchdog (hard_soc), Q/R Ethernet DMA (PLIC 17, 18),
 //               U eMMC (PLIC 21), as the unified design
 //
@@ -245,12 +246,33 @@ module tz100_soc_platform (
     input  [31:0]   regs_PRDATA,
     input           regs_PREADY,
     input           regs_PSLVERROR,
-    // the scope's records for its DMA, in io_tseClk's domain
-    input           scope_tvalid,
-    output          scope_tready,
-    input  [63:0]   scope_tdata,
-    input  [7:0]    scope_tkeep,
-    input           scope_tlast,
+    // the scope's AXI master (its ring writer) into the memory port, through the interconnect, in
+    // io_ddrMasters_0_clk's domain
+    input           scope_awvalid,
+    input  [31:0]   scope_awaddr,
+    input  [7:0]    scope_awlen,
+    input  [2:0]    scope_awsize,
+    input  [1:0]    scope_awburst,
+    input           scope_wvalid,
+    input  [127:0]  scope_wdata,
+    input  [15:0]   scope_wstrb,
+    input           scope_wlast,
+    input           scope_bready,
+    input           scope_arvalid,
+    input  [31:0]   scope_araddr,
+    input  [7:0]    scope_arlen,
+    input  [2:0]    scope_arsize,
+    input  [1:0]    scope_arburst,
+    input           scope_rready,
+    output          scope_awready,
+    output          scope_wready,
+    output          scope_bvalid,
+    output [1:0]    scope_bresp,
+    output          scope_arready,
+    output          scope_rvalid,
+    output [127:0]  scope_rdata,
+    output [1:0]    scope_rresp,
+    output          scope_rlast,
     // the Ethernet frames to send, in io_tseClk's domain: from the DMA out to the transmit path, from it to the MAC
     output          eth_tx_reset,
     output          dma_tx_tvalid,
@@ -1121,91 +1143,56 @@ assign userInterruptW = 1'b0;
 assign userInterruptX = 1'b0;
 
 // ---------------------------------------------------------------------------------------------- the PSU logic
-// APB slave 0 split on address bit 15: the register bus (the VHDL top level takes it across to the PSU logic's
-// clock) or the scope's DMA
+// APB slave 0: its lower half the register bus (the VHDL top level takes it across to the PSU logic's clock); the
+// upper half, where the scope's DMA was, reads 0 and takes writes without effect
 wire        to_dma = psu_apb_PADDR[15];
-wire [31:0] scope_dma_PRDATA;
-wire        scope_dma_PREADY, scope_dma_PSLVERROR;
-assign psu_apb_PRDATA    = to_dma ? scope_dma_PRDATA : regs_PRDATA;
-assign psu_apb_PREADY    = to_dma ? scope_dma_PREADY : regs_PREADY;
-assign psu_apb_PSLVERROR = to_dma ? scope_dma_PSLVERROR : regs_PSLVERROR;
+assign psu_apb_PRDATA    = to_dma ? 32'd0 : regs_PRDATA;
+assign psu_apb_PREADY    = to_dma ? 1'b1  : regs_PREADY;
+assign psu_apb_PSLVERROR = to_dma ? 1'b0  : regs_PSLVERROR;
 assign regs_PSEL    = psu_apb_PSEL & ~to_dma;
 assign regs_PENABLE = psu_apb_PENABLE;
 assign regs_PWRITE  = psu_apb_PWRITE;
 assign regs_PADDR   = {1'b0, psu_apb_PADDR[14:0]};
 assign regs_PWDATA  = psu_apb_PWDATA;
 
-// the scope's DMA: its records into the capture ring in DDR, the ring a linked list of descriptors it reads from
-// the memory (its channel 1 is never used: gen_ips.py)
-dma_scope u_dma_scope (
-    .clk             ( io_ddrMasters_0_clk ),
-    .reset           ( io_ddrMasters_0_reset ),
-    .ctrl_clk        ( io_peripheralClk ),
-    .ctrl_reset      ( io_peripheralReset ),
-    .ctrl_PADDR      ( psu_apb_PADDR[13:0] ),
-    .ctrl_PREADY     ( scope_dma_PREADY ),
-    .ctrl_PENABLE    ( psu_apb_PENABLE ),
-    .ctrl_PSEL       ( psu_apb_PSEL & to_dma ),
-    .ctrl_PWRITE     ( psu_apb_PWRITE ),
-    .ctrl_PWDATA     ( psu_apb_PWDATA ),
-    .ctrl_PRDATA     ( scope_dma_PRDATA ),
-    .ctrl_PSLVERROR  ( scope_dma_PSLVERROR ),
-    .ctrl_interrupts ( ),
-    .write_awvalid   ( gAXIM_s_awvalid[M_SCOPE] ),
-    .write_awready   ( gAXIM_s_awready[M_SCOPE] ),
-    .write_awaddr    ( gAXIM_s_awaddr[M_SCOPE*32 +: 32] ),
-    .write_awregion  ( gAXIM_s_awregion[M_SCOPE*4 +: 4] ),
-    .write_awlen     ( gAXIM_s_awlen[M_SCOPE*8 +: 8] ),
-    .write_awsize    ( gAXIM_s_awsize[M_SCOPE*3 +: 3] ),
-    .write_awburst   ( gAXIM_s_awburst[M_SCOPE*2 +: 2] ),
-    .write_awlock    ( gAXIM_s_awlock[M_SCOPE*2] ),
-    .write_awcache   ( gAXIM_s_awcache[M_SCOPE*4 +: 4] ),
-    .write_awqos     ( gAXIM_s_awqos[M_SCOPE*4 +: 4] ),
-    .write_awprot    ( gAXIM_s_awprot[M_SCOPE*4 +: 3] ),
-    .write_wvalid    ( gAXIM_s_wvalid[M_SCOPE] ),
-    .write_wready    ( gAXIM_s_wready[M_SCOPE] ),
-    .write_wdata     ( gAXIM_s_wdata[M_SCOPE*128 +: 128] ),
-    .write_wstrb     ( gAXIM_s_wstrb[M_SCOPE*16 +: 16] ),
-    .write_wlast     ( gAXIM_s_wlast[M_SCOPE] ),
-    .write_bvalid    ( gAXIM_s_bvalid[M_SCOPE] ),
-    .write_bready    ( gAXIM_s_bready[M_SCOPE] ),
-    .write_bresp     ( gAXIM_s_bresp[M_SCOPE*2 +: 2] ),
-    .dat0_i_clk      ( io_tseClk ),
-    .dat0_i_reset    ( ~pll_tse_locked ),
-    .dat0_i_tvalid   ( scope_tvalid ),
-    .dat0_i_tready   ( scope_tready ),
-    .dat0_i_tdata    ( scope_tdata ),
-    .dat0_i_tkeep    ( scope_tkeep ),
-    .dat0_i_tdest    ( 4'h0 ),
-    .dat0_i_tlast    ( scope_tlast ),
-    .read_arvalid    ( gAXIM_s_arvalid[M_SCOPE] ),
-    .read_araddr     ( gAXIM_s_araddr[M_SCOPE*32 +: 32] ),
-    .read_arready    ( gAXIM_s_arready[M_SCOPE] ),
-    .read_arregion   ( gAXIM_s_arregion[M_SCOPE*4 +: 4] ),
-    .read_arlen      ( gAXIM_s_arlen[M_SCOPE*8 +: 8] ),
-    .read_arsize     ( gAXIM_s_arsize[M_SCOPE*3 +: 3] ),
-    .read_arburst    ( gAXIM_s_arburst[M_SCOPE*2 +: 2] ),
-    .read_arlock     ( gAXIM_s_arlock[M_SCOPE*2] ),
-    .read_arcache    ( gAXIM_s_arcache[M_SCOPE*4 +: 4] ),
-    .read_arqos      ( gAXIM_s_arqos[M_SCOPE*4 +: 4] ),
-    .read_arprot     ( gAXIM_s_arprot[M_SCOPE*4 +: 3] ),
-    .read_rready     ( gAXIM_s_rready[M_SCOPE] ),
-    .read_rvalid     ( gAXIM_s_rvalid[M_SCOPE] ),
-    .read_rdata      ( gAXIM_s_rdata[M_SCOPE*128 +: 128] ),
-    .read_rlast      ( gAXIM_s_rlast[M_SCOPE] ),
-    .read_rresp      ( gAXIM_s_rresp[M_SCOPE*2 +: 2] ),
-    .dat1_o_tvalid   ( ),
-    .dat1_o_tready   ( 1'b1 ),
-    .dat1_o_tdata    ( ),
-    .dat1_o_tkeep    ( ),
-    .dat1_o_tdest    ( ),
-    .dat1_o_tlast    ( ),
-    .io_0_descriptorUpdate ( )
-);
-assign gAXIM_s_arprot[M_SCOPE*4 + 3]      = 1'b0;
-assign gAXIM_s_arlock[M_SCOPE*2 + 1]      = 1'b0;
-assign gAXIM_s_awprot[M_SCOPE*4 + 3]      = 1'b0;
-assign gAXIM_s_awlock[M_SCOPE*2 + 1]      = 1'b0;
+// the scope's ring writer (fpga/source/axi_master/ring_writer.vhd, in the top level) as the DDR interconnect's
+// master M_SCOPE: it writes the capture ring itself (there was an Efinix DMA here, fed by a stream, until
+// 2026-12-05)
+assign gAXIM_s_awvalid[M_SCOPE] = scope_awvalid;
+assign gAXIM_s_awaddr[M_SCOPE*32 +: 32] = scope_awaddr;
+assign gAXIM_s_awlen[M_SCOPE*8 +: 8] = scope_awlen;
+assign gAXIM_s_awsize[M_SCOPE*3 +: 3] = scope_awsize;
+assign gAXIM_s_awburst[M_SCOPE*2 +: 2] = scope_awburst;
+assign gAXIM_s_wvalid[M_SCOPE] = scope_wvalid;
+assign gAXIM_s_wdata[M_SCOPE*128 +: 128] = scope_wdata;
+assign gAXIM_s_wstrb[M_SCOPE*16 +: 16] = scope_wstrb;
+assign gAXIM_s_wlast[M_SCOPE] = scope_wlast;
+assign gAXIM_s_bready[M_SCOPE] = scope_bready;
+assign gAXIM_s_arvalid[M_SCOPE] = scope_arvalid;
+assign gAXIM_s_araddr[M_SCOPE*32 +: 32] = scope_araddr;
+assign gAXIM_s_arlen[M_SCOPE*8 +: 8] = scope_arlen;
+assign gAXIM_s_arsize[M_SCOPE*3 +: 3] = scope_arsize;
+assign gAXIM_s_arburst[M_SCOPE*2 +: 2] = scope_arburst;
+assign gAXIM_s_rready[M_SCOPE] = scope_rready;
+assign scope_awready = gAXIM_s_awready[M_SCOPE];
+assign scope_wready = gAXIM_s_wready[M_SCOPE];
+assign scope_bvalid = gAXIM_s_bvalid[M_SCOPE];
+assign scope_bresp = gAXIM_s_bresp[M_SCOPE*2 +: 2];
+assign scope_arready = gAXIM_s_arready[M_SCOPE];
+assign scope_rvalid = gAXIM_s_rvalid[M_SCOPE];
+assign scope_rdata = gAXIM_s_rdata[M_SCOPE*128 +: 128];
+assign scope_rresp = gAXIM_s_rresp[M_SCOPE*2 +: 2];
+assign scope_rlast = gAXIM_s_rlast[M_SCOPE];
+assign gAXIM_s_awlock[M_SCOPE*2 +: 2]   = 2'b00;
+assign gAXIM_s_awcache[M_SCOPE*4 +: 4] = 4'h0;
+assign gAXIM_s_awprot[M_SCOPE*4 +: 4] = 4'h0;
+assign gAXIM_s_awqos[M_SCOPE*4 +: 4] = 4'h0;
+assign gAXIM_s_awregion[M_SCOPE*4 +: 4] = 4'h0;
+assign gAXIM_s_arlock[M_SCOPE*2 +: 2]   = 2'b00;
+assign gAXIM_s_arcache[M_SCOPE*4 +: 4] = 4'h0;
+assign gAXIM_s_arprot[M_SCOPE*4 +: 4] = 4'h0;
+assign gAXIM_s_arqos[M_SCOPE*4 +: 4] = 4'h0;
+assign gAXIM_s_arregion[M_SCOPE*4 +: 4] = 4'h0;
 
 // LED0 blinks at 1.5 Hz from the peripheral clock (configured, PLL_BL1 running); LED1 is GPIO0 bit 0
 reg [26:0] blink_counter = 27'd0;

@@ -33,7 +33,8 @@ library ieee;
 -- daemon (daemon/, psud) reaches this through
 --   the register bus  an APB slave (apb_bus_bridge: register r at byte offset 4 r), in clock's domain; the card's
 --                     top level brings the SoC's APB slave 0 to it across a clock domain crossing (apb_cdc)
---   the scope stream  scope_subsystem's 64 bit AXI stream of records, for the scope's DMA into the capture ring
+--   the scope's ring  scope_subsystem writes its records around the capture ring in the SoC's memory itself,
+--                     through an AXI4 master port of its own in the memory port's clock (ring_writer)
 -- and the power stage's pins, by the Ti60 design's names (the card's top level maps them to the J3 nets).
 --
 -- Register blocks (fpga_registers_pkg): scope 600, ADCs 700 (sec) and 720 (pri), sigma-delta 740, gate driver
@@ -48,6 +49,11 @@ library ieee;
 -- The J3 translators: outputs_enable goes high 10 ms after start, the gate drives driven low by then. The card
 -- holds the translators off (10 k pull-up on OE#) until the FPGA is configured.
 entity psu_core is
+    generic (
+        -- where the scope's ring may be (ring_writer's window): the memory set aside for the FPGA
+        g_ring_first_address : unsigned(31 downto 0) := x"00000000"
+        ;g_ring_last_address : unsigned(31 downto 0) := x"ffffffff"
+    );
     port (
         clock        : in std_logic
         ;clock_200   : in std_logic
@@ -56,9 +62,11 @@ entity psu_core is
         ;apb_out     : out psu_apb_out_record
         ;pins_in     : in psu_pins_in_record
         ;pins_out    : out psu_pins_out_record
-        -- the scope's records for its DMA (scope_subsystem_pkg), the DMA's ready
-        ;scope_stream_out : out scope_stream_record
-        ;scope_tready : in std_logic
+        -- the scope's AXI4 master into the memory port (axi_master_pkg), in axi_clock's domain
+        ;axi_clock     : in std_logic
+        ;axi_reset     : in std_logic
+        ;scope_axi_out : out axi_master_out_record
+        ;scope_axi_in  : in axi_master_in_record
         -- for the scope's status source
         ;status_in   : in std_logic_vector(15 downto 0)
         -- the logic's access to the SoC's memory (axi_master_pkg), in clock's domain
@@ -120,7 +128,6 @@ architecture rtl of psu_core is
     signal gates_all_on, boost_at_reference : boolean;
     signal sequencer_in       : supply_sequencer_in_record := supply_sequencer_in_init;
     signal sequencer_out      : supply_sequencer_out_record;
-    signal scope_stream       : scope_stream_record;
     signal scope_probes       : scope_probes_record;
     signal panel_count          : natural range 0 to panel_hold_clocks := 0;
     signal boost_inhibit        : boolean;
@@ -179,9 +186,6 @@ architecture rtl of psu_core is
     signal psel, penable, pwrite, pready, pslverror : std_logic;
     signal paddr : std_logic_vector(15 downto 0);
     signal pwdata, prdata : std_logic_vector(31 downto 0);
-    signal scope_tvalid, scope_tlast : std_logic;
-    signal scope_tdata : std_logic_vector(63 downto 0);
-    signal scope_tkeep : std_logic_vector(7 downto 0);
     signal adc_sclk, adc_cs_n, adc_sdo, adc_pri_sclk, adc_pri_cs_n, adc_pri_sdo : std_logic;
     signal adc_mux, adc_pri_mux : std_logic_vector(2 downto 0);
     signal dab_primary_hi, dab_primary_low, dab_secondary_hi, dab_secondary_low : std_logic;
@@ -203,7 +207,6 @@ begin
     paddr   <= apb_in.paddr;
     pwdata  <= apb_in.pwdata;
     apb_out <= (prdata => prdata, pready => pready, pslverror => pslverror);
-    scope_stream_out <= (tvalid => scope_tvalid, tdata => scope_tdata, tkeep => scope_tkeep, tlast => scope_tlast);
     adc_sdo             <= pins_in.adc.sec_sdo;
     adc_pri_sdo         <= pins_in.adc.pri_sdo;
     grid_inu_sdm_data   <= pins_in.adc.sdm_data(0);
@@ -257,10 +260,6 @@ begin
     sequencer_in <= (trip => dhb_trip, gates_all_on => gates_all_on, boost_running => boost_running,
                      boost_at_reference => boost_at_reference, dhb_running => dhb_running,
                      output_running => output_running, output_active => output_active, stop => touch_stop);
-    scope_tvalid <= scope_stream.tvalid;
-    scope_tdata  <= scope_stream.tdata;
-    scope_tkeep  <= scope_stream.tkeep;
-    scope_tlast  <= scope_stream.tlast;
     scope_probes <= (status => status_in, adc => adc_scope, observer_probes => observer_probes,
                      control_probes => control_probes, dhb_probe => dhb_probe, output_probe => output_probe,
                      input_probe => input_probe);
@@ -288,13 +287,16 @@ begin
                        and bus_from_sequencer and bus_from_update and bus_from_memory;
 ------------------------------------------------------------------------
     u_scope : entity work.scope_subsystem
+    generic map(g_first_address => g_ring_first_address, g_last_address => g_ring_last_address)
     port map(
         clock          => clock
         ,bus_in        => bus_to_slaves
         ,bus_out       => bus_from_scope
-        ,stream        => scope_stream
-        ,tready        => scope_tready
         ,sources       => scope_probes
+        ,axi_clock     => axi_clock
+        ,axi_reset     => axi_reset
+        ,axi_out       => scope_axi_out
+        ,axi_in        => scope_axi_in
     );
 ------------------------------------------------------------------------
     u_adc : entity work.ad_subsystem
@@ -444,7 +446,7 @@ u_lcd : entity work.lcd_display
             connect_read_only_data_to_address(bus_to_slaves, bus_from_version, version_register,
                 std_logic_vector(to_unsigned(build_git_dirty * 8, 4)) & std_logic_vector(to_unsigned(build_git_hash, 28)));
             -- register 1336, the capabilities (fpga_registers_pkg)
-            connect_read_only_data_to_address(bus_to_slaves, bus_from_version, capability_register, x"0000001F");
+            connect_read_only_data_to_address(bus_to_slaves, bus_from_version, capability_register, x"0000003F");
         end if;
     end process;
 

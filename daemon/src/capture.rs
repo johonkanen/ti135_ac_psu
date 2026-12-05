@@ -1,10 +1,11 @@
 //! Captures: the FPGA's scope_capture on the card ([`HwCapture`]), or its software stand-in ([`SimCapture`],
 //! the Ti60 kit firmware's capture_sim.c: the test signals of test_signal_generator.vhd).
 //!
-//! On the card every capture is a deep capture: the scope's DMA writes records of eight int16 channels around a
-//! ring in DDR (bus::Ring), register 12 gives the ring record of sample 0. The stream uses the same
-//! ring, the capture continuous (mode bit 1), register 22 counting the records taken. Captures and the stream
-//! never run at once: the [`Capture`] is behind one lock.
+//! On the card every capture is a deep capture: the scope writes records of eight int16 channels around a ring in
+//! DDR (bus::Ring): itself, through its own AXI master (capability bit 5, the ring's place in registers 1390..),
+//! or in older images through an Efinix DMA that psud sets up. Register 12 gives the ring record of sample 0. The
+//! stream uses the same ring, the capture continuous (mode bit 1), register 22 counting the records taken.
+//! Captures and the stream never run at once: the [`Capture`] is behind one lock.
 //!
 //! The hard SoC's DDR port is coherent with the CPUs' caches (Efinix's device trees mark its masters
 //! dma-coherent), so the ring is read straight from the mapping. To be checked at bring-up (BRINGUP.md).
@@ -143,6 +144,13 @@ const TRANSFER_BYTES: u64 = 1 << 26;
 /// lists, the ring may be longer than one transfer
 const CAPABILITY_REGISTER: u32 = 1336;
 const CAPABILITY_SCOPE_LIST: u32 = 1 << 3;
+/// bit 5: the scope writes its ring itself (no DMA): the ring's place in its registers 1390.. (scope_ring_registers)
+const CAPABILITY_SCOPE_RING: u32 = 1 << 5;
+const RING_REGISTERS: u32 = 1390;
+const RING_ADDRESS: u32 = 0;
+const RING_RECORDS: u32 = 1;
+const RING_STATUS: u32 = 2;
+const RING_REFUSED: u32 = 1 << 1;
 const DMA_CONFIG_MEMORY: u32 = 1 << 12;
 const DMA_BURST_BYTES: u32 = 256;
 
@@ -215,6 +223,8 @@ pub struct HwCapture {
     ring: Ring,
     /// with an image whose scope DMA takes linked lists
     descriptors: Option<Arc<Descriptors>>,
+    /// with an image whose scope writes the ring itself: no DMA at all
+    writes_itself: bool,
     ring_records: u32,
     stream_ring_records: u64,
     armed: Option<ScopeConfig>,
@@ -232,12 +242,19 @@ impl HwCapture {
             return Err(std::io::Error::other(format!("the FPGA's scope has a ring of {ring_records} records")));
         }
         let ring_bytes = ring_records as u64 * RECORD_BYTES as u64;
-        let list = registers.read(CAPABILITY_REGISTER) & CAPABILITY_SCOPE_LIST != 0;
-        if ring_bytes > TRANSFER_BYTES && !list {
+        let capabilities = registers.read(CAPABILITY_REGISTER);
+        let writes_itself = capabilities & CAPABILITY_SCOPE_RING != 0;
+        let list = capabilities & CAPABILITY_SCOPE_LIST != 0 && !writes_itself;
+        if ring_bytes > TRANSFER_BYTES && !list && !writes_itself {
             return Err(std::io::Error::other("a ring longer than one transfer, and a scope DMA without linked lists"));
         }
         let ring = Ring::allocate(ring_bytes as usize)?;
-        eprintln!("psud: the capture ring: {} MB at {:#x}", ring.len_bytes() >> 20, ring.physical());
+        eprintln!(
+            "psud: the capture ring: {} MB at {:#x}, {}",
+            ring.len_bytes() >> 20,
+            ring.physical(),
+            if writes_itself { "written by the FPGA's scope itself" } else { "written by the scope's DMA" }
+        );
         let descriptors = if list {
             let descriptors = Arc::new(Descriptors { memory: Ring::allocate(4096)? });
             let keep = descriptors.clone();
@@ -250,10 +267,10 @@ impl HwCapture {
             None
         };
         // whole messages, and with a list the same number of them in each descriptor
-        let pieces = ring_bytes.div_ceil(TRANSFER_BYTES);
+        let pieces = if writes_itself { 1 } else { ring_bytes.div_ceil(TRANSFER_BYTES) };
         let messages = ring_bytes / (STREAM_MESSAGE_RECORDS * RECORD_BYTES as u64) / pieces * pieces;
         Ok(HwCapture {
-            registers, dma, ring, descriptors, ring_records,
+            registers, dma, ring, descriptors, writes_itself, ring_records,
             stream_ring_records: messages * STREAM_MESSAGE_RECORDS,
             armed: None, streaming: false, written_high: 0, written_low: 0,
         })
@@ -270,6 +287,12 @@ impl HwCapture {
     /// The DMA around the ring's first `bytes`, from its start: one transfer that restarts itself, or with a
     /// list the descriptors' circle (as many as the bytes need, the same length each).
     fn dma_restart(&self, bytes: u64) {
+        if self.writes_itself {
+            // the scope takes its ring's place at the arm that follows
+            self.registers.write(RING_REGISTERS + RING_ADDRESS, self.ring.physical() as u32);
+            self.registers.write(RING_REGISTERS + RING_RECORDS, (bytes / RECORD_BYTES as u64) as u32);
+            return;
+        }
         self.dma.write(DMA_STATUS, DMA_STATUS_STOP);
         let until = Instant::now() + Duration::from_millis(10);
         while self.dma.read(DMA_STATUS) & DMA_STATUS_BUSY != 0 && Instant::now() < until {}
@@ -288,6 +311,16 @@ impl HwCapture {
                 self.dma.write(DMA_OUTPUT_ADDRESS, self.ring.physical() as u32);
                 self.dma.write(DMA_DIRECT_BYTES, bytes as u32 - 1);
                 self.dma.write(DMA_STATUS, DMA_STATUS_START | DMA_STATUS_SELF_RESTART);
+            }
+        }
+    }
+
+    /// after an arm: a ring the scope refused (outside the memory the FPGA may write) stops every capture
+    fn check_ring(&self) {
+        if self.writes_itself {
+            sleep(Duration::from_micros(10));
+            if self.registers.read(RING_REGISTERS + RING_STATUS) & RING_REFUSED != 0 {
+                eprintln!("psud: the FPGA's scope refused the ring at {:#x}: outside the memory it may write", self.ring.physical());
             }
         }
     }
@@ -319,6 +352,7 @@ impl HwCapture {
         self.set_sources_and_generator(config);
         self.reg_write(REG_MODE, MODE_DEEP);
         self.reg_write(REG_COMMAND, COMMAND_ARM);
+        self.check_ring();
         self.armed = Some(config.clone());
     }
 
@@ -417,6 +451,7 @@ impl Capture for HwCapture {
         self.set_sources_and_generator(config);
         self.reg_write(REG_MODE, MODE_DEEP | MODE_CONTINUOUS);
         self.reg_write(REG_COMMAND, COMMAND_ARM);
+        self.check_ring();
         self.armed = None;
         self.written_high = 0;
         self.written_low = 0;
