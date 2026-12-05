@@ -61,6 +61,17 @@ library ieee;
 --   16 R  steps since power up
 --   17 W the reference's prefilter: each stage's share of a period's difference (1.0: none)
 --   18 W the feedforward of the filtered reference's slope, A/V: C alpha / period
+--   the programs' loader, from g_loader_address: the programs and the data they start from are the build's
+--   (output_control_program_pkg) until others are loaded, so a control law changes without a bitstream
+--   0  RW bit0 load: no step starts while it is set (those that arrive wait); setting it clears the
+--         checksum and the count. R bit1: the core is idle, the writes below are taken (only then, with load)
+--   1  RW the program address of the next word
+--   2  W  a program word's bits 35..32      3 W its bits 31..0: written to the program, the address one on
+--   4  R  the sum of the words written (both registers' values) since load was set    5 R their count
+--   6..11 RW where the programs start: the observer's step, its step disabled, the control's step, its
+--         reset, the boost's step, its reset
+--   12 W  a data address     13 W a data word's bits 35..32     14 W its bits 31..0: written to the data
+--   15 R  bits 7..0 the instruction width, 15..8 log2 of the data's words, 23..16 log2 of the program's
 -- The defaults: the observer's for the fitted filter (0.83 mH, 18 uF, 0.51 ohm), current 1 kHz,
 -- voltage 100 Hz; the control's current 3 kHz, voltage 1000 Hz with its zero at 0.1 of it, b 1,
 -- du 20 Hz, 5 A, 60 V, 89 V, the reference's prefilter 1 kHz with its slope fed forward.
@@ -68,6 +79,7 @@ entity output_control_processor is
     generic(
         g_observer_address : natural := 1160;
         g_control_address  : natural := 1180;
+        g_loader_address   : natural := 1220;
         g_current_channel  : natural := 5;   -- the measurement scaler's iac_out sampled
         g_voltage_channel  : natural := 1    -- vfilt_out
     );
@@ -154,6 +166,23 @@ architecture rtl of output_control_processor is
     signal mc_write_in : ref_subtype.ram_write_in'subtype := ref_subtype.ram_write_in;
 
     signal observer_enable, control_enable : std_logic_vector(31 downto 0) := (others => '0');
+
+    -- the loader: the program ram's write port, where the programs start
+    signal program_write_in : instr_ref_subtype.ram_write_in'subtype := instr_ref_subtype.ram_write_in;
+    signal loading          : boolean := false;
+    signal load_address     : unsigned(program_address_width - 1 downto 0) := (others => '0');
+    signal load_high        : std_logic_vector(program_config.instruction_width - 33 downto 0) := (others => '0');
+    signal load_sum, load_count : unsigned(31 downto 0) := (others => '0');
+    signal load_data_address : unsigned(data_address_width - 1 downto 0) := (others => '0');
+    signal load_data_high   : std_logic_vector(program_data_width - 33 downto 0) := (others => '0');
+    subtype program_address is natural range 0 to program_words-1;
+    signal start_observer    : program_address := observer_start;
+    signal start_disabled    : program_address := disabled_start;
+    signal start_control     : program_address := control_start;
+    signal start_reset       : program_address := reset_start;
+    signal start_boost       : program_address := boost_start;
+    signal start_boost_reset : program_address := boost_reset_start;
+    signal stepping_control  : boolean := false;
 
     -- the bus's coefficient writes queued (firmware writes them back to back), then each held
     -- until it is in the data ram
@@ -269,6 +298,7 @@ begin
         ,mproc_out   => mproc_out
         ,mc_output   => mc_output
         ,mc_write_in => mc_write_in
+        ,program_write_in => program_write_in
         ,to_unit     => unit_in
         ,from_unit   => unit_out);
 
@@ -286,6 +316,9 @@ begin
         variable result  : fixed_number;
         variable queued  : std_logic_vector(data_address_width + program_data_width - 1 downto 0);
         variable observer_active, control_active : boolean;
+        variable load_status : std_logic_vector(31 downto 0);
+        variable word : std_logic_vector(31 downto 0);
+
     begin
         if rising_edge(clock) then
             init_bus(bus_out);
@@ -302,6 +335,81 @@ begin
             connect_read_only_data_to_address(bus_in, bus_out, g_control_address + 14, std_logic_vector(v_predicted));
             connect_read_only_data_to_address(bus_in, bus_out, g_control_address + 15, (31 downto 3 => '0') & limited);
             connect_read_only_data_to_address(bus_in, bus_out, g_control_address + 16, std_logic_vector(control_steps));
+
+            -- the loader
+            word := get_slv_data(bus_in);
+            load_status := (others => '0');
+            if loading then
+                load_status(0) := '1';
+            end if;
+            if loading and stage = idle then
+                load_status(1) := '1';
+            end if;
+            connect_read_only_data_to_address(bus_in, bus_out, g_loader_address + 0, load_status);
+            connect_read_only_data_to_address(bus_in, bus_out, g_loader_address + 1,
+                std_logic_vector(resize(load_address, 32)));
+            connect_read_only_data_to_address(bus_in, bus_out, g_loader_address + 4, std_logic_vector(load_sum));
+            connect_read_only_data_to_address(bus_in, bus_out, g_loader_address + 5, std_logic_vector(load_count));
+            connect_read_only_data_to_address(bus_in, bus_out, g_loader_address + 15, std_logic_vector(
+                to_unsigned(program_address_width, 16) & to_unsigned(data_address_width, 8)
+                & to_unsigned(program_config.instruction_width, 8)));
+            -- where the programs start: read, and written while loading
+            connect_read_only_data_to_address(bus_in, bus_out, g_loader_address + 6,
+                std_logic_vector(to_unsigned(start_observer, 32)));
+            if loading and write_is_requested_to_address(bus_in, g_loader_address + 6) then
+                start_observer <= to_integer(unsigned(word(program_address_width - 1 downto 0)));
+            end if;
+            connect_read_only_data_to_address(bus_in, bus_out, g_loader_address + 7,
+                std_logic_vector(to_unsigned(start_disabled, 32)));
+            if loading and write_is_requested_to_address(bus_in, g_loader_address + 7) then
+                start_disabled <= to_integer(unsigned(word(program_address_width - 1 downto 0)));
+            end if;
+            connect_read_only_data_to_address(bus_in, bus_out, g_loader_address + 8,
+                std_logic_vector(to_unsigned(start_control, 32)));
+            if loading and write_is_requested_to_address(bus_in, g_loader_address + 8) then
+                start_control <= to_integer(unsigned(word(program_address_width - 1 downto 0)));
+            end if;
+            connect_read_only_data_to_address(bus_in, bus_out, g_loader_address + 9,
+                std_logic_vector(to_unsigned(start_reset, 32)));
+            if loading and write_is_requested_to_address(bus_in, g_loader_address + 9) then
+                start_reset <= to_integer(unsigned(word(program_address_width - 1 downto 0)));
+            end if;
+            connect_read_only_data_to_address(bus_in, bus_out, g_loader_address + 10,
+                std_logic_vector(to_unsigned(start_boost, 32)));
+            if loading and write_is_requested_to_address(bus_in, g_loader_address + 10) then
+                start_boost <= to_integer(unsigned(word(program_address_width - 1 downto 0)));
+            end if;
+            connect_read_only_data_to_address(bus_in, bus_out, g_loader_address + 11,
+                std_logic_vector(to_unsigned(start_boost_reset, 32)));
+            if loading and write_is_requested_to_address(bus_in, g_loader_address + 11) then
+                start_boost_reset <= to_integer(unsigned(word(program_address_width - 1 downto 0)));
+            end if;
+            init_mp_write(program_write_in);
+            if write_is_requested_to_address(bus_in, g_loader_address + 0) then
+                loading <= word(0) = '1';
+                if word(0) = '1' and not loading then
+                    load_sum   <= (others => '0');
+                    load_count <= (others => '0');
+                end if;
+            end if;
+            if write_is_requested_to_address(bus_in, g_loader_address + 1) then
+                load_address <= unsigned(word(program_address_width - 1 downto 0));
+            end if;
+            if write_is_requested_to_address(bus_in, g_loader_address + 2) then
+                load_high <= word(load_high'range);
+            end if;
+            if write_is_requested_to_address(bus_in, g_loader_address + 3) and loading and stage = idle then
+                write_data_to_ram(program_write_in, to_integer(load_address), load_high & word);
+                load_address <= load_address + 1;
+                load_sum     <= load_sum + unsigned(word) + resize(unsigned(load_high), 32);
+                load_count   <= load_count + 1;
+            end if;
+            if write_is_requested_to_address(bus_in, g_loader_address + 12) then
+                load_data_address <= unsigned(word(data_address_width - 1 downto 0));
+            end if;
+            if write_is_requested_to_address(bus_in, g_loader_address + 13) then
+                load_data_high <= word(load_data_high'range);
+            end if;
 
             init_mproc(mproc_in);
             ready_r <= false;
@@ -345,6 +453,11 @@ begin
             -- a coefficient written on the bus, to the queue; from it one at a time to be written
             init_ram(queue_write_in);
             init_ram(queue_read_in);
+            if write_is_requested_to_address(bus_in, g_loader_address + 14) and loading then
+                write_data_to_ram(queue_write_in, to_integer(queue_tail),
+                    std_logic_vector(load_data_address) & load_data_high & word);
+                queue_tail <= queue_tail + 1;
+            end if;
             for n in 1 to 12 loop
                 if write_is_requested_to_address(bus_in, g_observer_address + n) then
                     write_data_to_ram(queue_write_in, to_integer(queue_tail), std_logic_vector(
@@ -419,8 +532,10 @@ begin
 
             case stage is
                 when idle =>
-                    -- a step
-                    if step_pending then
+                    -- a step, unless programs are being loaded
+                    if loading then
+                        null;
+                    elsif step_pending then
                         step_pending <= false;
                         inputs(0) <= to_program(step_current);
                         inputs(1) <= to_program(step_sum);
@@ -432,9 +547,9 @@ begin
                         input_index <= 0;
                         client      <= observer;
                         if observer_active then
-                            start_at <= observer_start;
+                            start_at <= start_observer;
                         else
-                            start_at <= disabled_start;
+                            start_at <= start_disabled;
                         end if;
                         -- the control after the step: its own, or stopped its reset
                         next_is_control <= true;
@@ -455,9 +570,9 @@ begin
                         input_index <= 0;
                         client      <= boost;
                         if boost_resetting then
-                            start_at <= boost_reset_start;
+                            start_at <= start_boost_reset;
                         else
-                            start_at <= boost_start;
+                            start_at <= start_boost;
                         end if;
                         stage <= write_inputs;
                     end if;
@@ -479,11 +594,12 @@ begin
                             observer_steps <= observer_steps + 1;
                         elsif client = boost then
                             boost_ready_r <= true;
-                        elsif start_at = control_start then
+                        elsif stepping_control then
                             control_steps <= control_steps + 1;
                             ready_r <= true;
                         end if;
                         stage <= idle;
+                        stepping_control <= false;
                         if next_is_control then
                             next_is_control <= false;
                             client      <= control;
@@ -493,11 +609,12 @@ begin
                                 inputs(0)   <= to_program(v_ref);
                                 inputs(1)   <= to_program(u);
                                 input_count <= 2;
-                                start_at    <= control_start;
+                                start_at    <= start_control;
+                                stepping_control <= true;
                                 stage    <= write_inputs;
                             elsif not control_active then
                                 input_count <= 0;
-                                start_at    <= reset_start;
+                                start_at    <= start_reset;
                                 stage    <= write_inputs;
                             end if;
                         end if;

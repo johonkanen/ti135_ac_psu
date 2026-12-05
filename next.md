@@ -14,7 +14,10 @@ updated over the network only (issues.md, bench setup).
 State 2026-12-05: the stream runs at the link's speed, 117 MB/s (PLAN.md phase 8 progress: the DDR at 3200 Mbps,
 zero-copy sends from a ring in the kernel's contiguous memory). Steps 1 and 2 of the web GUI plan are done (the pages
 checked in headless Edge, the scaling psud's, the system page) but for the panel's LCD, which is not connected;
-next is step 3, loadable microprograms. Not yet done: a power cycle to see the card come up by itself on the flashed 3200 Mbps application image. After a JTAG load use the application image,
+step 3's loadable control programs are in (psud loads
+them into the FPGA's processor; PLAN.md). The submodule fpga/source/hVHDL_microprogram_processor is on its local
+branch `program-write-port` (one commit): push it to hVHDL before pushing this repository's commits that need it.
+Next: the larger waveform table, then the power stage (step 4, with the user at the bench). Not yet done: a power cycle to see the card come up by itself on the flashed 3200 Mbps application image. After a JTAG load use the application image,
 not the golden one (issues.md 9).
 
 Notes:

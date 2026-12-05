@@ -20,6 +20,7 @@ mod capture;
 mod config;
 mod fpga;
 mod panel;
+mod programs;
 mod rauc;
 mod scaling;
 mod scope;
@@ -154,12 +155,15 @@ async fn main() {
     }
 
     let scope = scope::Scope::new(Fpga::new(bus), capture, o.files_dir.join(".scope_settings.json"));
+    // the control programs: the uploaded ones or those of this Linux, before anything runs them
+    let programs = Arc::new(programs::Loaded::new(&o.files_dir, &o.web_dir));
+    programs.start(&|p| scope.load_programs(p));
     scope.start_threads();
     panel::Panel::new(scope.clone(), Some(update.clone()), o.files_dir.join(".touch_calibration"), panel::card_net)
         .start();
 
     let web = web::router(web::Web {
-        scope: scope.clone(), update, rauc, web_dir: o.web_dir.clone(), files_dir: o.files_dir,
+        scope: scope.clone(), update, rauc, web_dir: o.web_dir.clone(), files_dir: o.files_dir, programs,
     });
     let http = tokio::net::TcpListener::bind(&o.http).await.unwrap_or_else(|e| {
         eprintln!("psud: {}: {e}", o.http);

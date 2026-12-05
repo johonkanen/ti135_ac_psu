@@ -28,6 +28,7 @@ define PSUD_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/target/riscv32gc-unknown-linux-gnu/release/psud $(TARGET_DIR)/usr/bin/psud
 	$(STRIPCMD) $(TARGET_DIR)/usr/bin/psud
 	mkdir -p $(TARGET_DIR)/usr/share/psud/web
+	$(INSTALL) -D -m 0644 $(PSUD_REPOSITORY)/daemon/programs/control.prog $(TARGET_DIR)/usr/share/psud/control.prog
 	cp -a $(PSUD_REPOSITORY)/web/. $(TARGET_DIR)/usr/share/psud/web/
 endef
 

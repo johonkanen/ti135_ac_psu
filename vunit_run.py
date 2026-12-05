@@ -100,6 +100,10 @@ lib.test_bench("output_filter_fit_tb").set_generic("g_out_file", str(fit_data / 
 lib.test_bench("output_control_processor_tb").set_generic("g_data_file", str(fit_data / "output_step_m25_p25.csv"))
 lib.test_bench("output_control_processor_tb").set_generic("g_out_file", str(fit_data / "output_observer_replay.csv"))
 lib.test_bench("output_voltage_control_tb").set_generic("g_out_file", str(fit_data / "output_voltage_control.csv"))
+# the control programs of this source as the file the PSU daemon loads into the FPGA (daemon/programs/control.prog,
+# into the root filesystem with psud): a run of the testbench brings the file up to date
+lib.test_bench("control_program_dump_tb").set_generic(
+    "g_file", str((Path(__file__).parent / "daemon" / "programs" / "control.prog").resolve()))
 
 # the burst's limit at 1000 periods, not the design's 75000 (500 ms): seen in 6.7 ms
 lib.test_bench("dhb_test_tb").test("a_short_burst_and_limits").set_generic("max_periods", 1000)

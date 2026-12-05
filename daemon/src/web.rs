@@ -38,6 +38,8 @@ pub struct Web {
     pub rauc: Arc<Rauc>,
     pub web_dir: PathBuf,
     pub files_dir: PathBuf,
+    /// the control programs the FPGA's processor runs (programs.rs)
+    pub programs: Arc<crate::programs::Loaded>,
 }
 
 pub fn router(web: Web) -> Router {
@@ -48,6 +50,7 @@ pub fn router(web: Web) -> Router {
         .route("/update", get(update_state).post(update_upload))
         .route("/scaling", get(scaling).post(set_scaling))
         .route("/system", get(system))
+        .route("/programs", get(programs).post(upload_programs).delete(remove_programs))
         .fallback(get(page))
         .layer(middleware::from_fn_with_state(web.clone(), network_works))
         .with_state(web)
@@ -193,6 +196,40 @@ async fn system(State(web): State<Web>) -> Response {
     let (scope, files_dir) = (web.scope.clone(), web.files_dir.clone());
     match tokio::task::spawn_blocking(move || crate::system::state(&scope, &files_dir)).await {
         Ok(state) => reply(StatusCode::OK, state),
+        Err(e) => failed(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+// ------------------------------------------------------------------------------------------------- /programs
+
+/// The control programs the FPGA's processor runs (programs.rs).
+async fn programs(State(web): State<Web>) -> Response {
+    reply(StatusCode::OK, web.programs.state())
+}
+
+/// A program file (daemon/programs/control.prog's form): loaded into the processor and kept on the card.
+async fn upload_programs(State(web): State<Web>, body: Bytes) -> Response {
+    let Ok(text) = String::from_utf8(body.to_vec()) else {
+        return failed(StatusCode::BAD_REQUEST, "not a program file");
+    };
+    programs_changed(web, move |loaded, load| loaded.upload(&text, load)).await
+}
+
+/// The uploaded file forgotten: the programs of the card's Linux again.
+async fn remove_programs(State(web): State<Web>) -> Response {
+    programs_changed(web, |loaded, load| loaded.remove(load)).await
+}
+
+async fn programs_changed(
+    web: Web,
+    change: impl FnOnce(&crate::programs::Loaded, &dyn Fn(&crate::programs::Programs) -> Result<(), String>) -> Result<(), String>
+        + Send + 'static,
+) -> Response {
+    let (scope, loaded) = (web.scope.clone(), web.programs.clone());
+    let result = tokio::task::spawn_blocking(move || change(&loaded, &|p| scope.load_programs(p))).await;
+    match result {
+        Ok(Ok(())) => reply(StatusCode::OK, json!({"ok": true, "programs": web.programs.state()})),
+        Ok(Err(e)) => failed(StatusCode::CONFLICT, e),
         Err(e) => failed(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }

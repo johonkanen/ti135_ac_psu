@@ -29,6 +29,23 @@
   </section>
 
   <section>
+    <h2>Control programs</h2>
+    <p class="note">The output filter's observer, the output voltage's control and the input boost's run as
+      programs on a processor in the FPGA. The card loads them at its start: the file uploaded here if there is
+      one, else the one of its Linux (the source it was built from). A program file is
+      daemon/programs/control.prog, written by the source's simulation
+      (<code>python3 vunit_run.py '*control_program_dump*'</code>): a control law changes without an FPGA image.
+      Only with the supply powered off.</p>
+    <div id="programs" class="status"></div>
+    <div class="row">
+      <input id="program_file" type="file" accept=".prog">
+      <button id="load_programs" disabled>Load</button>
+      <button id="built_programs" title="forget the uploaded file">Use this Linux's</button>
+    </div>
+    <div id="programs_status" class="status"></div>
+  </section>
+
+  <section>
     <h2>FPGA and Linux</h2>
     <p class="note">Takes a Linux update, linux/output/images/update.raucb: Linux, psud, the web pages and the
       FPGA application image built with them. It goes into the eMMC slot not running and is checked against its

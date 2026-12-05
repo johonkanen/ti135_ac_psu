@@ -178,6 +178,18 @@ impl Scope {
         let _ = self.tx.send(out); // no pages: nobody to tell
     }
 
+    /// Control programs into the FPGA's processor (programs.rs), then the settings' coefficients into its data
+    /// again. Only with the gate drivers' supplies off.
+    pub fn load_programs(&self, programs: &crate::programs::Programs) -> Result<(), String> {
+        let s = self.state.lock().unwrap();
+        if self.fpga.gate_power_on() != 0 {
+            return Err("the gate drivers are powered: power the supply off first".into());
+        }
+        programs.load(&self.fpga)?;
+        self.apply_hardware(&s.config);
+        Ok(())
+    }
+
     /// the settings into the FPGA's blocks (the scope's own at its next arm)
     fn apply_hardware(&self, c: &ScopeConfig) {
         let f = &self.fpga;

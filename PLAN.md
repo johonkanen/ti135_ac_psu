@@ -411,7 +411,19 @@ Linux: measured on the card, an FPGA upload is back with the network in about 30
    `system.html` (psud's /system: versions, clock, memory, network, the scaler's readings, psud's log; the updates
    are on it, update.html leads there).
 3. **Loadable microprograms** (FPGA: program RAM write port; psud: load at start and on request; the program files
-   from an nvc run in the build), then the larger waveform table.
+   from an nvc run in the build), then the larger waveform table. The programs done 2026-12-05:
+   - hVHDL_microprogram_processor's `microprogram_core` has a `program_write_in` port (branch `program-write-port`
+     of the submodule, to be pushed to hVHDL by the user; this repository's commit points at it);
+   - `output_control_processor`'s loader registers (1220: load mode that holds the steps, program words with their
+     count and sum, the six programs' starts, data words; capability bit 2), tested in
+     `output_control_processor_tb.programs_loaded_over_the_bus`;
+   - `control_program_dump_tb` writes the source's programs to `daemon/programs/control.prog` (a run of the
+     testbenches brings it up to date; it goes into the root filesystem with psud);
+   - psud (`programs.rs`) loads the uploaded file or else its Linux's at its start, checks the FPGA's count and sum
+     (a mismatch leaves the processor held), writes the settings' coefficients again; /programs (GET, POST, DELETE)
+     and the system page; only with the gate drivers off. An image without the loader keeps its own programs.
+   On the card: 1024 words taken with the right sum, the observer's steps running on the loaded program, upload,
+   a refused file and removal. Not done: a changed control law tried on the power stage; the larger waveform table.
 4. **Power stage bring-up on the new card**, in the Ti60's order with the user at the bench: gate supplies, DHB
    precharge and run, input boost, output bridge open loop, observer, closed loop, sequencer start/stop, trips;
    recalibrate the measurements (baseboard revision to be confirmed).

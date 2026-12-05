@@ -59,6 +59,41 @@
     }
   }
 
+  // ---------------------------------------------------------------- the control programs (/programs)
+  function showPrograms(p) {
+    const starts = p.starts ? `, starting at ${p.starts.join(', ')}` : '';
+    $('programs').textContent = `running: ${p.source}${p.words ? ` (${p.words} program words${starts})` : ''}` +
+                                `${p.message ? ` \u00b7 ${p.message}` : ''}`;
+    $('programs').classList.toggle('error', !!p.message);
+  }
+
+  async function programs(method, body) {
+    $('programs_status').textContent = method === 'GET' ? '' : 'loading\u2026';
+    $('programs_status').classList.remove('error');
+    try {
+      const r = await fetch('/programs', {method, body, cache: 'no-store'});
+      const result = await r.json();
+      if (method === 'GET') {
+        showPrograms(result);
+      } else if (result.ok) {
+        showPrograms(result.programs);
+        $('programs_status').textContent = 'loaded';
+      } else {
+        $('programs_status').textContent = `not loaded: ${result.message}`;
+        $('programs_status').classList.add('error');
+        showPrograms(await (await fetch('/programs', {cache: 'no-store'})).json());
+      }
+    } catch (e) {
+      $('programs_status').textContent = `the card does not answer (${e.message})`;
+      $('programs_status').classList.add('error');
+    }
+  }
+
+  $('program_file').onchange = () => { $('load_programs').disabled = !$('program_file').files.length; };
+  $('load_programs').onclick = async () => programs('POST', await $('program_file').files[0].text());
+  $('built_programs').onclick = () => programs('DELETE');
+
+  programs('GET');
   refresh();
   setInterval(refresh, 2000);
 })();

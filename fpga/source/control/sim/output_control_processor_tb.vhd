@@ -14,6 +14,9 @@ context vunit_lib.vunit_context;
     use work.output_voltage_control_pkg.all;
     use work.scope_pkg.all;
     use work.ode_pkg.all;
+    use work.output_control_program_pkg.all;
+    use work.microinstruction_pkg.all;
+    use work.microprogram_assembler_pkg.all;
 
 -- output_control_processor fed as measurement_scaler and the output bridge feed it, its results
 -- against output_observer_pkg's and output_voltage_control_pkg's steps in real numbers on the
@@ -25,6 +28,8 @@ context vunit_lib.vunit_context;
 --   its estimates written to g_out_file next to the measurement;
 --   the bridge off between two runs: du held, no current, the voltage following;
 --   disabled: no current, the voltage following the readings;
+--   programs loaded over the bus (the loader's registers): no step starts while loading, a small program and
+--   a data word written, the disabled step started from it, then the build's program again;
 --   the closed loop on the two stage filter: the +-20 V square wave, every period's u_ref
 --   against the functions', then with a 1 A current limit (its anti-windup). The functions'
 --   integrators see the processor's estimates' few bits of difference but not their own
@@ -41,6 +46,7 @@ architecture vunit_simulation of output_control_processor_tb is
 
     constant observer_base : natural := 1160;
     constant control_base  : natural := 1180;
+    constant loader_base   : natural := 1220;
     constant current_channel : natural := 5;
     constant voltage_channel : natural := 1;
     constant l    : real := 0.83e-3;
@@ -71,6 +77,7 @@ begin
 
     dut : entity work.output_control_processor
     generic map(g_observer_address => observer_base, g_control_address => control_base,
+                g_loader_address => loader_base,
                 g_current_channel => current_channel, g_voltage_channel => voltage_channel)
     port map(clock, bus_in, bus_out, scaled, scaled_ready, scaled_channel, bridge_on, u,
              closed_loop, v_ref, period_start, u_ref, ready, observer_probes, control_probes);
@@ -82,6 +89,13 @@ begin
         alias du         is << signal .output_control_processor_tb.dut.du : fixed_number >>;
         alias iload      is << signal .output_control_processor_tb.dut.iload : fixed_number >>;
         alias observer_steps is << signal .output_control_processor_tb.dut.observer_steps : unsigned(31 downto 0) >>;
+        alias load_sum   is << signal .output_control_processor_tb.dut.load_sum : unsigned(31 downto 0) >>;
+        alias load_count is << signal .output_control_processor_tb.dut.load_count : unsigned(31 downto 0) >>;
+        -- the program the loader's test loads
+        constant loaded : work.dual_port_ram_pkg.ram_array := encode(schedule(program_config, microprogram'(
+            mi(mpy_add, a_i, a_one, 250, a_zero), mi(program_end))), program_config.instruction_width);
+        variable steps_before : unsigned(31 downto 0);
+        variable expected_sum : unsigned(31 downto 0) := (others => '0');
 
         variable u_plant, i_load_plant : real := 0.0;
 
@@ -487,6 +501,58 @@ begin
                 info("disabled: v " & real'image(to_real(v_estimate)) & " V, i " & real'image(to_real(i_estimate)) & " A");
                 check(abs(to_real(v_estimate) - 50.0) < 0.01, "the voltage the readings' while disabled");
                 check(i_estimate = fixed_zero, "no current while disabled");
+
+            elsif run("programs_loaded_over_the_bus") then
+                -- the observer disabled: each current reading runs the disabled step's program
+                give(voltage_channel, to_fixed(50.0));
+                give(current_channel, to_fixed(3.0));
+                wait for 5 us;
+                steps_before := observer_steps;
+                check(steps_before /= 0, "a step before loading");
+                -- loading: the reading that arrives waits
+                bus_write(loader_base, to_signed(1, 32));
+                give(current_channel, to_fixed(3.0));
+                wait for 10 us;
+                check(observer_steps = steps_before, "no step while loading");
+                -- a program at 960: the current estimate := 1.0 * the data word at 250, which is written 3.0
+                bus_write(loader_base + 1, to_signed(960, 32));
+                for n in loaded'range loop
+                    bus_write(loader_base + 2, resize(signed(loaded(n)(35 downto 32)), 32));
+                    bus_write(loader_base + 3, signed(loaded(n)(31 downto 0)));
+                    expected_sum := expected_sum + unsigned(loaded(n)(31 downto 0)) + unsigned(loaded(n)(35 downto 32));
+                end loop;
+                bus_write(loader_base + 12, to_signed(250, 32));
+                bus_write(loader_base + 13, to_signed(0, 32));
+                bus_write(loader_base + 14, to_signed(3 * 2**program_radix, 32));
+                bus_write(loader_base + 7, to_signed(960, 32));
+                wait for 1 us;
+                check(load_count = loaded'length, "every word counted");
+                check(load_sum = expected_sum, "the words' sum");
+                check(observer_steps = steps_before, "still no step");
+                -- loading over: the waiting reading's step runs the loaded program
+                bus_write(loader_base, to_signed(0, 32));
+                wait until observer_steps /= steps_before for 10 us;
+                wait for 2 us;
+                info("the loaded program: i " & real'image(to_real(i_estimate)) & " A");
+                check(abs(to_real(i_estimate) - 3.0) < 1.0e-4, "the loaded program's result");
+                -- not loading, the loader's writes change nothing
+                bus_write(loader_base + 7, to_signed(0, 32));
+                bus_write(loader_base + 1, to_signed(960, 32));
+                bus_write(loader_base + 3, to_signed(0, 32));
+                give(current_channel, to_fixed(3.0));
+                wait for 5 us;
+                check(abs(to_real(i_estimate) - 3.0) < 1.0e-4, "the loaded program still, its start as it was");
+                -- the build's disabled step again
+                bus_write(loader_base, to_signed(1, 32));
+                bus_write(loader_base + 7, to_signed(disabled_start, 32));
+                bus_write(loader_base, to_signed(0, 32));
+                for n in 1 to 100 loop
+                    give(voltage_channel, to_fixed(50.0));
+                    give(current_channel, to_fixed(3.0));
+                    wait for 2 us;
+                end loop;
+                check(i_estimate = fixed_zero, "no current: the build's disabled step");
+                check(abs(to_real(v_estimate) - 50.0) < 0.01, "the voltage the readings'");
 
             elsif run("closed_loop_square_wave") then
                 bus_write(observer_base, to_signed(1, 32));

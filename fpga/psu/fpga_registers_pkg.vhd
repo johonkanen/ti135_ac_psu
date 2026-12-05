@@ -50,6 +50,7 @@ package fpga_registers_pkg is
     constant observer_registers         : register_block := (1160, 18);
     constant output_control_registers   : register_block := (1180, 19);
     constant waveform_registers         : register_block := (1200, 7);
+    constant program_loader_registers   : register_block := (1220, 16);
     constant input_boost_registers      : register_block := (1260, 20);
     constant lcd_registers              : register_block := (1300, 14);
     constant touch_registers            : register_block := (1320, 12);
@@ -64,15 +65,15 @@ package fpga_registers_pkg is
     constant hyperram_timeout_register : natural := version_registers.base + 2;
     constant hyperram_debug_register   : natural := version_registers.base + 3;
     -- the Tz100 card has no HyperRAM: its second word is the image's capabilities, read by psud; bit 0 the Ethernet
-    -- transmit checksum inserter (Linux then leaves the checksums to the FPGA), bit 1 the TCP segmenter (TSO). Older
-    -- images read 0 here.
+    -- transmit checksum inserter (Linux then leaves the checksums to the FPGA), bit 1 the TCP segmenter (TSO), bit 2 the control
+    -- programs' loader (program_loader_registers). Older images read 0 here.
     constant capability_register       : natural := version_registers.base + 1;
 
     constant all_register_blocks : register_block_array := (
         scope_registers, secondary_adc_registers, primary_adc_registers, sdm_adc_registers,
         gate_power_registers, dhb_test_registers, remote_update_registers, scaler_registers,
         dhb_control_registers, dhb_protection_registers, output_bridge_registers,
-        observer_registers, output_control_registers, waveform_registers, input_boost_registers,
+        observer_registers, output_control_registers, waveform_registers, program_loader_registers, input_boost_registers,
         lcd_registers, touch_registers, version_registers, sequencer_registers,
         lcd_button_registers);
 
