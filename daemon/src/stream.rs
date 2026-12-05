@@ -12,6 +12,11 @@
 //! DMA wrote them (PLAN.md phase 8; the copy into the socket was what held the stream at 106 MB/s). What TCP
 //! sends again it reads from the ring again: the overrun check keeps a message's records from being overwritten
 //! while it is sent, a retransmission much later would carry newer samples. The simulated capture is copied.
+//!
+//! /log?from=N on the same port follows the measurement log (measurement_log.rs) from its record N (or the oldest
+//! the ring still holds): binary messages of the records as they come, each the first record's number (u64 little
+//! endian) and whole records after it, sent from the log's ring by reference. A client that falls a ring behind is
+//! dropped ("overrun" in the close), as the stream's.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -23,6 +28,7 @@ use tokio::net::{TcpListener, TcpStream};
 
 use crate::capture::{RECORD_BYTES, STREAM_SEGMENT_RECORDS, STREAM_SEGMENTS};
 use crate::config::CHANNELS;
+use crate::measurement_log::{self, MeasurementLog};
 use crate::scope::Scope;
 
 const MESSAGE_RECORDS: u64 = STREAM_SEGMENTS * STREAM_SEGMENT_RECORDS;
@@ -44,11 +50,12 @@ const CLIENT_GONE: Duration = Duration::from_secs(3);
 pub struct Stream {
     scope: Arc<Scope>,
     generation: Arc<AtomicU32>,
+    log: Option<Arc<MeasurementLog>>,
 }
 
 /// Serves the stream's port: each connection a WebSocket handshake, then the stream.
-pub async fn serve(listener: TcpListener, scope: Arc<Scope>) -> std::io::Result<()> {
-    let stream = Stream { scope, generation: Arc::new(AtomicU32::new(0)) };
+pub async fn serve(listener: TcpListener, scope: Arc<Scope>, log: Option<Arc<MeasurementLog>>) -> std::io::Result<()> {
+    let stream = Stream { scope, generation: Arc::new(AtomicU32::new(0)), log };
     loop {
         let (tcp, _) = listener.accept().await?;
         let stream = stream.clone();
@@ -57,7 +64,14 @@ pub async fn serve(listener: TcpListener, scope: Arc<Scope>) -> std::io::Result<
             // back the end of each message waited for the PC's delayed acknowledgement
             let _ = tcp.set_nodelay(true);
             if let Ok(Ok(path)) = tokio::time::timeout(Duration::from_secs(5), handshake(&tcp)).await {
-                // /capture?id=N: a long capture from the ring; anything else the stream
+                // /capture?id=N: a long capture from the ring; /log?from=N the measurement log; anything else the
+                // stream
+                if let Some(from) = path.strip_prefix("/log?from=") {
+                    if let (Some(log), Ok(from)) = (stream.log.clone(), from.parse::<u64>()) {
+                        follow_log(log, tcp, from).await;
+                    }
+                    return;
+                }
                 match path.strip_prefix("/capture?id=").map(|id| id.parse::<u32>()) {
                     Some(Ok(id)) => send_capture(stream.scope, tcp, id).await,
                     Some(Err(_)) => {}
@@ -361,6 +375,112 @@ async fn send_capture(scope: Arc<Scope>, tcp: TcpStream, id: u32) {
         started.elapsed().as_secs_f64(),
         match sent { Ok(Ok(())) => "", _ => ", not completed" }
     );
+}
+
+/// the most records of a log message (1 MB), and the fewest worth a message unless LOG_WAIT has passed
+const LOG_MESSAGE_RECORDS: u64 = 1 << 16;
+const LOG_MESSAGE_MIN: u64 = 4096;
+const LOG_WAIT: Duration = Duration::from_millis(20);
+/// what the socket may hold unacknowledged of the log (its send buffer), so that it stays well inside the ring
+const LOG_SEND_BUFFER: libc::c_int = 1 << 20;
+
+/// The measurement log followed from record `from`: messages of the records as they come, each its first record's
+/// number and the records, from the log's ring by reference, until the client closes or falls a ring behind.
+async fn follow_log(log: Arc<MeasurementLog>, tcp: TcpStream, from: u64) {
+    use std::os::fd::AsRawFd;
+    let view = log.view();
+    let ring = view.records;
+    let by_reference = {
+        let on: libc::c_int = 1;
+        let buffer: libc::c_int = LOG_SEND_BUFFER;
+        // SAFETY: int options of the socket; the send buffer kept small: what it holds is read from the ring later
+        unsafe {
+            libc::setsockopt(tcp.as_raw_fd(), libc::SOL_SOCKET, libc::SO_SNDBUF, (&raw const buffer).cast(), 4);
+            libc::setsockopt(tcp.as_raw_fd(), libc::SOL_SOCKET, libc::SO_ZEROCOPY, (&raw const on).cast(), 4) == 0
+        }
+    };
+    let tcp = Arc::new(tcp);
+    let closed = Arc::new(AtomicBool::new(false));
+    tokio::spawn(watch_client(tcp.clone(), closed.clone()));
+    // the oldest record the socket still holds, `handed` records having gone to it, must stay a margin away from
+    // what the FPGA writes
+    let (tcp_for_check, log_for_check) = (tcp.clone(), log.clone());
+    let lapped = move |handed: u64| {
+        let oldest = handed.saturating_sub(unacknowledged(&tcp_for_check) / measurement_log::RECORD_BYTES as u64);
+        log_for_check.written() > oldest + ring - REFERENCED_LAG / 4
+    };
+    let (mut next, _) = measurement_log::span(from, log.written(), ring, 0);
+    let started = std::time::Instant::now();
+    let first = next;
+    let mut waited = std::time::Instant::now();
+    let end = loop {
+        if closed.load(Ordering::SeqCst) {
+            break "client closed";
+        }
+        let written = log.written();
+        if lapped(next) {
+            break "overrun";
+        }
+        let available = written - next;
+        if available == 0 || (available < LOG_MESSAGE_MIN && waited.elapsed() < LOG_WAIT) {
+            tokio::time::sleep(Duration::from_millis(2)).await;
+            continue;
+        }
+        let count = available.min(LOG_MESSAGE_RECORDS);
+        let sent = tokio::time::timeout(CLIENT_GONE, async {
+            let view = view; // the view whole in this block: its pointer alone is not Sync
+            let mut header = frame_header(0x2, 8 + count as usize * measurement_log::RECORD_BYTES);
+            header.extend_from_slice(&next.to_le_bytes());
+            write_all(&tcp, &header).await?;
+            let mut done = 0u64;
+            while done < count {
+                let at = (next + done) % ring;
+                let n = (count - done).min(ring - at);
+                // SAFETY: records at..at+n lie inside the log's ring mapping, which lives as long as the process;
+                // the FPGA writing over them is caught by the lap check
+                let piece = unsafe {
+                    std::slice::from_raw_parts(view.base.add(at as usize * measurement_log::RECORD_BYTES),
+                                               n as usize * measurement_log::RECORD_BYTES)
+                };
+                if by_reference {
+                    let start = next + done;
+                    send_pages(&tcp, piece, &|bytes| lapped(start + (bytes / measurement_log::RECORD_BYTES) as u64))
+                        .await?;
+                } else {
+                    write_all(&tcp, piece).await?;
+                }
+                done += n;
+            }
+            Ok::<(), std::io::Error>(())
+        })
+        .await;
+        if by_reference {
+            reap_notifications(&tcp);
+        }
+        match sent {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) if e.to_string() == LAPPED => break "overrun",
+            Ok(Err(_)) => break "client reset",
+            Err(_) => break "client gone",
+        }
+        if !by_reference && log.written() > next + ring - REFERENCED_LAG / 4 {
+            break "overrun";
+        }
+        next += count;
+        waited = std::time::Instant::now();
+    };
+    if by_reference && (end == "overrun" || end == "client gone") {
+        abort(&tcp);
+    }
+    let mut close = 1000u16.to_be_bytes().to_vec();
+    close.extend_from_slice(end.as_bytes());
+    let mut frame = frame_header(0x8, close.len());
+    frame.extend_from_slice(&close);
+    let _ = tokio::time::timeout(Duration::from_secs(1), write_all(&tcp, &frame)).await;
+    // SAFETY: the socket's descriptor; the reader's task still holds the socket
+    unsafe { libc::shutdown(tcp.as_raw_fd(), libc::SHUT_WR) };
+    eprintln!("psud: measurement log followed: {end}, records {first}..{next} in {:.2} s",
+              started.elapsed().as_secs_f64());
 }
 
 async fn run(stream: Stream, tcp: TcpStream) {

@@ -118,8 +118,13 @@ impl MeasurementLog {
         self.records
     }
 
+    /// where the ring is mapped, for sending it by reference (stream.rs: /log on the stream's port)
+    pub fn view(&self) -> crate::capture::RingView {
+        crate::capture::RingView { base: self.ring.as_ptr(), records: self.records }
+    }
+
     /// the records in the memory since the start
-    fn written(&self) -> u64 {
+    pub fn written(&self) -> u64 {
         let low = self.registers.read(BASE + WRITTEN_LOW);
         let high = self.registers.read(BASE + WRITTEN_HIGH);
         (high as u64) << 32 | low as u64

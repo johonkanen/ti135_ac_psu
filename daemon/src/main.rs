@@ -174,7 +174,8 @@ async fn main() {
         .start();
 
     let web = web::router(web::Web {
-        scope: scope.clone(), update, rauc, web_dir: o.web_dir.clone(), files_dir: o.files_dir, programs, log,
+        scope: scope.clone(), update, rauc, web_dir: o.web_dir.clone(), files_dir: o.files_dir, programs,
+        log: log.clone(),
     });
     let http = tokio::net::TcpListener::bind(&o.http).await.unwrap_or_else(|e| {
         eprintln!("psud: {}: {e}", o.http);
@@ -188,6 +189,6 @@ async fn main() {
               o.http, o.stream, o.web_dir.display());
     tokio::select! {
         r = axum::serve(http, web) => eprintln!("psud: the web server ended: {r:?}"),
-        r = stream::serve(stream, scope) => eprintln!("psud: the stream server ended: {r:?}"),
+        r = stream::serve(stream, scope, log) => eprintln!("psud: the stream server ended: {r:?}"),
     }
 }
