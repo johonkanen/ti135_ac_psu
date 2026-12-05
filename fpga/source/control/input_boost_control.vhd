@@ -165,10 +165,8 @@ architecture rtl of input_boost_control is
     signal ready : boolean;
     signal duty_in, on_half, target_in, v_mean_in : fixed_number;
 
-    -- the ports' records by the names used here
-    signal trip : boolean;
-    signal inhibit : boolean;
-    signal start_in : boolean;
+    -- boost_out's fields, assigned in parts (the legs' gates one side at a time): signals of their own, the record
+    -- assigned whole
     signal running_out : boolean;
     signal at_reference : boolean;
     signal leg1 : dhb_leg_gates;
@@ -177,9 +175,6 @@ architecture rtl of input_boost_control is
 
 begin
 
-    trip <= boost_in.trip;
-    inhibit <= boost_in.inhibit;
-    start_in <= boost_in.start;
     boost_out <= (running => running_out, at_reference => at_reference, leg1 => leg1, leg2 => leg2, probe => probe);
 
     step <= (request => request, reset => reset, v_sum => v_sum, count => v_count, v_ref => v_ref, ramp => ramp,
@@ -297,9 +292,9 @@ begin
             -- stopping and starting
             stop_now := false;
             if running then
-                if trip then
+                if boost_in.trip then
                     why <= "0010"; stop_now := true;
-                elsif inhibit then
+                elsif boost_in.inhibit then
                     why <= "1000"; stop_now := true;
                 elsif over_count >= over_in_a_row then
                     why <= "0001"; stop_now := true;
@@ -315,8 +310,8 @@ begin
                 running   <= false;
                 gate_on   <= false;
                 on_clocks <= 0;
-            elsif ((write_is_requested_to_address(bus_in, g_base_address) and get_slv_data(bus_in)(0) = '1') or start_in)
-                  and not running and not trip and not inhibit then
+            elsif ((write_is_requested_to_address(bus_in, g_base_address) and get_slv_data(bus_in)(0) = '1') or boost_in.start)
+                  and not running and not boost_in.trip and not boost_in.inhibit then
                 running   <= true;
                 first     <= true;
                 reversed  <= v_ac < 0;
@@ -332,7 +327,7 @@ begin
             -- only the low side of the input's positive terminal's leg ever switches
             leg1 <= dhb_leg_gates_off;
             leg2 <= dhb_leg_gates_off;
-            if gate_on and running and not stop_now and not trip then
+            if gate_on and running and not stop_now and not boost_in.trip then
                 if reversed then
                     leg1.low <= '1';
                 else

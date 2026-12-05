@@ -206,24 +206,14 @@ architecture rtl of lcd_display is
     signal colour     : std_logic_vector(23 downto 0) := (others => '0');
     signal byte_index : natural range 0 to 3 := 0;
 
-    -- the ports' records by the names used here
-    signal lcd_cs : std_logic;
-    signal lcd_reset : std_logic;
-    signal lcd_dc : std_logic;
-    signal lcd_sck : std_logic;
-    signal lcd_mosi : std_logic;
-    signal lcd_led : std_logic;
-
 begin
 
-    pins <= (cs => lcd_cs, reset => lcd_reset, dc => lcd_dc, sck => lcd_sck, mosi => lcd_mosi, led => lcd_led);
-
-    lcd_sck   <= sck;
-    lcd_cs    <= cs_r;
-    lcd_reset <= reset_r;
-    lcd_dc    <= dc_r;
-    lcd_mosi  <= mosi_r;
-    lcd_led <= backlight_r(0);
+    pins.sck   <= sck;
+    pins.cs    <= cs_r;
+    pins.reset <= reset_r;
+    pins.dc    <= dc_r;
+    pins.mosi  <= mosi_r;
+    pins.led <= backlight_r(0);
 
     u_text : entity work.dual_port_ram
     generic map(g_dpram_subtype => text_subtype, g_ram_init_values => initial_text, g_output_register => false)

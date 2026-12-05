@@ -234,37 +234,17 @@ architecture rtl of sdm_adc is
         return to_probe(resize(v, 16));
     end function;
 
-    -- the ports' records by the names used here
-    signal sample : boolean;
-    signal marker : std_logic;
-    signal period_start : boolean;
-    signal sdm_data : std_logic_vector(0 to sdm_channels - 1);
-    signal results : scope_sample_array(0 to sdm_channels - 1);
-    signal means : scope_sample_array(0 to sdm_channels - 1);
-    signal is_new : boolean;
-    signal sampled : scope_sample_array(0 to sdm_channels - 1);
-    signal sampled_ready : boolean;
-    signal raw_bits : scope_sample;
-    signal midpoint : scope_sample;
-    signal midpoint_ready : boolean;
-    signal sdm_clock : std_logic;
-
 begin
 
     assert g_channels = sdm_channels report "sdm_adc_pkg's records are for " & integer'image(sdm_channels) & " channels" severity failure;
 
-    sample <= adc_in.sample;
-    marker <= adc_in.marker;
-    period_start <= adc_in.period_start;
-    sdm_data <= adc_in.sdm_data;
-    adc_out <= (results => results, means => means, is_new => is_new, sampled => sampled, sampled_ready => sampled_ready, raw_bits => raw_bits, midpoint => midpoint, midpoint_ready => midpoint_ready, sdm_clock => sdm_clock);
 
-    results   <= results_r;
-    means     <= means_r;
-    sampled   <= sampled_r;
-    raw_bits  <= raw_bits_r;
-    midpoint  <= midpoint_r;
-    sdm_clock <= clock_r;
+    adc_out.results   <= results_r;
+    adc_out.means     <= means_r;
+    adc_out.sampled   <= sampled_r;
+    adc_out.raw_bits  <= raw_bits_r;
+    adc_out.midpoint  <= midpoint_r;
+    adc_out.sdm_clock <= clock_r;
 
     u_integral_dsp : entity work.fixed_dsp(rtl)
     generic map(g_pre_add_register => false, g_product_register => true)
@@ -344,15 +324,15 @@ begin
 
             -- the midpoint sampler: the period's start over, its samples back (stable until the next,
             -- 250 bits later)
-            if period_start then
+            if adc_in.period_start then
                 period_toggle <= not period_toggle;
             end if;
             mid_sync <= mid_sync(1 downto 0) & mid_toggle;
-            midpoint_ready <= false;
+            adc_out.midpoint_ready <= false;
             if mid_sync(2) /= mid_sync(1) then
                 midpoint_r     <= to_probe_saturated(shift_right(mid_value, fraction));
                 tau_main       <= tau_value;
-                midpoint_ready <= true;
+                adc_out.midpoint_ready <= true;
             end if;
 
             -- the raw bits' word, stable for 7 bits when its toggle arrives
@@ -362,11 +342,11 @@ begin
             end if;
 
             -- a sample pulse to the adc clock domain; its sums back, stable until the next pulse
-            if sample then
+            if adc_in.sample then
                 sample_toggle <= not sample_toggle;
             end if;
             sampled_sync  <= sampled_sync(1 downto 0) & sampled_toggle;
-            sampled_ready <= false;
+            adc_out.sampled_ready <= false;
             case sample_stage is
                 when 0 =>
                     if sampled_sync(2) /= sampled_sync(1) then
@@ -383,14 +363,14 @@ begin
                         sampled_r(c) <= to_probe_saturated(shift_right(sample_products(c), reciprocal_bits + 8));
                     end loop;
                     samples       <= samples + 1;
-                    sampled_ready <= true;
+                    adc_out.sampled_ready <= true;
                     sample_stage  <= 0;
             end case;
 
             -- a result from the adc clock domain: its values are stable until the next one, at
             -- least 32 modulator periods later
             result_sync <= result_sync(1 downto 0) & result_toggle;
-            is_new <= false;
+            adc_out.is_new <= false;
             case mean_stage is
                 when 0 =>
                     if result_sync(2) /= result_sync(1) then
@@ -409,7 +389,7 @@ begin
                         means_r(c)   <= to_probe_saturated(shift_right(products(c), reciprocal_bits + 8));
                     end loop;
                     conversions <= conversions + 1;
-                    is_new      <= true;
+                    adc_out.is_new      <= true;
                     mean_stage  <= 0;
             end case;
         end if;
@@ -463,8 +443,8 @@ begin
                 restart <= true;
             end if;
 
-            data_sync1 <= sdm_data;
-            marker_sync1 <= marker;
+            data_sync1 <= adc_in.sdm_data;
+            marker_sync1 <= adc_in.marker;
             marker_sync2 <= marker_sync1;
             data_sync2 <= data_sync1;
 

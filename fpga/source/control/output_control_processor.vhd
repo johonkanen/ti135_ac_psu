@@ -249,32 +249,14 @@ architecture rtl of output_control_processor is
         return (others => '0');
     end function;
 
-    -- the ports' records by the names used here
-    signal run : boolean;
-    signal u : fixed_number;
-    signal closed_loop : boolean;
-    signal v_ref : fixed_number;
-    signal period_start : boolean;
-    signal u_ref : fixed_number;
-    signal ready : boolean;
-    signal observer_probes : scope_sample_array(0 to 3);
-    signal control_probes : scope_sample_array(0 to 1);
-
 begin
 
-    run <= control_in.run;
-    u <= control_in.u;
-    closed_loop <= control_in.closed_loop;
-    v_ref <= control_in.v_ref;
-    period_start <= control_in.period_start;
-    control_out <= (u_ref => u_ref, ready => ready, observer_probes => observer_probes, control_probes => control_probes);
-
-    u_ref <= u_ref_r;
-    ready <= ready_r;
+    control_out.u_ref <= u_ref_r;
+    control_out.ready <= ready_r;
     boost_result <= (ready => boost_ready_r, duty => b_duty, on_half => b_on_half, target => b_target, v => b_v);
-    observer_probes <= (to_probe_scaled(i_estimate, fixed_radix - 8), to_probe_scaled(v_estimate, fixed_radix - 6),
+    control_out.observer_probes <= (to_probe_scaled(i_estimate, fixed_radix - 8), to_probe_scaled(v_estimate, fixed_radix - 6),
                         to_probe_scaled(du, fixed_radix - 6), to_probe_scaled(iload, fixed_radix - 8));
-    control_probes  <= (to_probe_scaled(i_ref, fixed_radix - 8), to_probe_scaled(u_ref_r, fixed_radix - 6));
+    control_out.control_probes  <= (to_probe_scaled(i_ref, fixed_radix - 8), to_probe_scaled(u_ref_r, fixed_radix - 6));
 
     u_microprogram_core : entity work.microprogram_core
     generic map(g_program => program, g_data => data)
@@ -405,7 +387,7 @@ begin
                 boost_resetting <= boost_step.reset;
             end if;
             observer_active := observer_enable(0) = '1';
-            control_active  := control_enable(0) = '1' and closed_loop;
+            control_active  := control_enable(0) = '1' and control_in.closed_loop;
 
             -- the external writes, one at a time, each held until the core's write stream has it:
             -- the bus's coefficients first, a step's inputs between them (the address and the data
@@ -502,14 +484,14 @@ begin
                 step_current  <= scaled.values(g_current_channel);
                 step_sum      <= reading_sum;
                 step_count    <= reading_count;
-                step_u        <= u;
-                step_run      <= run;
+                step_u        <= control_in.u;
+                step_run      <= control_in.run;
                 reading_sum   <= fixed_zero;
                 reading_count <= 0;
             end if;
 
             if control_active then
-                if period_start then
+                if control_in.period_start then
                     pending_control <= true;
                 end if;
             else
@@ -592,8 +574,8 @@ begin
                             input_index <= 0;
                             if control_active and pending_control then
                                 pending_control <= false;
-                                inputs(0)   <= to_program(v_ref);
-                                inputs(1)   <= to_program(u);
+                                inputs(0)   <= to_program(control_in.v_ref);
+                                inputs(1)   <= to_program(control_in.u);
                                 input_count <= 2;
                                 start_at    <= start_control;
                                 stepping_control <= true;

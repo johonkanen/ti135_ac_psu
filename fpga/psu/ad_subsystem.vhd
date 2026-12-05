@@ -56,18 +56,13 @@ architecture rtl of ad_subsystem is
     signal sec_new, pri_new, sdm_new : boolean;
     signal sec_new_position, pri_new_position : natural range 0 to 7;
     signal bus_from_sec, bus_from_pri, bus_from_sdm : fpga_interconnect_record := init_fpga_interconnect;
-    -- the ports' records by the names used here
+    -- scope's and pins_out's fields: read here too, so signals of their own
     signal sec_latest, pri_latest       : scope_sample;
     signal sec_positions, pri_positions : scope_sample_array(0 to 7);
     signal sdm_results, sdm_means, sdm_sampled : scope_sample_array(0 to 2);
     signal sdm_raw_bits, sdm_midpoint   : scope_sample;
-    signal sdm_sample, sdm_period_start : boolean;
-    signal sdm_marker                   : std_logic;
-    signal values_out                   : fixed_array(0 to ad_measurements - 1);
-    signal measurements_ready           : std_logic_vector(0 to ad_measurements - 1);
-    signal sec_sclk, sec_cs_n, sec_sdo, pri_sclk, pri_cs_n, pri_sdo, sdm_clock : std_logic;
+    signal sec_sclk, sec_cs_n, pri_sclk, pri_cs_n, sdm_clock : std_logic;
     signal sec_mux, pri_mux             : std_logic_vector(2 downto 0);
-    signal sdm_data                     : std_logic_vector(0 to 2);
 
     -- board_adc's ports (u_sec_adc)
     signal sec_adc_in  : board_adc_in_record := board_adc_in_init;
@@ -82,21 +77,13 @@ architecture rtl of ad_subsystem is
     signal sdm_adc_out : sdm_adc_out_record;
 
 begin
-
-    sdm_sample       <= sync.sdm_sample;
-    sdm_marker       <= sync.sdm_marker;
-    sdm_period_start <= sync.sdm_period_start;
+    pins_out <= (sec => (sclk => sec_sclk, cs_n => sec_cs_n, mux => sec_mux),
+                 pri => (sclk => pri_sclk, cs_n => pri_cs_n, mux => pri_mux), sdm_clock => sdm_clock);
     scope <= (sec_latest => sec_latest, sec_positions => sec_positions, pri_latest => pri_latest,
               pri_positions => pri_positions, sdm_results => sdm_results, sdm_means => sdm_means,
               sdm_sampled => sdm_sampled, sdm_raw_bits => sdm_raw_bits, sdm_midpoint => sdm_midpoint);
-    measurements <= (values => values_out, ready => measurements_ready);
-    sec_sdo  <= pins_in.sec_sdo;
-    pri_sdo  <= pins_in.pri_sdo;
-    sdm_data <= pins_in.sdm_data;
-    pins_out <= (sec => (sclk => sec_sclk, cs_n => sec_cs_n, mux => sec_mux),
-                 pri => (sclk => pri_sclk, cs_n => pri_cs_n, mux => pri_mux), sdm_clock => sdm_clock);
 
-    sec_adc_in <= (sdo => sec_sdo);
+    sec_adc_in <= (sdo => pins_in.sec_sdo);
     u_sec_adc : entity work.board_adc
     generic map(g_base_address => g_sec_address)
     port map(
@@ -115,7 +102,7 @@ begin
     sec_cs_n <= sec_adc_out.cs_n;
     sec_new_position <= sec_adc_out.new_position;
 
-    pri_adc_in <= (sdo => pri_sdo);
+    pri_adc_in <= (sdo => pins_in.pri_sdo);
     u_pri_adc : entity work.board_adc
     generic map(g_base_address => g_pri_address, g_sample_delay => 5)
     port map(
@@ -134,7 +121,7 @@ begin
     pri_cs_n <= pri_adc_out.cs_n;
     pri_new_position <= pri_adc_out.new_position;
 
-    sdm_adc_in <= (sample => sdm_sample, marker => sdm_marker, period_start => sdm_period_start, sdm_data => sdm_data);
+    sdm_adc_in <= (sample => sync.sdm_sample, marker => sync.sdm_marker, period_start => sync.sdm_period_start, sdm_data => pins_in.sdm_data);
     u_sdm_adc : entity work.sdm_adc
     generic map(g_base_address => g_sdm_address, g_channels => 3)
     port map(
@@ -165,27 +152,27 @@ begin
     sdm_sampled   <= sdm_samp;
     sdm_midpoint  <= sdm_mid;
     -- 25: the output current's midpoint samples (twice a period)
-    values_out(25)       <= resize(signed(sdm_mid), 32);
-    measurements_ready(25) <= '1' when sdm_mid_ready else '0';
+    measurements.values(25)       <= resize(signed(sdm_mid), 32);
+    measurements.ready(25) <= '1' when sdm_mid_ready else '0';
 
     -- the values_out for the scaler: the ADC counts as they are (unsigned 0..16383), the
     -- sigma-delta results sign extended; a strobe for the position a result is new for, all
     -- three sigma-delta channels at once
     measurement_channels : for p in 0 to 7 generate
-        values_out(p)     <= resize(signed('0' & sec_pos(p)), 32);
-        values_out(8 + p) <= resize(signed('0' & pri_pos(p)), 32);
-        measurements_ready(p)     <= '1' when sec_new and sec_new_position = p else '0';
-        measurements_ready(8 + p) <= '1' when pri_new and pri_new_position = p else '0';
+        measurements.values(p)     <= resize(signed('0' & sec_pos(p)), 32);
+        measurements.values(8 + p) <= resize(signed('0' & pri_pos(p)), 32);
+        measurements.ready(p)     <= '1' when sec_new and sec_new_position = p else '0';
+        measurements.ready(8 + p) <= '1' when pri_new and pri_new_position = p else '0';
     end generate;
     sdm_channels : for c in 0 to 2 generate
-        values_out(16 + c)       <= resize(signed(sdm_res(c)), 32);
-        measurements_ready(16 + c) <= '1' when sdm_new else '0';
+        measurements.values(16 + c)       <= resize(signed(sdm_res(c)), 32);
+        measurements.ready(16 + c) <= '1' when sdm_new else '0';
         -- 19..21: their means over a switching period
-        values_out(19 + c)       <= resize(signed(sdm_mean(c)), 32);
-        measurements_ready(19 + c) <= '1' when sdm_new else '0';
+        measurements.values(19 + c)       <= resize(signed(sdm_mean(c)), 32);
+        measurements.ready(19 + c) <= '1' when sdm_new else '0';
         -- 22..24: the means at the sample pulses
-        values_out(22 + c)       <= resize(signed(sdm_samp(c)), 32);
-        measurements_ready(22 + c) <= '1' when sdm_sampled_ready else '0';
+        measurements.values(22 + c)       <= resize(signed(sdm_samp(c)), 32);
+        measurements.ready(22 + c) <= '1' when sdm_sampled_ready else '0';
     end generate;
 
 end architecture rtl;

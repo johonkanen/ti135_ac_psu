@@ -81,7 +81,6 @@ architecture rtl of scope_subsystem is
     signal capture_data    : std_logic_vector(127 downto 0);
     signal capture_written : unsigned(31 downto 0);
 
-    -- the ports' records by the names used here
     signal bus_from_capture, bus_from_ring : fpga_interconnect_record := init_fpga_interconnect;
     signal ring_address : std_logic_vector(31 downto 0) := (others => '0');
     signal ring_records : std_logic_vector(31 downto 0) := (others => '0');
@@ -89,12 +88,6 @@ architecture rtl of scope_subsystem is
     signal ring_out     : ring_write_out_record;
     signal ring_status  : std_logic_vector(31 downto 0);
     signal in_memory    : std_logic_vector(127 downto 0);
-    signal status : std_logic_vector(15 downto 0);
-    signal sec_positions, pri_positions : scope_sample_array(0 to 7);
-    signal sdm_results, sdm_means, sdm_sampled : scope_sample_array(0 to 2);
-    signal observer_probes : scope_sample_array(0 to 3);
-    signal control_probes  : scope_sample_array(0 to 1);
-    signal sdm_midpoint, dhb_probe, output_probe, input_probe : scope_sample;
 
     function to_std_logic(b : boolean) return std_logic is
     begin
@@ -102,19 +95,6 @@ architecture rtl of scope_subsystem is
     end function;
 
 begin
-
-    status          <= sources.status;
-    sec_positions   <= sources.adc.sec_positions;
-    pri_positions   <= sources.adc.pri_positions;
-    sdm_results     <= sources.adc.sdm_results;
-    sdm_means       <= sources.adc.sdm_means;
-    sdm_sampled     <= sources.adc.sdm_sampled;
-    sdm_midpoint    <= sources.adc.sdm_midpoint;
-    observer_probes <= sources.observer_probes;
-    control_probes  <= sources.control_probes;
-    dhb_probe       <= sources.dhb_probe;
-    output_probe    <= sources.output_probe;
-    input_probe     <= sources.input_probe;
 
     process(clock)
     begin
@@ -124,23 +104,23 @@ begin
     end process;
     probes(0)  <= to_probe(counter(15 downto 0));
     probes(1)  <= to_probe(counter(31 downto 16));
-    probes(2)  <= status;
+    probes(2)  <= sources.status;
     -- the muxed ADCs' converted positions only: sec 0..2, pri 0, 1 and 3
-    probes(3)  <= sec_positions(0);
-    probes(4)  <= sec_positions(1);
-    probes(5)  <= sec_positions(2);
-    probes(6)  <= pri_positions(0);
-    probes(7)  <= pri_positions(1);
-    probes(8)  <= pri_positions(3);
-    probes(9 to 11)  <= sdm_results;
-    probes(12) <= dhb_probe;        -- lane 0 a burst, 1 the primary's high side, 2 its low side
-    probes(13) <= output_probe;     -- lane 0 running, 1 stepped, 2 and 3 the legs' high sides
-    probes(14 to 16) <= sdm_means;  -- over a switching period
-    probes(17) <= sdm_sampled(1);   -- the output current's, at the modulator's pulses
-    probes(18 to 21) <= observer_probes;   -- 256 counts an ampere, 64 a volt
-    probes(22 to 23) <= control_probes;    -- 256 counts an ampere, 64 a volt
-    probes(24) <= sdm_midpoint;     -- the output current at the middles of its rise and fall
-    probes(25) <= input_probe;      -- lane 0 running, 1 the switch on, 2 stopped at the overvoltage
+    probes(3)  <= sources.adc.sec_positions(0);
+    probes(4)  <= sources.adc.sec_positions(1);
+    probes(5)  <= sources.adc.sec_positions(2);
+    probes(6)  <= sources.adc.pri_positions(0);
+    probes(7)  <= sources.adc.pri_positions(1);
+    probes(8)  <= sources.adc.pri_positions(3);
+    probes(9 to 11)  <= sources.adc.sdm_results;
+    probes(12) <= sources.dhb_probe;        -- lane 0 a burst, 1 the primary's high side, 2 its low side
+    probes(13) <= sources.output_probe;     -- lane 0 running, 1 stepped, 2 and 3 the legs' high sides
+    probes(14 to 16) <= sources.adc.sdm_means;  -- over a switching period
+    probes(17) <= sources.adc.sdm_sampled(1);   -- the output current's, at the modulator's pulses
+    probes(18 to 21) <= sources.observer_probes;   -- 256 counts an ampere, 64 a volt
+    probes(22 to 23) <= sources.control_probes;    -- 256 counts an ampere, 64 a volt
+    probes(24) <= sources.adc.sdm_midpoint;     -- the output current at the middles of its rise and fall
+    probes(25) <= sources.input_probe;      -- lane 0 running, 1 the switch on, 2 stopped at the overvoltage
 
     u_scope : entity work.scope_capture
     generic map(g_base_address => scope_base, g_depth => 4096, g_deep_records => 2**25,

@@ -153,26 +153,13 @@ architecture rtl of board_adc is
     signal ads7056_in  : ads7056_in_record := ads7056_in_init;
     signal ads7056_out : ads7056_out_record;
 
-    -- the ports' records by the names used here
-    signal sdo : std_logic;
-    signal latest : unsigned(13 downto 0);
-    signal positions : scope_sample_array(0 to 7);
-    signal is_new : boolean;
-    signal mux : std_logic_vector(2 downto 0);
-    signal sclk : std_logic;
-    signal cs_n : std_logic;
-    signal new_position : natural range 0 to 7;
-
 begin
-
-    sdo <= adc_in.sdo;
-    adc_out <= (latest => latest, positions => positions, is_new => is_new, mux => mux, sclk => sclk, cs_n => cs_n, new_position => new_position);
 
     status    <= x"00000" & '0' & std_logic_vector(to_unsigned(last_position, 3))
                  & "0000000" & calibrated_sync(1);
-    positions <= positions_r;
-    latest    <= latest_r;
-    mux       <= std_logic_vector(to_unsigned(position, 3));
+    adc_out.positions <= positions_r;
+    adc_out.latest    <= latest_r;
+    adc_out.mux       <= std_logic_vector(to_unsigned(position, 3));
 
 ------------------------------------------------------------------------
     registers : process(clock)
@@ -211,15 +198,15 @@ begin
             -- results from the adc clock domain: fifo_out is valid the clock after a read
             fifo_read  <= not fifo_empty and not fifo_read;
             fifo_valid(0) <= fifo_read and not fifo_empty;
-            is_new <= false;
+            adc_out.is_new <= false;
             if fifo_valid(0) then
                 p := to_integer(unsigned(fifo_out(16 downto 14)));
                 results(p)     <= x"0000" & "00" & fifo_out(13 downto 0);
                 positions_r(p) <= "00" & fifo_out(13 downto 0);
                 latest_r       <= unsigned(fifo_out(13 downto 0));
                 last_position  <= p;
-                new_position   <= p;
-                is_new         <= true;
+                adc_out.new_position   <= p;
+                adc_out.is_new         <= true;
                 conversions    <= conversions + 1;
                 if fifo_out(17) = '1' then
                     leading_errors <= leading_errors + 1;
@@ -242,7 +229,7 @@ begin
     fifo_empty    <= fifo_read_out.is_empty;
 
 ------------------------------------------------------------------------
-    ads7056_in <= (sclk_high => sclk_high, sclk_low => sclk_low, cs_high => cs_high, sample_delay => sample_delay, start => start, calibrate => calibrate, sdo => sdo);
+    ads7056_in <= (sclk_high => sclk_high, sclk_low => sclk_low, cs_high => cs_high, sample_delay => sample_delay, start => start, calibrate => calibrate, sdo => adc_in.sdo);
     u_ads7056 : entity work.ads7056
     port map(
          clock   => adc_clock
@@ -256,8 +243,8 @@ begin
     leading_error <= ads7056_out.leading_error;
     trailing_error <= ads7056_out.trailing_error;
     sample_taken <= ads7056_out.sample_taken;
-    sclk <= ads7056_out.sclk;
-    cs_n <= ads7056_out.cs_n;
+    adc_out.sclk <= ads7056_out.sclk;
+    adc_out.cs_n <= ads7056_out.cs_n;
 
     sequencer : process(adc_clock)
     begin
