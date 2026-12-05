@@ -49,7 +49,7 @@ package fpga_registers_pkg is
     constant output_bridge_registers    : register_block := (1140, 14);
     constant observer_registers         : register_block := (1160, 18);
     constant output_control_registers   : register_block := (1180, 19);
-    constant waveform_registers         : register_block := (1200, 7);
+    constant waveform_registers         : register_block := (1200, 8);
     constant program_loader_registers   : register_block := (1220, 16);
     constant input_boost_registers      : register_block := (1260, 20);
     constant lcd_registers              : register_block := (1300, 14);

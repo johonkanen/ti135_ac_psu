@@ -50,7 +50,8 @@ const SDM_FILTER_K: u32 = 4;
 /// the output bridge's period (output_bridge_pkg.vhd): 500 sigma-delta bits of 50 ns, 25 us, 40 kHz
 const OUTPUT_PERIOD: f64 = 500.0 * 50.0e-9;
 const OBSERVER_STEP: f64 = OUTPUT_PERIOD / 2.0;
-pub const WAVEFORM_POINTS: u32 = 512;
+/// the waveform player's table in images that do not say (register 7)
+const WAVEFORM_POINTS_FIRST: u32 = 512;
 
 /// v with `fraction` fractional bits, as the registers take signed fixed point numbers
 pub fn fixed(v: f64, fraction: u32) -> u32 {
@@ -339,8 +340,16 @@ impl Fpga {
 
     // ---------------------------------------------------------------- waveform player (waveform_player.vhd)
 
+    /// the points the table holds: the image's (512 in the first images, 16384 since 2026-12-05)
+    pub fn waveform_points(&self) -> u32 {
+        match self.read(WAVEFORM + 7) {
+            0 => WAVEFORM_POINTS_FIRST,
+            points => points,
+        }
+    }
+
     pub fn waveform_load(&self, volts: &[f64], periods: &[u32], passes: u32) {
-        let count = volts.len().min(periods.len()).min(WAVEFORM_POINTS as usize);
+        let count = volts.len().min(periods.len()).min(self.waveform_points() as usize);
         self.write(WAVEFORM, (count as u32).max(1));
         self.write(WAVEFORM + 1, passes);
         self.write(WAVEFORM + 2, 0);

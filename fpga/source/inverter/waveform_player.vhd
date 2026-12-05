@@ -29,6 +29,7 @@ library ieee;
 --   4  RW the entry's periods; a write puts the entry into the table at the index, index + 1
 --   5  R  bit0 playing, bit1 finished, bits 31:16 the point held
 --   6  R  passes completed
+--   7  R  g_points: how many points the table holds (0 in images of before 2026-12-05: 512)
 entity waveform_player is
     generic(
         g_base_address : natural := 1200;
@@ -139,6 +140,8 @@ begin
                 std_logic_vector(to_unsigned(held_index, 16)) & (15 downto 2 => '0') &
                 bit_of(finished_r) & bit_of(playing));
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 6, std_logic_vector(passes_done));
+            connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 7,
+                std_logic_vector(to_unsigned(g_points, 32)));
 
             init_ram(write_in);
             init_ram(read_in);

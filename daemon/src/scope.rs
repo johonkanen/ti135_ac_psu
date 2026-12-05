@@ -22,7 +22,7 @@ use tokio::sync::broadcast;
 
 use crate::capture::{CLOCK_HZ, Capture, InRing, NotYet};
 use crate::config::{CHANNELS, Mode, ScopeConfig};
-use crate::fpga::{self, ADCS, Fpga, WAVEFORM_POINTS};
+use crate::fpga::{self, ADCS, Fpga};
 use crate::panel::Touch;
 use crate::scaling::Scaling;
 
@@ -235,7 +235,7 @@ impl Scope {
             "clock_hz": CLOCK_HZ,
             "max_length": max_length,
         });
-        hello["waveform"] = json!({"capacity": WAVEFORM_POINTS});
+        hello["waveform"] = json!({"capacity": self.fpga.waveform_points()});
         hello.to_string()
     }
 
@@ -482,7 +482,7 @@ impl Scope {
                 let passes = number("passes", 1.0).max(0.0) as u32;
                 let (mut volts, mut periods) = (Vec::new(), Vec::new());
                 if let Some(points) = message.get("points").and_then(Value::as_array) {
-                    for point in points.iter().take(WAVEFORM_POINTS as usize) {
+                    for point in points.iter().take(f.waveform_points() as usize) {
                         let (Some(v), Some(n)) = (point.get(0).and_then(Value::as_f64),
                                                   point.get(1).and_then(Value::as_f64)) else { break };
                         volts.push(v.clamp(-450.0, 450.0));

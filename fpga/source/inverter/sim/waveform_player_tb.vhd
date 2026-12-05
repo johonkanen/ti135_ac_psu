@@ -180,6 +180,8 @@ begin
                     check(abs(value - (real(n) - 255.5)) < 1.0e-5, "point " & integer'image(n) & ": " & real'image(value));
                 end loop;
                 check(finished, "finished after the 512th");
+                bus_read(base + 7, status);
+                check_equal(status, 512, "the table's size in register 7");
                 bus_read(base + 5, status);
                 check_equal(status / 65536, 511, "the last point held");
 

@@ -423,7 +423,10 @@ Linux: measured on the card, an FPGA upload is back with the network in about 30
      (a mismatch leaves the processor held), writes the settings' coefficients again; /programs (GET, POST, DELETE)
      and the system page; only with the gate drivers off. An image without the loader keeps its own programs.
    On the card: 1024 words taken with the right sum, the observer's steps running on the loaded program, upload,
-   a refused file and removal. Not done: a changed control law tried on the power stage; the larger waveform table.
+   a refused file and removal. Not done: a changed control law tried on the power stage.
+   The larger waveform table (2026-12-05): 16,384 points instead of 512 (the player's g_points; its register 7
+   says how many, psud and the pages take it from there). Loaded over /ws as before: a full table is about 300 kB
+   of JSON, within the socket's 1 MB.
 4. **Power stage bring-up on the new card**, in the Ti60's order with the user at the bench: gate supplies, DHB
    precharge and run, input boost, output bridge open loop, observer, closed loop, sequencer start/stop, trips;
    recalibrate the measurements (baseboard revision to be confirmed).

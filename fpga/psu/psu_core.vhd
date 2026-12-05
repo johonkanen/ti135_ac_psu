@@ -493,7 +493,7 @@ begin
     input_probe <= boost_probe;
 
     u_waveform : entity work.waveform_player
-    generic map(g_base_address => waveform_registers.base, g_points => 512)
+    generic map(g_base_address => waveform_registers.base, g_points => 16384)
     port map(
         clock     => clock
         ,bus_in   => bus_to_slaves
