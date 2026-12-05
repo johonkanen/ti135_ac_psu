@@ -44,6 +44,7 @@ SOURCES = [
     "../source/fpga_scope/source/scope_fifo.vhd",
     "../source/fpga_scope/source/scope_axis_writer.vhd",
     "../psu/scope/scope_subsystem.vhd",
+    "../psu/ad_subsystem_pkg.vhd",
     "../psu/ad_subsystem.vhd",
     "../psu/gate_power.vhd",
     "../source/hVHDL_fixed_point/fixed_dsp/fixed_dsp.vhd",

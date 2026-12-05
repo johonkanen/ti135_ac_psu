@@ -67,6 +67,7 @@ lib.add_source_files(source / "dhb" / "*.vhd")
 lib.add_source_files(source / "dhb" / "sim" / "*.vhd")
 # the PSU logic around the SoC
 lib.add_source_files(psu / "fpga_registers_pkg.vhd")
+lib.add_source_files(psu / "ad_subsystem_pkg.vhd")
 lib.add_source_files(psu / "ad_subsystem.vhd")
 lib.add_source_files(psu / "gate_power.vhd")
 lib.add_source_files(psu / "dhb_test.vhd")

@@ -9,6 +9,7 @@ library ieee;
     use work.dhb_modulator_pkg.all;
     use work.fixed_format_pkg.all;
     use work.measurement_scaler_pkg.all;
+    use work.ad_subsystem_pkg.all;
     use work.scaler_channels_pkg.all;
     use work.boost_step_pkg.all;
 
@@ -100,10 +101,12 @@ architecture rtl of psu_core is
     signal dhb_primary_gates   : dhb_leg_gates;
     signal dhb_secondary_gates : dhb_leg_gates;
 
-    signal sec_latest, pri_latest       : scope_sample;
-    signal sec_positions, pri_positions : scope_sample_array(0 to 7);
-    signal measurements       : fixed_array(0 to 25);
-    signal measurements_ready : std_logic_vector(0 to 25);
+    -- ad_subsystem's ports (ad_subsystem_pkg)
+    signal adc_sync           : ad_sync_record := ad_sync_init;
+    signal adc_scope          : ad_scope_record;
+    signal adc_measurements   : ad_measurements_record;
+    signal adc_pins_in        : ad_pins_in_record;
+    signal adc_pins_out       : ad_pins_out_record;
     signal scaled             : scaled_measurements_record(values(0 to scaler_channels - 1));
     signal scaler_raw         : fixed_array(0 to scaler_channels - 1);
     signal scaler_ready       : std_logic_vector(0 to scaler_channels - 1);
@@ -148,13 +151,7 @@ architecture rtl of psu_core is
     signal closed_loop, output_period_start, control_ready : boolean;
     signal square_reference, control_u : fixed_number;
     signal control_probes       : scope_sample_array(0 to 1);
-    signal sdm_results                  : scope_sample_array(0 to 2);
-    signal sdm_means                    : scope_sample_array(0 to 2);
-    signal sdm_sampled                  : scope_sample_array(0 to 2);
     signal output_sample                : boolean;
-    signal sdm_raw_bits                 : scope_sample;
-    signal sdm_midpoint                 : scope_sample;
-    signal sdm_data                     : std_logic_vector(0 to 2);
 
     -- the J3 translators: 10 ms after start
     constant enable_delay : natural := 1_250_000;
@@ -195,14 +192,14 @@ begin
         ,tkeep         => scope_tkeep
         ,tlast         => scope_tlast
         ,status        => status_in
-        ,sec_positions => sec_positions
-        ,pri_positions => pri_positions
-        ,sdm_results   => sdm_results
-        ,sdm_means     => sdm_means
-        ,sdm_sampled   => sdm_sampled
+        ,sec_positions => adc_scope.sec_positions
+        ,pri_positions => adc_scope.pri_positions
+        ,sdm_results   => adc_scope.sdm_results
+        ,sdm_means     => adc_scope.sdm_means
+        ,sdm_sampled   => adc_scope.sdm_sampled
         ,observer_probes => observer_probes
         ,control_probes  => control_probes
-        ,sdm_midpoint    => sdm_midpoint
+        ,sdm_midpoint    => adc_scope.sdm_midpoint
         ,dhb_probe     => dhb_probe
         ,output_probe  => output_probe
         ,input_probe   => input_probe
@@ -216,37 +213,28 @@ begin
         ,adc_clock => clock_200    -- 50 MHz SCLK, 2.5 MS/s
         ,bus_in    => bus_to_slaves
         ,bus_out   => bus_from_adc
-        ,sec_latest    => sec_latest
-        ,sec_positions => sec_positions
-        ,pri_latest    => pri_latest
-        ,pri_positions => pri_positions
-        ,sec_sclk  => adc_sclk
-        ,sec_cs_n  => adc_cs_n
-        ,sec_sdo   => adc_sdo
-        ,sec_mux   => adc_mux
-        ,pri_sclk  => adc_pri_sclk
-        ,pri_cs_n  => adc_pri_cs_n
-        ,pri_sdo   => adc_pri_sdo
-        ,pri_mux   => adc_pri_mux
-        ,sdm_results => sdm_results
-        ,sdm_means   => sdm_means
-        ,sdm_sample  => output_sample
-        ,sdm_marker  => output_leg1.high
-        ,sdm_raw_bits => sdm_raw_bits
-        ,sdm_period_start => output_period_start
-        ,sdm_midpoint     => sdm_midpoint
-        ,sdm_sampled => sdm_sampled
-        ,measurements       => measurements
-        ,measurements_ready => measurements_ready
-        ,sdm_clock => sdm_clock
-        ,sdm_data  => sdm_data
+        ,sync         => adc_sync
+        ,scope        => adc_scope
+        ,measurements => adc_measurements
+        ,pins_in      => adc_pins_in
+        ,pins_out     => adc_pins_out
     );
-    sdm_data <= (grid_inu_sdm_data, output_inu_sdm_data, dab_sdm_data);
+    -- the ADCs' pins by the entity's port names, the modulator's strobes
+    adc_pins_in  <= (sec_sdo => adc_sdo, pri_sdo => adc_pri_sdo,
+                     sdm_data => (grid_inu_sdm_data, output_inu_sdm_data, dab_sdm_data));
+    adc_sclk     <= adc_pins_out.sec.sclk;
+    adc_cs_n     <= adc_pins_out.sec.cs_n;
+    adc_mux      <= adc_pins_out.sec.mux;
+    adc_pri_sclk <= adc_pins_out.pri.sclk;
+    adc_pri_cs_n <= adc_pins_out.pri.cs_n;
+    adc_pri_mux  <= adc_pins_out.pri.mux;
+    sdm_clock    <= adc_pins_out.sdm_clock;
+    adc_sync     <= (sdm_sample => output_sample, sdm_marker => output_leg1.high, sdm_period_start => output_period_start);
 ------------------------------------------------------------------------
     -- every measurement scaled to fixed point as it arrives (registers 900..)
     scaler_inputs : for c in 0 to scaler_channels - 1 generate
-        scaler_raw(c)   <= measurements(measurement_of(c));
-        scaler_ready(c) <= measurements_ready(measurement_of(c));
+        scaler_raw(c)   <= adc_measurements.values(measurement_of(c));
+        scaler_ready(c) <= adc_measurements.ready(measurement_of(c));
     end generate;
 
     u_scaler : entity work.measurement_scaler
@@ -308,8 +296,8 @@ begin
         ,hold          => seq_dhb_hold or output_active
         ,stop_in       => panel_stop_dhb
         ,start_in      => seq_dhb_start
-        ,primary_voltage   => pri_positions(1)   -- vdc_in
-        ,secondary_voltage => sec_positions(0)   -- vdc_out, the same scaling
+        ,primary_voltage   => adc_scope.pri_positions(1)   -- vdc_in
+        ,secondary_voltage => adc_scope.sec_positions(0)   -- vdc_out, the same scaling
         ,dhb_clock     => clock_200    -- 150 kHz, 100 ns dead time
         ,primary_gates   => dhb_primary_gates
         ,secondary_gates => dhb_secondary_gates
