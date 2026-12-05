@@ -63,7 +63,13 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    application image 22 (build 0406976a, the first after the records' refactoring) and asked for the reload; about
    2 s later the golden image ran, without the FPGA's error flag. So did two more reloads asked for from the golden
    image, one of them to a known good image of 2026-12-04. The flash holds the image right (its checksum), and
-   the same build loaded over JTAG runs as it should. Not understood. Either image 22 could not be loaded and the
+   the same build loaded over JTAG runs as it should. Not understood. What the evidence says so far: the error
+   flag stayed 0 and each reload took the time of one configuration, so the FPGA did not try the application image
+   and fail; it loaded the golden image as if image 0 had been asked for. The reloads that failed were asked for
+   by the application image of build 044183bc (once) and by the golden image of b0289b1 (three times); those that
+   worked earlier the same day by the application images of other builds, the last at 15:10 by b0289b1's, with
+   the same golden image in the flash. So the select lines (cfg_CBSEL) as these two images drive them are the
+   first thing to look at (remote_update.vhd, the interface's settings per image). Either image 22 could not be loaded and the
    FPGA then takes no other image until its power cycle (as after a failed load, but that sets the error flag),
    or the reload itself no longer selects the application image. The card runs the build loaded over JTAG; the
    next power cycle shows which: the golden image asks for image 25 once. psud no longer asks twice (a marker
