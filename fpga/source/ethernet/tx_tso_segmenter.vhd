@@ -2,6 +2,8 @@ library ieee;
     use ieee.std_logic_1164.all;
     use ieee.numeric_std.all;
 
+    use work.eth_stream_pkg.all;
+
 -- TCP segmentation offload for the TSEMAC's transmit path: an 8 bit AXI stream stage between the transmit
 -- DMA and tx_checksum_inserter. Linux hands the driver TCP frames of up to 64 kB (NETIF_F_TSO); this cuts each
 -- into frames of one segment, the headers repeated in front of every piece, so the kernel builds, queues and
@@ -21,20 +23,16 @@ library ieee;
 -- that a tlast on such a byte still ends the frame).
 entity tx_tso_segmenter is
     port(
-        clock    : in std_logic;
-        reset    : in std_logic;
-        s_tvalid : in std_logic;
-        s_tready : out std_logic;
-        s_tdata  : in std_logic_vector(7 downto 0);
-        s_tkeep  : in std_logic;
-        s_tlast  : in std_logic;
-        m_tvalid : out std_logic;
-        m_tready : in std_logic;
-        m_tdata  : out std_logic_vector(7 downto 0);
-        m_tlast  : out std_logic;
         -- diagnostic counters since reset, 32 bits each: 0 frames in, 1 frames segmented, 2 segments out,
         -- 3 segmented frames that ended before their IP total length, 4 that went on after it, 5 frames passed on
         -- unchanged
+        clock    : in std_logic;
+        reset    : in std_logic;
+        -- eth_stream_pkg's records: the frames in and out, each with its ready the other way
+        s        : in eth_stream_record;
+        s_tready : out std_logic;
+        m        : out eth_stream_record;
+        m_tready : in std_logic;
         counters : out std_logic_vector(6*32-1 downto 0)
     );
 end entity tx_tso_segmenter;
@@ -70,7 +68,23 @@ architecture rtl of tx_tso_segmenter is
     signal first, seg_last : boolean := false;
     type counter_array is array (0 to 5) of unsigned(31 downto 0);
     signal counter : counter_array := (others => (others => '0'));
+    -- the ports' records by the names used here
+    signal s_tvalid, s_tkeep, s_tlast : std_logic;
+    signal s_tdata : std_logic_vector(7 downto 0);
+    signal s_tdest : std_logic_vector(3 downto 0);
+    signal m_tvalid, m_tlast : std_logic;
+    signal m_tdata : std_logic_vector(7 downto 0);
+    signal m_tdest : std_logic_vector(3 downto 0);
+
 begin
+
+    s_tvalid <= s.tvalid;
+    s_tdata  <= s.tdata;
+    s_tkeep  <= s.tkeep;
+    s_tdest  <= s.tdest;
+    s_tlast  <= s.tlast;
+    m <= (tvalid => m_tvalid, tdata => m_tdata, tkeep => '1', tdest => m_tdest, tlast => m_tlast);
+    m_tdest <= (others => '0');   -- the segmenter has none: the path takes the DMA's past it
     counters <= std_logic_vector(counter(5)) & std_logic_vector(counter(4)) & std_logic_vector(counter(3))
                 & std_logic_vector(counter(2)) & std_logic_vector(counter(1)) & std_logic_vector(counter(0));
 

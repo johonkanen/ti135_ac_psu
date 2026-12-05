@@ -4,6 +4,7 @@ library ieee;
 
 library vunit_lib;
     context vunit_lib.vunit_context;
+    use work.eth_stream_pkg.all;
 
 -- tx_tso_segmenter into tx_checksum_inserter, as in the card's transmit path, with the input always valid (the DMA
 -- at full rate) and the output taken like the MAC does (a pause after every frame): large TCP frames go in with the
@@ -61,16 +62,36 @@ architecture sim of tx_tso_chain_tb is
     signal m_tvalid, m_tready, m_tlast : std_logic := '0';
     signal m_tdata : std_logic_vector(7 downto 0);
     signal checked : natural := 0;
+    constant gap_clocks : natural := 32;
+    signal s_stream, m_stream : eth_stream_record := eth_stream_idle;
+
 begin
     clock <= not clock after 4 ns;
 
-    segmenter : entity work.tx_tso_segmenter
-    port map(clock, reset, s_tvalid, s_tready, s_tdata, '1', s_tlast, t_tvalid, t_tready, t_tdata, t_tlast, open);
+    -- the path as the card has it: the segmenter, the checksums, the pause after each frame
+    path : entity work.eth_tx_path
+    generic map(g_gap_clocks => gap_clocks)
+    port map(clock => clock, reset => reset, dma => s_stream, dma_tready => s_tready, mac => m_stream,
+             mac_tready => m_tready);
+    s_stream <= (tvalid => s_tvalid, tdata => s_tdata, tkeep => '1', tdest => "0101", tlast => s_tlast);
+    m_tvalid <= m_stream.tvalid;  m_tdata <= m_stream.tdata;  m_tlast <= m_stream.tlast;
 
-    inserter : entity work.tx_checksum_inserter
-    port map(clock => clock, reset => reset, s_tvalid => t_tvalid, s_tready => t_tready, s_tdata => t_tdata,
-             s_tkeep => '1', s_tdest => "0000", s_tlast => t_tlast,
-             m_tvalid => m_tvalid, m_tready => m_tready, m_tdata => m_tdata, m_tdest => open, m_tlast => m_tlast);
+    -- after a frame's last byte the stream stays closed for the pause, and the DMA's tdest comes with every byte
+    pause : process(clock)
+        variable since_last : natural := 1000;
+    begin
+        if rising_edge(clock) then
+            if m_stream.tvalid = '1' then
+                assert since_last >= gap_clocks report "a byte " & integer'image(since_last) & " clocks after a frame's end" severity failure;
+                assert m_stream.tdest = "0101" report "the DMA's tdest not passed on" severity failure;
+            end if;
+            if m_stream.tvalid = '1' and m_tready = '1' and m_stream.tlast = '1' then
+                since_last := 0;
+            elsif since_last < 1000 then
+                since_last := since_last + 1;
+            end if;
+        end if;
+    end process;
 
     main : process
     begin

@@ -250,7 +250,21 @@ module tz100_soc_platform (
     output          scope_tready,
     input  [63:0]   scope_tdata,
     input  [7:0]    scope_tkeep,
-    input           scope_tlast
+    input           scope_tlast,
+    // the Ethernet frames to send, in io_tseClk's domain: from the DMA out to the transmit path, from it to the MAC
+    output          eth_tx_reset,
+    output          dma_tx_tvalid,
+    input           dma_tx_tready,
+    output [7:0]    dma_tx_tdata,
+    output [0:0]    dma_tx_tkeep,
+    output [3:0]    dma_tx_tdest,
+    output          dma_tx_tlast,
+    input           s_eth_tx_tvalid,
+    output          s_eth_tx_tready,
+    input  [7:0]    s_eth_tx_tdata,
+    input  [0:0]    s_eth_tx_tkeep,
+    input  [3:0]    s_eth_tx_tdest,
+    input           s_eth_tx_tlast
 );
 
 localparam FAMILY = "TITANIUM";   // Topaz has Titanium's fabric (the FIFO and RAM primitives)
@@ -616,19 +630,7 @@ wire        dma_tx_rst;
 wire        dma_tx_descriptorUpdate;
 wire [1:0]  dma_interrupts;
 wire [2:0]  eth_speed;
-wire        s_eth_tx_tvalid;
-wire        s_eth_tx_tready;
-wire [7:0]  s_eth_tx_tdata;
-wire [0:0]  s_eth_tx_tkeep;
-wire [3:0]  s_eth_tx_tdest;
-wire        s_eth_tx_tlast;
 // the transmit DMA's stream, before the checksum inserter
-wire        dma_tx_tvalid;
-wire        dma_tx_tready;
-wire [7:0]  dma_tx_tdata;
-wire [0:0]  dma_tx_tkeep;
-wire [3:0]  dma_tx_tdest;
-wire        dma_tx_tlast;
 wire        m_eth_rx_tvalid;
 wire        m_eth_rx_tready;
 wire [7:0]  m_eth_rx_tdata;
@@ -783,66 +785,9 @@ gDMA u_gDMA (
 // IPv4 header checksum and the TCP / UDP / ICMP checksum of every frame, so Linux leaves them to the hardware
 // (NETIF_F_IP_CSUM, the efinix_tse patch). tseCore's own checksum engine (register 0x214) stays off: on the card it
 // got about 4 % of the frames wrong.
-// TCP segmentation (tx_tso_segmenter): TCP frames over the MTU, which Linux sends with NETIF_F_TSO (up to 64 kB,
-// the segment size in the TCP checksum field: the efinix_tse patch), cut into segments ahead of the checksums.
-wire        tso_tx_tvalid;
-wire        tso_tx_tready;
-wire [7:0]  tso_tx_tdata;
-wire        tso_tx_tlast;
-tx_tso_segmenter u_tx_tso (
-    .clock    ( io_tseClk ),
-    .reset    ( mac_ext_rst | dma_tx_rst ),
-    .s_tvalid ( dma_tx_tvalid ),
-    .s_tready ( dma_tx_tready ),
-    .s_tdata  ( dma_tx_tdata ),
-    .s_tkeep  ( dma_tx_tkeep[0] ),
-    .s_tlast  ( dma_tx_tlast ),
-    .m_tvalid ( tso_tx_tvalid ),
-    .m_tready ( tso_tx_tready ),
-    .m_tdata  ( tso_tx_tdata ),
-    .m_tlast  ( tso_tx_tlast ),
-    .counters ( )
-);
-
-wire        csum_tx_tvalid;
-wire        csum_tx_tready;
-wire [7:0]  csum_tx_tdata;
-wire [3:0]  csum_tx_tdest;
-wire        csum_tx_tlast;
-tx_checksum_inserter u_tx_checksum (
-    .clock    ( io_tseClk ),
-    .reset    ( mac_ext_rst | dma_tx_rst ),
-    .s_tvalid ( tso_tx_tvalid ),
-    .s_tready ( tso_tx_tready ),
-    .s_tdata  ( tso_tx_tdata ),
-    .s_tkeep  ( 1'b1 ),
-    .s_tdest  ( dma_tx_tdest ),
-    .s_tlast  ( tso_tx_tlast ),
-    .m_tvalid ( csum_tx_tvalid ),
-    .m_tready ( csum_tx_tready ),
-    .m_tdata  ( csum_tx_tdata ),
-    .m_tdest  ( csum_tx_tdest ),
-    .m_tlast  ( csum_tx_tlast )
-);
-assign s_eth_tx_tkeep = 1'b1;
-
-// A pause of 32 clocks after every frame handed to the MAC's wrapper. The MAC needs 24 byte times a frame of its
-// own (preamble, FCS, gap), so frames arriving back to back, as the segmenter makes them, keep tseCore's transmit
-// FIFO (4096 bytes, no overflow protection) full all the time; on the card TCP then lost about 0.5 % of its
-// segments. With the pause the FIFO stays near empty and the wire is as busy as before.
-reg  [5:0] tx_gap = 6'd0;
-wire       tx_gap_open = (tx_gap == 6'd0);
-assign s_eth_tx_tvalid = csum_tx_tvalid & tx_gap_open;
-assign csum_tx_tready  = s_eth_tx_tready & tx_gap_open;
-assign s_eth_tx_tdata  = csum_tx_tdata;
-assign s_eth_tx_tdest  = csum_tx_tdest;
-assign s_eth_tx_tlast  = csum_tx_tlast;
-always @(posedge io_tseClk) begin
-    if (s_eth_tx_tvalid & s_eth_tx_tready & s_eth_tx_tlast)
-        tx_gap <= 6'd32;
-    else if (!tx_gap_open)
-        tx_gap <= tx_gap - 6'd1;
-end
+// The transmit path between the DMA and the MAC (TCP segmentation, the checksums, the pause after each frame) is the
+// top level's (fpga/source/ethernet/eth_tx_path.vhd): the DMA's frames go out to it, the MAC's come back.
+assign eth_tx_reset = mac_ext_rst | dma_tx_rst;
 
 // ---------------------------------------------------------------------------------------------- eMMC
 wire emmc_dev_rst;

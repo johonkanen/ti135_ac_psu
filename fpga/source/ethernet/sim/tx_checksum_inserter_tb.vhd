@@ -4,6 +4,7 @@ library ieee;
 
 library vunit_lib;
     context vunit_lib.vunit_context;
+    use work.eth_stream_pkg.all;
 
 -- tx_checksum_inserter with frames of every kind it handles and some it must leave alone:
 -- TCP, UDP and ICMP over IPv4 with and without IP options, short UDP padded to 60 bytes,
@@ -151,16 +152,17 @@ architecture sim of tx_checksum_inserter_tb is
     type time_array is array (natural range <>) of time;
     signal arrived : time_array(0 to frame_count - 1) := (others => 1 sec);
 
+    signal s_stream, m_stream : eth_stream_record := eth_stream_idle;
+
 begin
 
     clock <= not clock after 4 ns;
 
     dut : entity work.tx_checksum_inserter
-    port map(clock => clock, reset => reset,
-             s_tvalid => s_tvalid, s_tready => s_tready, s_tdata => s_tdata, s_tkeep => s_tkeep,
-             s_tdest => s_tdest, s_tlast => s_tlast,
-             m_tvalid => m_tvalid, m_tready => m_tready, m_tdata => m_tdata, m_tdest => m_tdest,
-             m_tlast => m_tlast);
+    port map(clock => clock, reset => reset, s => s_stream, s_tready => s_tready, m => m_stream,
+             m_tready => m_tready);
+    s_stream <= (tvalid => s_tvalid, tdata => s_tdata, tkeep => s_tkeep, tdest => s_tdest, tlast => s_tlast);
+    m_tvalid <= m_stream.tvalid;  m_tdata <= m_stream.tdata;  m_tdest <= m_stream.tdest;  m_tlast <= m_stream.tlast;
 
     driver : process
         variable f : frame_type;

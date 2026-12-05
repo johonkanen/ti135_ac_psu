@@ -2,6 +2,8 @@ library ieee;
     use ieee.std_logic_1164.all;
     use ieee.numeric_std.all;
 
+    use work.eth_stream_pkg.all;
+
 -- Transmit checksum offload for the TSEMAC, which has none: an 8 bit AXI stream stage
 -- between the transmit DMA and the MAC that fills in the IPv4 header checksum and the
 -- TCP, UDP or ICMP checksum of each frame, whatever those fields hold (Zephyr leaves them
@@ -21,17 +23,11 @@ entity tx_checksum_inserter is
     port(
         clock    : in std_logic;
         reset    : in std_logic;
-        s_tvalid : in std_logic;
+        -- eth_stream_pkg's records: the frames in and out, each with its ready the other way
+        s        : in eth_stream_record;
         s_tready : out std_logic;
-        s_tdata  : in std_logic_vector(7 downto 0);
-        s_tkeep  : in std_logic;
-        s_tdest  : in std_logic_vector(3 downto 0);
-        s_tlast  : in std_logic;
-        m_tvalid : out std_logic;
-        m_tready : in std_logic;
-        m_tdata  : out std_logic_vector(7 downto 0);
-        m_tdest  : out std_logic_vector(3 downto 0);
-        m_tlast  : out std_logic
+        m        : out eth_stream_record;
+        m_tready : in std_logic
     );
 end entity tx_checksum_inserter;
 
@@ -103,7 +99,22 @@ architecture rtl of tx_checksum_inserter is
         return resize(sum(15 downto 0), 32) + resize(sum(31 downto 16), 32);
     end function;
 
+    -- the ports' records by the names used here
+    signal s_tvalid, s_tkeep, s_tlast : std_logic;
+    signal s_tdata : std_logic_vector(7 downto 0);
+    signal s_tdest : std_logic_vector(3 downto 0);
+    signal m_tvalid, m_tlast : std_logic;
+    signal m_tdata : std_logic_vector(7 downto 0);
+    signal m_tdest : std_logic_vector(3 downto 0);
+
 begin
+
+    s_tvalid <= s.tvalid;
+    s_tdata  <= s.tdata;
+    s_tkeep  <= s.tkeep;
+    s_tdest  <= s.tdest;
+    s_tlast  <= s.tlast;
+    m <= (tvalid => m_tvalid, tdata => m_tdata, tkeep => '1', tdest => m_tdest, tlast => m_tlast);
 
     ready    <= '1' when write_pointer - read_pointer < 2**ram_bits
                          and frames_written - frames_read < 3 and not push_frame else '0';

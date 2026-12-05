@@ -123,8 +123,10 @@ SOURCES = [
     "../psu/psu_core.vhd",
     "tz100_soc_top.vhd",
     # the Ethernet transmit checksums (the Ti60 card's inserter; Efinix's own in tseCore drops ~4 % of frames)
+    "../source/ethernet/eth_stream_pkg.vhd",
     "../source/ethernet/tx_checksum_inserter.vhd",
     "../source/ethernet/tx_tso_segmenter.vhd",
+    "../source/ethernet/eth_tx_path.vhd",
 ]
 FILE_LISTS = [
     "../efinix_ess/source/submodules/eth.f",

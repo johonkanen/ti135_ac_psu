@@ -7,6 +7,7 @@ library ieee;
     use work.lcd_display_pkg.all;
     use work.scope_subsystem_pkg.all;
     use work.psu_core_pkg.all;
+    use work.eth_stream_pkg.all;
 
 -- The Tz100 card's top level: the SoC and what it needs in the fabric (tz100_soc_platform.v: the hard RISC-V's
 -- buses, the DDR's masters, the Ethernet MAC, the eMMC, the scope's DMA; Efinix's modules, in Verilog), and the
@@ -15,6 +16,8 @@ library ieee;
 --   the register bus  the SoC's APB slave 0 (0xe8100000) below 0x8000, from the platform in io_peripheralClk's
 --                     domain, across to the PSU logic's 125 MHz (apb_cdc)
 --   the scope         psu_core's records to the platform's DMA, which writes them into the capture ring in DDR
+--   Ethernet          the transmit path between the platform's DMA and its MAC (eth_tx_path: TCP segmentation,
+--                     the checksums)
 --   the pins          psu_core's by what they are (psu_core_pkg) put on the card's nets here, which are the power
 --                     board's J11 signals (gen_peri.py PSU_PINS, checked against the ordered card by
 --                     check_card_pins.py); the outputs go to J3 through the translators (j3_oe_n)
@@ -523,7 +526,21 @@ architecture rtl of tz100_soc_top is
             scope_tready                       : out std_logic;
             scope_tdata                        : in  std_logic_vector(63 downto 0);
             scope_tkeep                        : in  std_logic_vector(7 downto 0);
-            scope_tlast                        : in  std_logic
+            scope_tlast                        : in  std_logic;
+            -- the Ethernet frames to send, in io_tseClk's domain: from the DMA, to the MAC
+            eth_tx_reset                       : out std_logic;
+            dma_tx_tvalid                      : out std_logic;
+            dma_tx_tready                      : in  std_logic;
+            dma_tx_tdata                       : out std_logic_vector(7 downto 0);
+            dma_tx_tkeep                       : out std_logic_vector(0 downto 0);
+            dma_tx_tdest                       : out std_logic_vector(3 downto 0);
+            dma_tx_tlast                       : out std_logic;
+            s_eth_tx_tvalid                    : in  std_logic;
+            s_eth_tx_tready                    : out std_logic;
+            s_eth_tx_tdata                     : in  std_logic_vector(7 downto 0);
+            s_eth_tx_tkeep                     : in  std_logic_vector(0 downto 0);
+            s_eth_tx_tdest                     : in  std_logic_vector(3 downto 0);
+            s_eth_tx_tlast                     : in  std_logic
         );
     end component;
 
@@ -538,6 +555,10 @@ architecture rtl of tz100_soc_top is
     signal scope_tready : std_logic;
     signal status       : std_logic_vector(15 downto 0);
     signal eth_reset_n  : std_logic;
+
+    -- the Ethernet frames to send (eth_stream_pkg): from the platform's DMA, to its MAC
+    signal dma_tx, mac_tx : eth_stream_record;
+    signal dma_tx_tready, mac_tx_tready, eth_tx_reset : std_logic;
 
     signal pins_in  : psu_pins_in_record;
     signal pins_out : psu_pins_out_record;
@@ -770,7 +791,31 @@ begin
             scope_tready   => scope_tready,
             scope_tdata    => scope_stream.tdata,
             scope_tkeep    => scope_stream.tkeep,
-            scope_tlast    => scope_stream.tlast
+            scope_tlast    => scope_stream.tlast,
+            eth_tx_reset    => eth_tx_reset,
+            dma_tx_tvalid   => dma_tx.tvalid,
+            dma_tx_tready   => dma_tx_tready,
+            dma_tx_tdata    => dma_tx.tdata,
+            dma_tx_tkeep(0) => dma_tx.tkeep,
+            dma_tx_tdest    => dma_tx.tdest,
+            dma_tx_tlast    => dma_tx.tlast,
+            s_eth_tx_tvalid   => mac_tx.tvalid,
+            s_eth_tx_tready   => mac_tx_tready,
+            s_eth_tx_tdata    => mac_tx.tdata,
+            s_eth_tx_tkeep(0) => mac_tx.tkeep,
+            s_eth_tx_tdest    => mac_tx.tdest,
+            s_eth_tx_tlast    => mac_tx.tlast
+        );
+
+    -- the Ethernet transmit path between the platform's DMA and its MAC
+    u_eth_tx_path : entity work.eth_tx_path
+        port map (
+            clock       => io_tseClk
+            ,reset      => eth_tx_reset
+            ,dma        => dma_tx
+            ,dma_tready => dma_tx_tready
+            ,mac        => mac_tx
+            ,mac_tready => mac_tx_tready
         );
     eth_rst_n <= eth_reset_n;
 

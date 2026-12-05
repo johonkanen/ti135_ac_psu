@@ -4,6 +4,7 @@ library ieee;
 
 library vunit_lib;
     context vunit_lib.vunit_context;
+    use work.eth_stream_pkg.all;
 
 -- tx_tso_segmenter with ARP frames and TCP frames within the MTU (both must pass unchanged) and TCP frames of
 -- 1.5 to 8.5 kB to be segmented, with segment sizes 1460, 536 and 1448 (the last with TCP options), one of them an
@@ -84,11 +85,16 @@ architecture sim of tx_tso_segmenter_tb is
     signal m_tvalid, m_tready, m_tlast : std_logic := '0';
     signal m_tdata : std_logic_vector(7 downto 0);
     signal checked : natural := 0;
+    signal s_stream, m_stream : eth_stream_record := eth_stream_idle;
+
 begin
     clock <= not clock after 4 ns;
 
     dut : entity work.tx_tso_segmenter
-    port map(clock, reset, s_tvalid, s_tready, s_tdata, s_tkeep, s_tlast, m_tvalid, m_tready, m_tdata, m_tlast, open);
+    port map(clock => clock, reset => reset, s => s_stream, s_tready => s_tready, m => m_stream,
+             m_tready => m_tready, counters => open);
+    s_stream <= (tvalid => s_tvalid, tdata => s_tdata, tkeep => s_tkeep, tdest => "0000", tlast => s_tlast);
+    m_tvalid <= m_stream.tvalid;  m_tdata <= m_stream.tdata;  m_tlast <= m_stream.tlast;
 
     main : process
     begin

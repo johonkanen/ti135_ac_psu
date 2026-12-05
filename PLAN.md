@@ -597,9 +597,12 @@ the former top level without the PSU logic: Efinix's modules, 200 ports passed t
 bus's clock crossing and psu_core, whose ports are now records (psu_core_pkg: the APB slave, the pins by what they
 are); the pins' nets and the card ADC's mux order are in the top level. Checked as the other steps.
 
+The Ethernet transmit path (2026-12-05): `eth_tx_path` (fpga/source/ethernet) holds the segmenter, the checksum
+inserter and the pause after each frame, which was loose logic in the Verilog platform; its ports and the two
+stages' are eth_stream_pkg's records. The platform hands the DMA's frames out to the top level and takes the
+MAC's back. tx_tso_chain_tb runs the whole path and checks the pause and the DMA's tdest with every byte.
+
 Not done:
-- tx_checksum_inserter and tx_tso_segmenter, and the frame gap between them and the MAC: still in the Verilog
-  platform next to Efinix's MAC and DMA. An Ethernet transmit path module in VHDL would take them.
 - apb_cdc: plain ports, now between two VHDL files.
 - remote_update: left as it is until the reload's problem (issues.md 11) is understood.
 - The overlaps that change how the power stage is driven, for the bench and the user's review: the bridges'
