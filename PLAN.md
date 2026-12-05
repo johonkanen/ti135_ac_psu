@@ -297,8 +297,9 @@ Progress (2026-12-04):
   completions in the driver instead of the sysctl, the ACKs' load on CPU0.
 
 Progress (2026-12-05):
-- Per-descriptor transmit completions in the driver (instead of the sysctl): no gain, with or without the sysctl
-  (46 MB/s without it, as before), dropped.
+- Per-descriptor transmit completions in the driver (patch 0007): they do not replace the sysctl (46 MB/s without
+  it, as before) and made no difference while the copy was the limit, but with the faster DDR they are worth
+  7 MB/s: 106 MB/s sustained with them, 99 without (about 20 pauses of over 3 ms a second). Kept.
 - What held the stream at 86 MB/s: one core. psud's sending thread was 100 % in the kernel (`/proc/stat`; perf's
   percentages across cores had misled), 60 % of it copying the samples out of the capture ring into the socket,
   the rest TCP and the driver, which run in the sender's context. `ss -tin` (iproute2, now in the image) showed
