@@ -671,3 +671,108 @@ Not done:
   instead of their registers' meaning; the DHB's voltage loop onto the processor, and one filtering of the DC
   links instead of three; one module for the trips, the watchdogs and why the supply stopped.
 
+## The overlaps in driving the power stage (proposal, 2026-12-05; for the user's review, nothing built)
+
+What PLAN.md's "The FPGA's structure" left: the bridges' drivers are inside their tests, the sequencer starts
+them by what their tests' registers hold, the DC links are filtered in three places, and the trips, the
+watchdogs and the reasons a run stopped are spread over five modules. Each change below alters how the gates are
+driven, so each is a step of its own, built and tried on the bench with the user before the next. The power stage
+stays off until the user is there.
+
+### Where things are now
+
+- DHB: dhb_test (fpga/psu) holds dhb_bridge (precharge, run, dead time), the trip's gate cut-off, the crossing
+  of the phase and of the precharge's voltages to dhb_clock, the burst and run-time logic and the register map.
+  Its precharge compares the DC links as raw ADC counts, each averaged over 4096 readings (2.1 ms).
+- Output bridge: output_bridge_test holds full_bridge, voltage_modulator, the arming at the sample timer, the
+  stop sources, the closed loop's ramp down, its watchdog, the step test, the square wave and the waveform
+  choice.
+- Input boost: input_boost_control holds the leg choice, the gate, its overvoltage stop, its watchdog and its
+  register map; its PI runs on output_control_processor's core.
+- The DC links: dhb_voltage_controller filters both (first order, 2^6 readings) for its PI and gives the
+  filtered secondary to voltage_modulator; dhb_test averages the raw counts; input_boost_control takes the
+  primary's period mean. dhb_protection counts raw scaled readings in a row.
+- Stops: dhb_protection's trip (over current, over voltage, latched, cleared by the sequencer or the bus), the
+  boost's overvoltage stop and watchdog, the output bridge's watchdog, the face panel's STOP (psu_core: the
+  output, then the DHB after 50 ms at most, the boost held off 100 ms), the sequencer's step timeouts. Why a run
+  stopped: the sequencer's bits 15:12, the boost's status bits 1..4, the output test's bit 3.
+
+### Step 1: the drivers apart from their tests (behaviour unchanged)
+
+- fpga/source/dhb/dhb_driver (dhb_driver_pkg): dhb_bridge, the trip's cut-off of all four gates, the crossings
+  to dhb_clock, the precharge's averaging and the run/hold logic. In: start, stop, hold, trip, phase, the two
+  DC links' readings, a settings record (period, pulse width, ramp, margin, burst length, run time, inverted).
+  Out: running, charged, failed, period_start, the gates, the burst counts. Calls in the manner of
+  axi_master_pkg: start_dhb, stop_dhb, hold_dhb, dhb_is_running, dhb_is_charged, dhb_failed.
+- fpga/source/inverter/output_bridge_driver (its pkg): full_bridge, voltage_modulator, the arming at the sample
+  timer, the stops (DHB stopped, trip, stop) and the closed loop's ramp down. In: arm, stop, allowed, trip,
+  the reference (duty or volts), closed loop or not, the DC link. Out: running, active, period_start, sample,
+  the legs, the applied reference. Calls: arm_output, stop_output, output_is_running, output_is_active.
+- dhb_test and output_bridge_test keep their register maps, the step test, the square wave and the waveform
+  choice, and drive the drivers through the calls. The registers' numbers and meanings stay, so psud and the
+  pages need nothing.
+- The sequencer gets the drivers' records instead of pulses that mean "as dhb_test's registers have it":
+  supply_sequencer_out carries a dhb command (start, hold, stop) and an output command (arm, stop);
+  supply_sequencer_in the drivers' status records. psu_core joins the commands of the test, the sequencer and
+  the panel's STOP in one place before each driver.
+- Proof: the existing testbenches unchanged in what they check (dhb_test_tb, output_bridge_test_tb,
+  supply_sequencer_tb, psu_core_tb, dhb_bridge_tb, full_bridge_tb, voltage_modulator_tb), and a new equivalence
+  testbench for each bridge: the current module (kept under sim/ as the reference, from this commit) and the new
+  test plus driver side by side, the same random register writes, starts, stops, trips and measurements, every
+  gate compared clock by clock for some hundred runs.
+
+### Step 2: one module for the trips, the watchdogs and why the supply stopped
+
+- fpga/psu/supply_protection (its pkg): dhb_protection's trips, the boost's overvoltage stop, one watchdog for
+  the software (one kick register; the boost's and the output's watchdogs then read it), the panel's STOP
+  sequence (now in psu_core), and the first cause of each stop latched with the measurement log's clock count
+  (the 64 bit clocks since start, so a stop can be found in the log): trip over current or over voltage (which
+  channel, the value), boost overvoltage, watchdog, panel STOP, a sequencer timeout, a bridge stopped by itself.
+  Out: trip (all gates off), stop_output, stop_dhb, inhibit_boost, and the cause record for the sequencer and
+  the registers.
+- The drivers keep only their trip input (gates off at once); the boost loses its own overvoltage stop and
+  watchdog for supply_protection's outputs. Registers: a new block for the cause and its clock count; the old
+  status bits kept, read from the cause record, so psud keeps working; psud then shows the cause on the system
+  page.
+- Proof: dhb_protection_tb and input_boost_control_tb unchanged in what they check, a supply_protection_tb (each
+  cause alone and two at once: the first one kept), psu_core_tb with a trip, a watchdog lapse and the panel's
+  STOP during a run, each stopping the gates within the same clocks as now.
+
+### Step 3: the DC links filtered once, and the DHB's voltage loop on the processor (behaviour changes)
+
+- fpga/source/measurements/dc_link_filter: both links' first order filter (the controller's, 2^n readings) and
+  their switching period means, from the scaled stream; one place for the DHB controller, voltage_modulator,
+  the boost's PI and the precharge.
+- The precharge then compares scaled volts instead of 4096 averaged ADC counts: register 5's margin (84 counts,
+  5 V) would be in volts. A decision for the user: keep the register in counts (converted with the scaling) or
+  change its meaning with psud and the pages.
+- dhb_voltage_controller keeps its registers and the phase's scaling; its PI becomes a program on
+  output_control_processor's core, as the boost's. The core now steps the observer twice a switching period
+  and the boost once; the DHB's PI updates on each secondary reading (107 k/s), too often for the core. It
+  would step once a switching period (40 k/s) on the filtered links: the loop's sampling changes, so ki per
+  update is retuned (x 2.7) and the crossover checked against the filter's 0.6 ms.
+- Proof: a testbench with a DHB plant model (the links' capacitances and a phase to current gain, to be
+  measured on the bench first: none is recorded yet) closed around the old and the new controller: step
+  responses of the secondary to a primary step and to a load step, the new within 10 % of the old in overshoot
+  and settling; the core's cycle count per period with all three programs measured in
+  output_control_processor_tb, with margin.
+
+### Bench steps (each step, with the user; the lab supply current limited, the previous image kept in the other
+### RAUC slot so a bundle reverts it)
+
+1. The power stage still off: the gate supplies only (supply sequencer start), the gate pins on the scope with
+   the bridges off: nothing switches.
+2. The input source at a low voltage (30 V), the boost alone to its reference: the link's capture against the
+   one taken with the image before the step.
+3. The DHB's precharge burst alone, then a run: the secondary link's capture and the burst counts against
+   before; the phase under the controller (step 3: against the plant model's prediction).
+4. The output bridge open loop step, then the closed loop square wave into the resistive load: the current's
+   and the voltage's captures against before.
+5. The stops, each during a run: the over current trip (its limit lowered to provoke it), the over voltage
+   trip (the limit lowered), the watchdog (the page closed), the panel's STOP, a sequencer timeout (the boost's
+   reference set out of reach): all gates off in the same time as before, the cause on the system page.
+6. Then the source raised towards the working voltage in steps, steps 2 to 5 at each.
+
+The order is 1, 2, 3: step 1 is renaming with an equivalence proof, step 2 moves the stops into one place with
+the same timings, step 3 changes the DHB's control and wants the most bench time.
+

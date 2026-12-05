@@ -178,6 +178,8 @@ the task. Keep behaviour identical; this is renaming only. Start with the small 
 
 ## Task 5: the overlaps in driving the power stage (proposal only)
 
+(Proposal written 2026-12-05: PLAN.md, "The overlaps in driving the power stage". Waiting for the user's review.)
+
 `PLAN.md` lists what is left from the conversion of the Ti60 design: the bridges' drivers apart from their
 tests (`dhb_test`, `output_bridge_test`), the sequencer using the drivers' records instead of their registers'
 meaning; the DHB's voltage loop onto the microprogram processor and one filtering of the DC links instead of
