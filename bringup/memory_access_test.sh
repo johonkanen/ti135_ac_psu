@@ -36,4 +36,4 @@ echo "Linux wrote 16 beats at the page's end, FPGA block read: status $(block $(
 echo "a block across a page: status $(block $((P + 0xf80)) 16 0 1) (bit 1 expected)"
 echo "a block outside the window: status $(block 0x00100000 16 0 2) (bit 1 expected)"
 echo "257 beats: status $(block $P 257 0 2) (bit 1 expected)"
-echo "and a good block again: status $(block $P 256 0x50000000 2), $(r 8) words differ"
+echo "and a good block again, the page but Linux's 16 beats: status $(block $P 240 0x50000000 2), $(r 8) words differ"

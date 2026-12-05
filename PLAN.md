@@ -629,6 +629,24 @@ fda392d). The ring is accepted only inside linux,cma (0x1f000000..0x3fffffff) at
 stream at 120 MB/s and captures of 4 and 32 million samples complete; descriptors and psud's re-arm thread are
 no longer used.
 
+Blocks in the memory access (2026-12-05): axi_master_pkg has block transfers beside the single words
+(request_block_write, request_block_read, block_data_is_wanted, write_block_data, block_data_is_ready,
+get_block_data, block_is_done, block_stays_in_page): up to 256 beats of 128 bits (4 kB) as one AXI burst, never
+across a 4 kB page, all of the block inside the master's window, else refused without a transaction. The side
+that receives the beats paces them: a write's are asked for one at a time with a clock's strobe and answered on
+that clock, a read's come as strobes, at most one a clock. memory_access_cdc carries the beats in an async_fifo
+each way, each a whole block deep, so neither side waits for room; a write's burst starts when all its beats have
+crossed, so the interconnect is not held for the user. axi_master feeds the write channel from a buffer of four
+beats. Testbenches: axi_master_tb with bursts (random stalls, blocks at a page's end, refused ones, words and
+blocks mixed), memory_access_test_tb (the registers' block test through the master into axi_memory_model, which
+now reads too). memory_access_test (registers 1384..1389) writes a block of a counting pattern and checks one by
+reading it in the FPGA; bringup/memory_access_test.sh has the card's check. On the card (build 038981a5, slack
++0.965 ns): a page written by the FPGA and read by Linux without a differing word, the same checked by an FPGA
+block read, a pattern written by Linux found by the FPGA, the page crossing, outside the window and 257 beats
+refused; a page takes 618 clocks of 125 MHz to write (4.9 us from the request, the user's 256 beats included)
+and 300 to read (2.4 us, 1.7 GB/s), against about 0.2 us a word before. The stream, a capture and the
+end-to-end test as before.
+
 Not done:
 - The overlaps that change how the power stage is driven, for the bench and the user's review: the bridges'
   drivers apart from their tests (dhb_test, output_bridge_test), with the sequencer using the drivers' records

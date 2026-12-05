@@ -105,6 +105,8 @@ Clocks: the PSU logic runs at 125 MHz (`io_tseClk`), the DDR port and its interc
 
 ## Task 1: bursts in the memory access
 
+(Done 2026-12-05, commit 38981a5: PLAN.md, "Blocks in the memory access".)
+
 `axi_master` moves one 32-bit word per request (one beat, two clock crossings: ~0.2 µs a word). Add block
 transfers so a module can read or write many words at the port's speed.
 
