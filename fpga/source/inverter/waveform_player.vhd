@@ -5,6 +5,7 @@ library ieee;
     use work.fpga_interconnect_pkg.all;
     use work.fixed_format_pkg.all;
     use work.dual_port_ram_pkg.all;
+    use work.waveform_player_pkg.all;
 
 -- The output voltage's arbitrary waveform: a table of points, each a voltage held for a number
 -- of the output bridge's periods, played in order and repeated, as the closed loop's reference.
@@ -39,11 +40,9 @@ entity waveform_player is
         clock    : in std_logic;
         bus_in   : in fpga_interconnect_record;
         bus_out  : out fpga_interconnect_record;
-        start    : in boolean;   -- a clock's pulse: the waveform from its first point
-        step     : in boolean;   -- a clock's pulse a period: one more period of the point held
-        running  : in boolean;   -- low: stopped
-        v_ref    : out fixed_number;
-        finished : out boolean
+        -- waveform_player_pkg's records
+        player_in : in waveform_player_in_record := waveform_player_in_init;
+        player_out : out waveform_player_out_record
     );
 end entity waveform_player;
 
@@ -114,7 +113,19 @@ architecture rtl of waveform_player is
         return unsigned(n(31 downto 0));
     end function;
 
+    -- the ports' records by the names used here
+    signal start : boolean;
+    signal step : boolean;
+    signal running : boolean;
+    signal v_ref : fixed_number;
+    signal finished : boolean;
+
 begin
+
+    start <= player_in.start;
+    step <= player_in.step;
+    running <= player_in.running;
+    player_out <= (v_ref => v_ref, finished => finished);
 
     v_ref    <= held_v;
     finished <= finished_r;

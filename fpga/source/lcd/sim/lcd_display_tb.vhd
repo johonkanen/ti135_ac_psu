@@ -7,6 +7,7 @@ context vunit_lib.vunit_context;
 
     use work.fpga_interconnect_pkg.all;
     use work.lcd_font_pkg.all;
+    use work.lcd_display_pkg.all;
 
 -- lcd_display against a model of the ILI9488's SPI input: each byte taken at SCK's rises with
 -- chip select low, data/command telling commands from their parameters and the pixels. Checked:
@@ -71,6 +72,8 @@ architecture vunit_simulation of lcd_display_tb is
     signal pixels       : natural := 0;
     signal reset_low_clocks : natural := 0;
 
+    signal pins : lcd_display_out_record;
+
 begin
 
     clock <= not clock after 4 ns;
@@ -78,7 +81,9 @@ begin
     dut : entity work.lcd_display
     generic map(g_base_address => base, g_half_period => 1, g_clocks_a_ms => clocks_a_ms, g_scale => scale,
                 g_height => height)
-    port map(clock, bus_in, bus_out, lcd_cs, lcd_reset, lcd_dc, lcd_sck, lcd_mosi, lcd_led);
+    port map(clock, bus_in, bus_out, pins);
+    lcd_cs <= pins.cs;  lcd_reset <= pins.reset;  lcd_dc <= pins.dc;
+    lcd_sck <= pins.sck;  lcd_mosi <= pins.mosi;  lcd_led <= pins.led;
 
     reset_pulse : process(clock)
     begin

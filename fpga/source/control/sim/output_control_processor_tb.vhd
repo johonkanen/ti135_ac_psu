@@ -18,6 +18,7 @@ context vunit_lib.vunit_context;
     use work.output_control_program_pkg.all;
     use work.microinstruction_pkg.all;
     use work.microprogram_assembler_pkg.all;
+    use work.output_control_processor_pkg.all;
 
 -- output_control_processor fed as measurement_scaler and the output bridge feed it, its results
 -- against output_observer_pkg's and output_voltage_control_pkg's steps in real numbers on the
@@ -72,6 +73,9 @@ architecture vunit_simulation of output_control_processor_tb is
     signal observer_probes : scope_sample_array(0 to 3);
     signal control_probes  : scope_sample_array(0 to 1);
 
+    signal control_in  : output_control_processor_in_record := output_control_processor_in_init;
+    signal control_out : output_control_processor_out_record;
+
 begin
 
     scaled_record <= (values => scaled, ready => scaled_ready, channel => scaled_channel);
@@ -83,8 +87,13 @@ begin
     generic map(g_observer_address => observer_base, g_control_address => control_base,
                 g_loader_address => loader_base,
                 g_current_channel => current_channel, g_voltage_channel => voltage_channel)
-    port map(clock, bus_in, bus_out, scaled_record, bridge_on, u,
-             closed_loop, v_ref, period_start, u_ref, ready, observer_probes, control_probes);
+    port map(clock => clock, bus_in => bus_in, bus_out => bus_out, scaled => scaled_record,
+             control_in => control_in, control_out => control_out);
+    control_in <= (run => bridge_on, u => u, closed_loop => closed_loop, v_ref => v_ref, period_start => period_start);
+    u_ref           <= control_out.u_ref;
+    ready           <= control_out.ready;
+    observer_probes <= control_out.observer_probes;
+    control_probes  <= control_out.control_probes;
 
 
     main : process

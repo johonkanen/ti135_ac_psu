@@ -15,6 +15,8 @@ context vunit_lib.vunit_context;
     use work.boost_step_pkg.all;
     use work.input_boost_model_pkg.all;
     use work.input_boost_plant_pkg.all;
+    use work.input_boost_control_pkg.all;
+    use work.output_control_processor_pkg.all;
 
 -- input_boost_control's RTL with its voltage control on output_control_processor's core (the
 -- core shared: the output's observer enabled, stepping at an output current's strobe twice a
@@ -90,6 +92,10 @@ architecture vunit_simulation of input_boost_control_tb is
     signal steps_compared : natural := 0;
     signal duty_error, target_error, v_error : real := 0.0;   -- the largest
 
+    signal boost_in  : input_boost_control_in_record := input_boost_control_in_init;
+    signal boost_out : input_boost_control_out_record;
+    signal core_out  : output_control_processor_out_record;
+
 begin
 
     scaled_record <= (values => scaled, ready => scaled_ready, channel => scaled_channel);
@@ -105,17 +111,19 @@ begin
 
     dut : entity work.input_boost_control
     generic map(g_base_address => base)
-    port map(clock, bus_in, bus_from_boost, scaled_record, trip, inhibit, running,
-             start_in, at_reference, leg1, leg2, b_step, b_result, probe);
+    port map(clock => clock, bus_in => bus_in, bus_out => bus_from_boost, scaled => scaled_record,
+             step => b_step, step_result => b_result, boost_in => boost_in, boost_out => boost_out);
+    boost_in <= (trip => trip, inhibit => inhibit, start => start_in);
+    running <= boost_out.running;  at_reference <= boost_out.at_reference;
+    leg1 <= boost_out.leg1;  leg2 <= boost_out.leg2;  probe <= boost_out.probe;
 
     core : entity work.output_control_processor
     generic map(g_observer_address => 1160, g_control_address => 1180,
                 g_current_channel => scaled_iac_out_sampled, g_voltage_channel => scaled_vfilt_out)
-    port map(clock, bus_in, bus_from_core, scaled_record,
-             run => false, u => fixed_zero, closed_loop => false, v_ref => fixed_zero, period_start => false,
-             u_ref => u_ref, ready => control_ready, observer_probes => observer_probes,
-             control_probes => control_probes,
-             boost_step => b_step, boost_result => b_result);
+    port map(clock => clock, bus_in => bus_in, bus_out => bus_from_core, scaled => scaled_record,
+             control_out => core_out, boost_step => b_step, boost_result => b_result);
+    u_ref <= core_out.u_ref;  control_ready <= core_out.ready;
+    observer_probes <= core_out.observer_probes;  control_probes <= core_out.control_probes;
 
     bus_out <= bus_from_boost when bus_from_boost /= init_fpga_interconnect else bus_from_core;
 

@@ -7,6 +7,7 @@ context vunit_lib.vunit_context;
 
     use work.fpga_interconnect_pkg.all;
     use work.fixed_format_pkg.all;
+    use work.waveform_player_pkg.all;
 
 -- waveform_player as output_bridge_test uses it: the table written over the bus, a start,
 -- then at each period start the reference taken and a step; the references period by period
@@ -27,13 +28,19 @@ architecture vunit_simulation of waveform_player_tb is
     signal bus_read_data : std_logic_vector(31 downto 0);
     signal bus_read_done : boolean := false;
 
+    signal player_in  : waveform_player_in_record := waveform_player_in_init;
+    signal player_out : waveform_player_out_record;
+
 begin
 
     clock <= not clock after 4 ns;
 
     dut : entity work.waveform_player
     generic map(g_base_address => base, g_points => 512)
-    port map(clock, bus_in, bus_out, start, step, running, v_ref, finished);
+    port map(clock, bus_in, bus_out, player_in, player_out);
+    player_in <= (start => start, step => step, running => running);
+    v_ref    <= player_out.v_ref;
+    finished <= player_out.finished;
 
     capture_bus_reads : process(clock)
     begin

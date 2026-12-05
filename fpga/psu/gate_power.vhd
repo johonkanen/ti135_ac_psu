@@ -3,6 +3,7 @@ library ieee;
     use ieee.numeric_std.all;
 
     use work.fpga_interconnect_pkg.all;
+    use work.gate_power_pkg.all;
 
 -- The power stage's six isolated gate driver supplies, each an isolated converter run by a PWM
 -- output, as the power supply design's aux_pwm: period clocks long and high for duty of them
@@ -35,11 +36,9 @@ entity gate_power is
         clock   : in std_logic;
         bus_in  : in fpga_interconnect_record;
         bus_out : out fpga_interconnect_record;
-        pwm     : out std_logic_vector(1 to 6);
-        -- the supply sequencer's hold: all six enabled (as the enables register's bits, ORed),
-        -- and all six on now
-        force_on : in boolean := false;
-        all_on   : out boolean
+        -- gate_power_pkg's records
+        supplies_in : in gate_power_in_record := gate_power_in_init;
+        supplies_out : out gate_power_out_record
     );
 end entity gate_power;
 
@@ -69,7 +68,15 @@ architecture rtl of gate_power is
     signal duty     : natural range 0 to 2**15 := 229;
     signal pwm_r    : std_logic_vector(1 to 6) := (others => '0');
 
+    -- the ports' records by the names used here
+    signal force_on : boolean;
+    signal pwm : std_logic_vector(1 to 6);
+    signal all_on : boolean;
+
 begin
+
+    force_on <= supplies_in.force_on;
+    supplies_out <= (pwm => pwm, all_on => all_on);
 
     pwm <= pwm_r;
     all_on <= is_on = "111111";

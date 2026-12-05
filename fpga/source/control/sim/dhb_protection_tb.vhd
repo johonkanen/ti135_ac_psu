@@ -9,6 +9,7 @@ context vunit_lib.vunit_context;
     use work.fpga_interconnect_pkg.all;
     use work.fixed_format_pkg.all;
     use work.measurement_scaler_pkg.all;
+    use work.dhb_protection_pkg.all;
 
 -- dhb_protection fed like measurement_scaler feeds it: overcurrent either way after 3 readings
 -- in a row over the limit (not single spikes), overvoltage on either DC link only after 8
@@ -33,6 +34,8 @@ architecture vunit_simulation of dhb_protection_tb is
     signal scaled_record  : scaled_measurements_record(values(0 to 18));   -- the scaler's output as the entities take it
     signal trip           : boolean;
 
+    signal protection_out : dhb_protection_out_record;
+
 begin
 
     scaled_record <= (values => scaled, ready => scaled_ready, channel => scaled_channel);
@@ -41,7 +44,8 @@ begin
 
     dut : entity work.dhb_protection
     generic map(g_base_address => base)
-    port map(clock, bus_in, bus_out, scaled_record, trip);
+    port map(clock, bus_in, bus_out, scaled_record, protection_out => protection_out);
+    trip <= protection_out.trip;
 
     capture_bus_reads : process(clock)
     begin

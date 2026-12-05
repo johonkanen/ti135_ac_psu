@@ -16,6 +16,14 @@ library ieee;
     use work.scope_subsystem_pkg.all;
     use work.scaler_channels_pkg.all;
     use work.boost_step_pkg.all;
+    use work.waveform_player_pkg.all;
+    use work.dhb_voltage_controller_pkg.all;
+    use work.dhb_protection_pkg.all;
+    use work.gate_power_pkg.all;
+    use work.lcd_display_pkg.all;
+    use work.touch_reader_pkg.all;
+    use work.output_control_processor_pkg.all;
+    use work.input_boost_control_pkg.all;
 
 -- The AC in/out power supply's logic, as ti60_ac_inout_psu's tsemac_soc_top.vhd has it, without the Ti60's SoC,
 -- HyperRAM and Ethernet: on the Tz100 card the hard RISC-V runs Linux and the
@@ -170,6 +178,37 @@ architecture rtl of psu_core is
     signal output_in  : output_bridge_test_in_record := output_bridge_test_in_init;
     signal output_out : output_bridge_test_out_record;
 
+    -- waveform_player's ports (waveform_player_pkg)
+    signal waveform_in  : waveform_player_in_record := waveform_player_in_init;
+    signal waveform_out : waveform_player_out_record;
+
+    -- dhb_voltage_controller's ports (dhb_voltage_controller_pkg)
+    signal dhb_controller_in  : dhb_voltage_controller_in_record := dhb_voltage_controller_in_init;
+    signal dhb_controller_out : dhb_voltage_controller_out_record;
+
+    -- dhb_protection's ports (dhb_protection_pkg)
+    signal protection_in  : dhb_protection_in_record := dhb_protection_in_init;
+    signal protection_out : dhb_protection_out_record;
+
+    -- gate_power's ports (gate_power_pkg)
+    signal gate_supplies_in  : gate_power_in_record := gate_power_in_init;
+    signal gate_supplies_out : gate_power_out_record;
+
+    -- lcd_display's ports (lcd_display_pkg)
+    signal lcd_out : lcd_display_out_record;
+
+    -- touch_reader's ports (touch_reader_pkg)
+    signal touch_in  : touch_reader_in_record := touch_reader_in_init;
+    signal touch_out : touch_reader_out_record;
+
+    -- output_control_processor's ports (output_control_processor_pkg)
+    signal output_control_in  : output_control_processor_in_record := output_control_processor_in_init;
+    signal output_control_out : output_control_processor_out_record;
+
+    -- input_boost_control's ports (input_boost_control_pkg)
+    signal input_boost_in  : input_boost_control_in_record := input_boost_control_in_init;
+    signal input_boost_out : input_boost_control_out_record;
+
 begin
 
     dhb_in <= (phase => dhb_phase_command, trip => dhb_trip,
@@ -286,19 +325,23 @@ begin
         ,scaled         => scaled
     );
 
-    u_dhb_control : entity work.dhb_voltage_controller
+    dhb_controller_in <= (run => dhb_running);
+    dhb_phase_command <= dhb_controller_out.phase;
+    dhb_secondary_filtered <= dhb_controller_out.secondary_voltage;
+u_dhb_control : entity work.dhb_voltage_controller
     generic map(g_base_address => dhb_control_registers.base, g_primary_channel => scaled_vdc_in, g_secondary_channel => scaled_vdc_out)
     port map(
         clock           => clock
         ,bus_in         => bus_to_slaves
         ,bus_out        => bus_from_dhb_control
         ,scaled         => scaled
-        ,run            => dhb_running
-        ,phase          => dhb_phase_command
-        ,secondary_voltage => dhb_secondary_filtered
+        ,controller_in => dhb_controller_in
+        ,controller_out => dhb_controller_out
     );
 
-    u_dhb_protection : entity work.dhb_protection
+    protection_in <= (clear => sequencer_out.clear_trip);
+    dhb_trip <= protection_out.trip;
+u_dhb_protection : entity work.dhb_protection
     generic map(g_base_address => dhb_protection_registers.base, g_current_channel => scaled_i_dab, g_output_current_channel => scaled_iac_out,
                 g_primary_channel => scaled_vdc_in, g_secondary_channel => scaled_vdc_out)
     port map(
@@ -306,19 +349,21 @@ begin
         ,bus_in         => bus_to_slaves
         ,bus_out        => bus_from_protection
         ,scaled         => scaled
-        ,trip           => dhb_trip
-        ,clear_in       => sequencer_out.clear_trip
+        ,protection_in => protection_in
+        ,protection_out => protection_out
     );
 ------------------------------------------------------------------------
-    u_gate_power : entity work.gate_power
+    gate_supplies_in <= (force_on => sequencer_out.gates_on);
+    gate_power_pwm <= gate_supplies_out.pwm;
+    gates_all_on <= gate_supplies_out.all_on;
+u_gate_power : entity work.gate_power
     generic map(g_base_address => gate_power_registers.base)
     port map(
         clock    => clock
         ,bus_in  => bus_to_slaves
         ,bus_out => bus_from_gate_power
-        ,pwm     => gate_power_pwm
-        ,force_on => sequencer_out.gates_on
-        ,all_on   => gates_all_on
+        ,supplies_in => gate_supplies_in
+        ,supplies_out => gate_supplies_out
     );
 
     u_dhb_test : entity work.dhb_test
@@ -342,37 +387,38 @@ begin
         ,test_out => output_out
     );
 
-    u_input_boost : entity work.input_boost_control
+    input_boost_in <= (trip => dhb_trip, inhibit => boost_inhibit, start => sequencer_out.boost_start);
+    boost_running <= input_boost_out.running;
+    boost_at_reference <= input_boost_out.at_reference;
+    boost_leg1 <= input_boost_out.leg1;
+    boost_leg2 <= input_boost_out.leg2;
+    boost_probe <= input_boost_out.probe;
+u_input_boost : entity work.input_boost_control
     generic map(g_base_address => input_boost_registers.base)
     port map(
         clock           => clock
         ,bus_in         => bus_to_slaves
         ,bus_out        => bus_from_boost
         ,scaled         => scaled
-        ,trip           => dhb_trip
-        ,inhibit        => boost_inhibit
-        ,running_out    => boost_running
-        ,start_in       => sequencer_out.boost_start
-        ,at_reference   => boost_at_reference
-        ,leg1           => boost_leg1
-        ,leg2           => boost_leg2
         ,step           => boost_step
         ,step_result    => boost_result
-        ,probe          => boost_probe
+        ,boost_in => input_boost_in
+        ,boost_out => input_boost_out
     );
 
-    u_lcd : entity work.lcd_display
+        lcd_cs <= lcd_out.cs;
+    lcd_reset <= lcd_out.reset;
+    lcd_dc <= lcd_out.dc;
+    lcd_sck <= lcd_out.sck;
+    lcd_mosi <= lcd_out.mosi;
+    lcd_led <= lcd_out.led;
+u_lcd : entity work.lcd_display
     generic map(g_base_address => lcd_registers.base, g_buttons_address => lcd_button_registers.base)
     port map(
         clock      => clock
         ,bus_in    => bus_to_slaves
         ,bus_out   => bus_from_lcd
-        ,lcd_cs    => lcd_cs
-        ,lcd_reset => lcd_reset
-        ,lcd_dc    => lcd_dc
-        ,lcd_sck   => lcd_sck
-        ,lcd_mosi  => lcd_mosi
-        ,lcd_led   => lcd_led
+        ,pins => lcd_out
     );
 
     -- the commit this image was built from (build_info_pkg, written by fpga/tz100_soc/build.sh), register 1335:
@@ -388,17 +434,19 @@ begin
         end if;
     end process;
 
-    u_touch : entity work.touch_reader
+    touch_in <= (dout => touch_dout);
+    touch_cs <= touch_out.cs;
+    touch_clk <= touch_out.clk;
+    touch_din <= touch_out.din;
+    touch_stop <= touch_out.stop;
+u_touch : entity work.touch_reader
     generic map(g_base_address => touch_registers.base)
     port map(
         clock    => clock
         ,bus_in  => bus_to_slaves
         ,bus_out => bus_from_touch
-        ,t_cs    => touch_cs
-        ,t_clk   => touch_clk
-        ,t_din   => touch_din
-        ,t_dout  => touch_dout
-        ,stop_out => touch_stop
+        ,touch_in => touch_in
+        ,touch_out => touch_out
     );
 
     u_sequencer : entity work.supply_sequencer
@@ -435,20 +483,25 @@ begin
     input_leg2  <= boost_leg2;
     input_probe <= boost_probe;
 
-    u_waveform : entity work.waveform_player
+    waveform_in <= (start => waveform_start, step => waveform_step, running => closed_loop);
+    waveform_ref <= waveform_out.v_ref;
+    waveform_finished <= waveform_out.finished;
+u_waveform : entity work.waveform_player
     generic map(g_base_address => waveform_registers.base, g_points => 16384)
     port map(
         clock     => clock
         ,bus_in   => bus_to_slaves
         ,bus_out  => bus_from_waveform
-        ,start    => waveform_start
-        ,step     => waveform_step
-        ,running  => closed_loop
-        ,v_ref    => waveform_ref
-        ,finished => waveform_finished
+        ,player_in => waveform_in
+        ,player_out => waveform_out
     );
 
-    u_output_control : entity work.output_control_processor
+    output_control_in <= (run => output_running, u => output_reference, closed_loop => closed_loop, v_ref => square_reference, period_start => output_period_start);
+    control_u <= output_control_out.u_ref;
+    control_ready <= output_control_out.ready;
+    observer_probes <= output_control_out.observer_probes;
+    control_probes <= output_control_out.control_probes;
+u_output_control : entity work.output_control_processor
     generic map(g_observer_address => observer_registers.base, g_control_address => output_control_registers.base,
                 g_loader_address => program_loader_registers.base,
                 g_current_channel => scaled_iac_out_sampled, g_voltage_channel => scaled_vfilt_out)
@@ -457,17 +510,10 @@ begin
         ,bus_in         => bus_to_slaves
         ,bus_out        => bus_from_output_control
         ,scaled         => scaled
-        ,run            => output_running
-        ,u              => output_reference
-        ,closed_loop    => closed_loop
-        ,v_ref          => square_reference
-        ,period_start   => output_period_start
-        ,u_ref          => control_u
-        ,ready          => control_ready
-        ,observer_probes => observer_probes
-        ,control_probes  => control_probes
         ,boost_step      => boost_step
         ,boost_result    => boost_result
+        ,control_in => output_control_in
+        ,control_out => output_control_out
     );
     output_inu_leg1_hi     <= output_leg1.high;
     output_inu_leg1_low    <= output_leg1.low;

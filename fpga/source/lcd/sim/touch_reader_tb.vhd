@@ -6,6 +6,7 @@ library vunit_lib;
 context vunit_lib.vunit_context;
 
     use work.fpga_interconnect_pkg.all;
+    use work.touch_reader_pkg.all;
 
 -- touch_reader against a model of the XPT2046: its command byte taken at DCLK's rises, the
 -- channel's 12 bits out after the falls of clocks 9..20 (after the busy clock), zeros otherwise.
@@ -32,13 +33,18 @@ architecture vunit_simulation of touch_reader_tb is
     signal stop : boolean;
     signal stops : natural := 0;
 
+    signal touch_in  : touch_reader_in_record := touch_reader_in_init;
+    signal touch_out : touch_reader_out_record;
+
 begin
 
     clock <= not clock after 4 ns;
 
     dut : entity work.touch_reader
     generic map(g_base_address => base, g_half_period => 3, g_poll_clocks => 2000)
-    port map(clock, bus_in, bus_out, t_cs, t_clk, t_din, t_dout, stop);
+    port map(clock, bus_in, bus_out, touch_in, touch_out);
+    touch_in <= (dout => t_dout);
+    t_cs <= touch_out.cs;  t_clk <= touch_out.clk;  t_din <= touch_out.din;  stop <= touch_out.stop;
 
     count_stops : process(clock)
     begin

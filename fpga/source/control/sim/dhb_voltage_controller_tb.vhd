@@ -10,6 +10,7 @@ context vunit_lib.vunit_context;
     use work.fixed_format_pkg.all;
     use work.measurement_scaler_pkg.all;
     use work.dhb_modulator_pkg.all;
+    use work.dhb_voltage_controller_pkg.all;
 
 -- dhb_voltage_controller through its registers, fed like measurement_scaler feeds it: updates
 -- only on a new secondary voltage, the normalized command scaled to rounded counts (1.0 a
@@ -35,6 +36,9 @@ architecture vunit_simulation of dhb_voltage_controller_tb is
     signal phase          : dhb_phase;
     signal bridge_running : boolean := true;
 
+    signal controller_in  : dhb_voltage_controller_in_record := dhb_voltage_controller_in_init;
+    signal controller_out : dhb_voltage_controller_out_record;
+
 begin
 
     scaled_record <= (values => scaled, ready => scaled_ready, channel => scaled_channel);
@@ -43,7 +47,9 @@ begin
 
     dut : entity work.dhb_voltage_controller
     generic map(g_base_address => base)
-    port map(clock, bus_in, bus_out, scaled_record, bridge_running, phase);
+    port map(clock, bus_in, bus_out, scaled_record, controller_in => controller_in, controller_out => controller_out);
+    controller_in <= (run => bridge_running);
+    phase <= controller_out.phase;
 
     capture_bus_reads : process(clock)
     begin

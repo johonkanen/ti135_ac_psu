@@ -3,6 +3,7 @@ library ieee;
     use ieee.numeric_std.all;
 
     use work.fpga_interconnect_pkg.all;
+    use work.touch_reader_pkg.all;
 
 -- The face panel's touch screen: its XPT2046 controller polled over SPI (its pen interrupt is not
 -- connected). Every g_poll_ms, four conversions of 12 bits, each a command byte and 16 clocks
@@ -38,11 +39,9 @@ entity touch_reader is
         clock   : in std_logic;
         bus_in  : in fpga_interconnect_record;
         bus_out : out fpga_interconnect_record;
-        t_cs    : out std_logic;
-        t_clk   : out std_logic;
-        t_din   : out std_logic;    -- to the controller
-        t_dout  : in std_logic;     -- from it
-        stop_out : out boolean      -- the stop button pressed: a clock's pulse
+        -- touch_reader_pkg's records
+        touch_in : in touch_reader_in_record := touch_reader_in_init;
+        touch_out : out touch_reader_out_record
     );
 end entity touch_reader;
 
@@ -93,7 +92,17 @@ architecture rtl of touch_reader is
     attribute async_reg : boolean;
     attribute async_reg of dout_sync : signal is true;
 
+    -- the ports' records by the names used here
+    signal t_dout : std_logic;
+    signal t_cs : std_logic;
+    signal t_clk : std_logic;
+    signal t_din : std_logic;
+    signal stop_out : boolean;
+
 begin
+
+    t_dout <= touch_in.dout;
+    touch_out <= (cs => t_cs, clk => t_clk, din => t_din, stop => stop_out);
 
     stop_out <= stop_r;
     t_cs  <= cs_r;

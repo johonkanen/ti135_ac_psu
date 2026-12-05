@@ -5,6 +5,7 @@ library ieee;
     use work.fpga_interconnect_pkg.all;
     use work.fixed_format_pkg.all;
     use work.measurement_scaler_pkg.all;
+    use work.dhb_protection_pkg.all;
 
 -- The DHB's trips, on the scaled measurements as the measurement scaler gives them:
 --
@@ -41,9 +42,9 @@ entity dhb_protection is
         bus_in         : in fpga_interconnect_record;
         bus_out        : out fpga_interconnect_record;
         scaled         : in scaled_measurements_record;
-        trip           : out boolean;
-        -- a clock's pulse: the trips cleared, as the register's (the supply sequencer)
-        clear_in       : in boolean := false
+        -- dhb_protection_pkg's records
+        protection_in : in dhb_protection_in_record := dhb_protection_in_init;
+        protection_out : out dhb_protection_out_record
     );
 end entity dhb_protection;
 
@@ -62,7 +63,14 @@ architecture rtl of dhb_protection is
     signal current_readings_r : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(3, 32));
     signal dhb_over, output_over : natural range 0 to 255 := 0;
 
+    -- the ports' records by the names used here
+    signal clear_in : boolean;
+    signal trip : boolean;
+
 begin
+
+    clear_in <= protection_in.clear;
+    protection_out <= (trip => trip);
 
     trip <= overcurrent = '1' or overvoltage = '1';
 

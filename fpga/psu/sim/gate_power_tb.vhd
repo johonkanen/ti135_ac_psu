@@ -6,6 +6,7 @@ library vunit_lib;
 context vunit_lib.vunit_context;
 
     use work.fpga_interconnect_pkg.all;
+    use work.gate_power_pkg.all;
 
 -- gate_power: off at power up, each output on by its bit at 239.5 kHz and 44 %, the supplies
 -- coming on one at a time however many bits are set at once, no two outputs switching
@@ -33,13 +34,16 @@ architecture vunit_simulation of gate_power_tb is
     type time_array is array (1 to 6) of time;
     signal came_on : time_array := (others => 0 ns);
 
+    signal supplies_out : gate_power_out_record;
+
 begin
 
     clock <= not clock after 4 ns;    -- 125 MHz
 
     dut : entity work.gate_power
     generic map(g_base_address => base)
-    port map(clock, bus_in, bus_out, pwm);
+    port map(clock, bus_in, bus_out, supplies_out => supplies_out);
+    pwm <= supplies_out.pwm;
 
     edges : process(clock)
         variable count, output : natural;

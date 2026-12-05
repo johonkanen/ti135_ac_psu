@@ -11,6 +11,7 @@ context vunit_lib.vunit_context;
     use work.output_bridge_pkg.all;
     use work.dhb_modulator_pkg.all;
     use work.output_bridge_test_pkg.all;
+    use work.waveform_player_pkg.all;
 
 -- output_bridge_test through its registers: armed, it waits for the DHB and starts with it, a
 -- duty step after the set periods, the end after all of them, and off at once when the DHB stops
@@ -49,6 +50,9 @@ architecture vunit_simulation of output_bridge_test_tb is
     signal test_in  : output_bridge_test_in_record := output_bridge_test_in_init;
     signal test_out : output_bridge_test_out_record;
 
+    signal player_in  : waveform_player_in_record := waveform_player_in_init;
+    signal player_out : waveform_player_out_record;
+
 begin
 
     clock <= not clock after 4 ns;
@@ -68,9 +72,10 @@ begin
     -- the waveform player as the top level connects it (registers at 1200, written only)
     player : entity work.waveform_player
     generic map(g_base_address => 1200, g_points => 512)
-    port map(clock => clock, bus_in => bus_in, bus_out => open, start => waveform_start,
-             step => waveform_step, running => closed_loop_out, v_ref => waveform_ref,
-             finished => waveform_finished);
+    port map(clock => clock, bus_in => bus_in, bus_out => open, player_in => player_in, player_out => player_out);
+    player_in <= (start => waveform_start, step => waveform_step, running => closed_loop_out);
+    waveform_ref      <= player_out.v_ref;
+    waveform_finished <= player_out.finished;
 
     watch : process(clock)
     begin

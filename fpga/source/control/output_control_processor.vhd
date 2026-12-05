@@ -16,6 +16,7 @@ library ieee;
     use work.microprogram_interface_pkg.all;
     use work.execution_unit_pkg.all;
     use work.scope_pkg.all;
+    use work.output_control_processor_pkg.all;
 
 -- The output filter's observer and the output voltage's control on one hVHDL_microprogram_processor
 -- core (output_control_program_pkg's programs): a fixed point multiply-add, its data and program
@@ -91,23 +92,12 @@ entity output_control_processor is
         bus_out        : out fpga_interconnect_record;
         -- from measurement_scaler
         scaled         : in scaled_measurements_record;
-        -- the bridge running, the voltage reference it applies now
-        run            : in boolean;
-        u              : in fixed_number;
-        -- the closed loop running, its reference, the period's start (the modulator's)
-        closed_loop    : in boolean;
-        v_ref          : in fixed_number;
-        period_start   : in boolean;
-        -- the bridge's reference, for the modulator
-        u_ref          : out fixed_number;
-        ready          : out boolean;
-        -- scope probes: the voltages at 64 counts a volt (+-512 V), the currents at 256 an
-        -- ampere (+-128 A): the observer's 0 i, 1 v, 2 du, 3 iload; the control's 0 i_ref, 1 u_ref
-        observer_probes : out scope_sample_array(0 to 3);
-        control_probes  : out scope_sample_array(0 to 1);
         -- the input boost's control (boost_step_pkg): a step at each request, its results by their ready
         boost_step      : in boost_step_request_record := boost_step_request_init;
-        boost_result    : out boost_step_result_record
+        boost_result    : out boost_step_result_record;
+        -- output_control_processor_pkg's records
+        control_in : in output_control_processor_in_record := output_control_processor_in_init;
+        control_out : out output_control_processor_out_record
     );
 end entity output_control_processor;
 
@@ -259,7 +249,25 @@ architecture rtl of output_control_processor is
         return (others => '0');
     end function;
 
+    -- the ports' records by the names used here
+    signal run : boolean;
+    signal u : fixed_number;
+    signal closed_loop : boolean;
+    signal v_ref : fixed_number;
+    signal period_start : boolean;
+    signal u_ref : fixed_number;
+    signal ready : boolean;
+    signal observer_probes : scope_sample_array(0 to 3);
+    signal control_probes : scope_sample_array(0 to 1);
+
 begin
+
+    run <= control_in.run;
+    u <= control_in.u;
+    closed_loop <= control_in.closed_loop;
+    v_ref <= control_in.v_ref;
+    period_start <= control_in.period_start;
+    control_out <= (u_ref => u_ref, ready => ready, observer_probes => observer_probes, control_probes => control_probes);
 
     u_ref <= u_ref_r;
     ready <= ready_r;

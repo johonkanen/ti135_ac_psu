@@ -8,6 +8,7 @@ library ieee;
     use work.measurement_scaler_pkg.all;
     use work.pi_controller_pkg.all;
     use work.dhb_modulator_pkg.all;
+    use work.dhb_voltage_controller_pkg.all;
 
 -- The DHB's voltage control: the DHB is a DC link isolator, so the secondary DC link follows
 -- the primary's. A PI controller (pi_controller) takes the scaled primary DC link as its
@@ -53,12 +54,9 @@ entity dhb_voltage_controller is
         bus_out        : out fpga_interconnect_record;
         -- from measurement_scaler
         scaled         : in scaled_measurements_record;
-        -- the bridge running: the controller acts only then
-        run            : in boolean := true;
-        -- to dhb_bridge
-        phase          : out dhb_phase;
-        -- the filtered secondary DC link (register 11), e.g. for the output bridge's modulator
-        secondary_voltage : out fixed_number
+        -- dhb_voltage_controller_pkg's records
+        controller_in : in dhb_voltage_controller_in_record := dhb_voltage_controller_in_init;
+        controller_out : out dhb_voltage_controller_out_record
     );
 end entity dhb_voltage_controller;
 
@@ -105,7 +103,15 @@ architecture rtl of dhb_voltage_controller is
     -- half a count at the product's 40 fractional bits: the rounding
     constant half_count : signed(63 downto 0) := shift_left(to_signed(1, 64), 2 * fixed_radix - 1);
 
+    -- the ports' records by the names used here
+    signal run : boolean;
+    signal phase : dhb_phase;
+    signal secondary_voltage : fixed_number;
+
 begin
+
+    run <= controller_in.run;
+    controller_out <= (phase => phase, secondary_voltage => secondary_voltage);
 
     secondary_voltage <= secondary_filtered;
 

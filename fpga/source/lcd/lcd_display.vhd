@@ -5,6 +5,7 @@ library ieee;
     use work.fpga_interconnect_pkg.all;
     use work.dual_port_ram_pkg.all;
     use work.lcd_font_pkg.all;
+    use work.lcd_display_pkg.all;
 
 -- A text display on the face panel's LCD (MSP3520: a 3.5" 480 x 320 ILI9488 over 4-wire SPI,
 -- written only): a screen of text, cols x rows characters of lcd_font_pkg's 10 x 16 font scaled
@@ -55,12 +56,8 @@ entity lcd_display is
         clock    : in std_logic;
         bus_in   : in fpga_interconnect_record;
         bus_out  : out fpga_interconnect_record;
-        lcd_cs    : out std_logic;
-        lcd_reset : out std_logic;
-        lcd_dc    : out std_logic;
-        lcd_sck   : out std_logic;
-        lcd_mosi  : out std_logic;
-        lcd_led   : out std_logic
+        -- lcd_display_pkg's records
+        pins : out lcd_display_out_record
     );
 end entity lcd_display;
 
@@ -209,7 +206,17 @@ architecture rtl of lcd_display is
     signal colour     : std_logic_vector(23 downto 0) := (others => '0');
     signal byte_index : natural range 0 to 3 := 0;
 
+    -- the ports' records by the names used here
+    signal lcd_cs : std_logic;
+    signal lcd_reset : std_logic;
+    signal lcd_dc : std_logic;
+    signal lcd_sck : std_logic;
+    signal lcd_mosi : std_logic;
+    signal lcd_led : std_logic;
+
 begin
+
+    pins <= (cs => lcd_cs, reset => lcd_reset, dc => lcd_dc, sck => lcd_sck, mosi => lcd_mosi, led => lcd_led);
 
     lcd_sck   <= sck;
     lcd_cs    <= cs_r;

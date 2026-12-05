@@ -11,6 +11,7 @@ library ieee;
     use work.boost_step_pkg.all;
     use work.scaler_channels_pkg.all;
     use work.scope_pkg.all;
+    use work.input_boost_control_pkg.all;
 
 -- The input bridge as a boost converter from a DC source on the input (a lab supply, which takes
 -- no current back), of either polarity: the primary DC link's voltage held at a reference by a
@@ -89,22 +90,12 @@ entity input_boost_control is
         bus_out        : out fpga_interconnect_record;
         -- from measurement_scaler
         scaled         : in scaled_measurements_record;
-        trip           : in boolean;
-        inhibit        : in boolean;      -- the face panel's STOP: no boost meanwhile
-        running_out    : out boolean;
-        -- supply_sequencer's: a start (a clock's pulse, as register 0's bit0), and the link at
-        -- the reference (running, the reference ramped to v_ref, the link's period mean within
-        -- 1 V of it)
-        start_in       : in boolean := false;
-        at_reference   : out boolean;
-        leg1           : out dhb_leg_gates;
-        leg2           : out dhb_leg_gates;
         -- the PI's steps on output_control_processor and their results (boost_step_pkg)
         step           : out boost_step_request_record;
         step_result    : in boost_step_result_record;
-        -- scope lanes: 4 running, 5 the switch on, 6 leg 1 switching (the input reversed; only
-        -- while running, so the lanes rise from 0 at a start)
-        probe          : out scope_sample
+        -- input_boost_control_pkg's records
+        boost_in : in input_boost_control_in_record := input_boost_control_in_init;
+        boost_out : out input_boost_control_out_record
     );
 end entity input_boost_control;
 
@@ -174,7 +165,22 @@ architecture rtl of input_boost_control is
     signal ready : boolean;
     signal duty_in, on_half, target_in, v_mean_in : fixed_number;
 
+    -- the ports' records by the names used here
+    signal trip : boolean;
+    signal inhibit : boolean;
+    signal start_in : boolean;
+    signal running_out : boolean;
+    signal at_reference : boolean;
+    signal leg1 : dhb_leg_gates;
+    signal leg2 : dhb_leg_gates;
+    signal probe : scope_sample;
+
 begin
+
+    trip <= boost_in.trip;
+    inhibit <= boost_in.inhibit;
+    start_in <= boost_in.start;
+    boost_out <= (running => running_out, at_reference => at_reference, leg1 => leg1, leg2 => leg2, probe => probe);
 
     step <= (request => request, reset => reset, v_sum => v_sum, count => v_count, v_ref => v_ref, ramp => ramp,
              d_half => d_half, kp => kp, ki => ki, alpha => alpha);
