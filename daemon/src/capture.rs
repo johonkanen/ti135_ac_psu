@@ -20,8 +20,21 @@ use crate::config::{CHANNELS, MAX_LENGTH, Mode, ScopeConfig, SOURCES};
 pub const CLOCK_HZ: f64 = 125_000_000.0;
 pub const RECORD_BYTES: usize = CHANNELS * 2;
 
+/// a capture longer than this stays in the ring and is sent from there (Captured::in_ring): records
+pub const COPIED_UP_TO: u32 = 1_000_000;
+
+/// A capture's records where the scope's DMA wrote them: `length` records from `start` of the ring (wrapping).
+/// They stay until the scope is armed again.
+#[derive(Clone, Copy)]
+pub struct InRing {
+    pub view: RingView,
+    pub start: u64,
+}
+
 pub struct Captured {
-    pub samples: Vec<i16>, // sample-major: all channels of sample 0, then sample 1, ...
+    /// sample-major: all channels of sample 0, then sample 1, ... Empty for a capture left in the ring
+    pub samples: Vec<i16>,
+    pub in_ring: Option<InRing>,
     pub length: u32,
     pub pre: u32,
     pub forced: bool,
@@ -38,6 +51,10 @@ pub trait Capture: Send {
     fn source_names(&mut self) -> Vec<String>;
     /// one capture with the settings: taken, or not yet (the trigger has not come); `force` takes it without
     fn run(&mut self, config: &ScopeConfig, force: bool) -> Result<Captured, NotYet>;
+    /// the longest capture: samples
+    fn max_length(&self) -> u32 {
+        1 << 16
+    }
     /// the continuous capture into the stream ring, from record 0
     fn stream_start(&mut self, config: &ScopeConfig);
     fn stream_stop(&mut self);
@@ -132,7 +149,8 @@ const DMA_BURST_BYTES: u32 = 256;
 /// The ring is as long as the FPGA's scope says (register 13, scope_subsystem's g_deep_records: a power of two of
 /// records, 64 MB in the first images, 512 MB since the scope's DMA takes linked lists). The triggered captures
 /// use all of it; a capture and its padding must fit.
-const _: () = assert!(MAX_LENGTH + 32 <= 1 << 22);
+/// records of the ring a capture leaves free (the scope's padding)
+const RING_MARGIN: u32 = 64;
 /// the stream's ring: messages of 720 segments of 91 records (as the Ti60 card's), whole DMA bursts; as many as fit
 /// in the ring (61 in 64 MB, 512 in 512 MB; the Ti60 card had 32)
 pub const STREAM_SEGMENT_RECORDS: u64 = 91;
@@ -210,7 +228,7 @@ impl HwCapture {
     /// a ring longer than one transfer the descriptors' list and the thread that keeps it armed.
     pub fn open(registers: Arc<dyn RegisterBus>, dma: Arc<dyn RegisterBus>) -> std::io::Result<HwCapture> {
         let ring_records = registers.read(SCOPE_BASE + REG_DEEP_RECORDS);
-        if !ring_records.is_power_of_two() || ring_records < MAX_LENGTH + 32 {
+        if !ring_records.is_power_of_two() || ring_records < 1 << 16 {
             return Err(std::io::Error::other(format!("the FPGA's scope has a ring of {ring_records} records")));
         }
         let ring_bytes = ring_records as u64 * RECORD_BYTES as u64;
@@ -295,8 +313,9 @@ impl HwCapture {
         self.dma_restart(self.ring_records as u64 * RECORD_BYTES as u64);
         self.reg_write(REG_TRIGGER, trigger);
         self.reg_write(REG_LEVEL, config.trigger_level as u16 as u32);
-        self.reg_write(REG_PRE, config.pre(config.length));
-        self.reg_write(REG_LENGTH, config.length);
+        let length = config.length.min(self.max_length());
+        self.reg_write(REG_PRE, config.pre(length));
+        self.reg_write(REG_LENGTH, length);
         self.set_sources_and_generator(config);
         self.reg_write(REG_MODE, MODE_DEEP);
         self.reg_write(REG_COMMAND, COMMAND_ARM);
@@ -370,10 +389,22 @@ impl Capture for HwCapture {
         // the last records are in the memory microseconds after the scope is done
         sleep(Duration::from_micros(20));
         let start = self.reg_read(REG_START_RECORD) & (self.ring_records - 1);
-        let length = config.length.min(MAX_LENGTH);
-        let mut samples = vec![0i16; length as usize * CHANNELS];
-        self.copy_ring(self.ring_records as u64, start as u64, &mut samples);
-        Ok(Captured { samples, length, pre: config.pre(length), forced: status & STATUS_FORCED != 0, lost })
+        let length = config.length.min(self.max_length());
+        // a long capture is not copied: it is sent from the ring (the stream's port), which a copy of that
+        // length would not fit beside
+        let (samples, in_ring) = if length > COPIED_UP_TO {
+            let view = RingView { base: self.ring.as_ptr(), records: self.ring_records as u64 };
+            (Vec::new(), Some(InRing { view, start: start as u64 }))
+        } else {
+            let mut samples = vec![0i16; length as usize * CHANNELS];
+            self.copy_ring(self.ring_records as u64, start as u64, &mut samples);
+            (samples, None)
+        };
+        Ok(Captured { samples, in_ring, length, pre: config.pre(length), forced: status & STATUS_FORCED != 0, lost })
+    }
+
+    fn max_length(&self) -> u32 {
+        MAX_LENGTH.min(self.ring_records - RING_MARGIN)
     }
 
     fn stream_start(&mut self, config: &ScopeConfig) {
@@ -541,7 +572,7 @@ impl Capture for SimCapture {
             }
         }
         let samples = window[start * CHANNELS..(start + length as usize) * CHANNELS].to_vec();
-        Ok(Captured { samples, length, pre, forced: config.mode != Mode::Free && !found, lost: 0 })
+        Ok(Captured { samples, in_ring: None, length, pre, forced: config.mode != Mode::Free && !found, lost: 0 })
     }
 
     fn stream_start(&mut self, config: &ScopeConfig) {

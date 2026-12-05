@@ -49,15 +49,21 @@ pub async fn serve(listener: TcpListener, scope: Arc<Scope>) -> std::io::Result<
             // without Nagle's algorithm: a message's frame header and its samples are written apart, and held
             // back the end of each message waited for the PC's delayed acknowledgement
             let _ = tcp.set_nodelay(true);
-            if let Ok(Ok(())) = tokio::time::timeout(Duration::from_secs(5), handshake(&tcp)).await {
-                run(stream, tcp).await;
+            if let Ok(Ok(path)) = tokio::time::timeout(Duration::from_secs(5), handshake(&tcp)).await {
+                // /capture?id=N: a long capture from the ring; anything else the stream
+                match path.strip_prefix("/capture?id=").map(|id| id.parse::<u32>()) {
+                    Some(Ok(id)) => send_capture(stream.scope, tcp, id).await,
+                    Some(Err(_)) => {}
+                    None => run(stream, tcp).await,
+                }
             }
         });
     }
 }
 
 /// The WebSocket handshake (RFC 6455): the request's headers read, 101 with the key's accept value written.
-async fn handshake(tcp: &TcpStream) -> std::io::Result<()> {
+/// Gives the request's path.
+async fn handshake(tcp: &TcpStream) -> std::io::Result<String> {
     let mut request = Vec::new();
     let mut chunk = [0u8; 2048];
     while !request.windows(4).any(|w| w == b"\r\n\r\n") {
@@ -72,13 +78,15 @@ async fn handshake(tcp: &TcpStream) -> std::io::Result<()> {
             Err(e) => return Err(e),
         }
     }
-    match accept_value(&String::from_utf8_lossy(&request)) {
+    let request = String::from_utf8_lossy(&request);
+    let path = request.split_whitespace().nth(1).unwrap_or("/").to_string();
+    match accept_value(&request) {
         Some(accept) => {
             let response = format!(
                 "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
                  Sec-WebSocket-Accept: {accept}\r\n\r\n"
             );
-            write_all(tcp, response.as_bytes()).await
+            write_all(tcp, response.as_bytes()).await.map(|_| path)
         }
         None => {
             let body = "a WebSocket only\n";
@@ -134,7 +142,10 @@ async fn send_pages(tcp: &TcpStream, mut data: &[u8]) -> std::io::Result<()> {
             if n < 0 { Err(std::io::Error::last_os_error()) } else { Ok(n as usize) }
         });
         match sent {
-            Ok(n) => data = &data[n..],
+            Ok(n) => {
+                data = &data[n..];
+                reap_notifications(tcp);
+            }
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
             Err(e) if e.raw_os_error() == Some(libc::ENOBUFS) => {
                 reap_notifications(tcp);
@@ -250,6 +261,72 @@ async fn watch_client(tcp: Arc<TcpStream>, closed: Arc<AtomicBool>) {
         }
     }
     closed.store(true, Ordering::SeqCst);
+}
+
+/// A long capture (scope.rs's, left in the ring): one binary message of its records, sent from the ring by
+/// reference as the stream's messages are, then the close. The scope waits with its next capture until this is
+/// through.
+async fn send_capture(scope: Arc<Scope>, tcp: TcpStream, id: u32) {
+    let Some((in_ring, length)) = scope.take_long_capture(id) else {
+        let mut frame = frame_header(0x8, 2);
+        frame.extend_from_slice(&1000u16.to_be_bytes());
+        let _ = write_all(&tcp, &frame).await;
+        return;
+    };
+    let started = std::time::Instant::now();
+    let by_reference = {
+        use std::os::fd::AsRawFd;
+        let on: libc::c_int = 1;
+        // SAFETY: an int option of the socket
+        unsafe { libc::setsockopt(tcp.as_raw_fd(), libc::SOL_SOCKET, libc::SO_ZEROCOPY, (&raw const on).cast(), 4) == 0 }
+    };
+    let sent = tokio::time::timeout(Duration::from_secs(55), async {
+        // (the view whole in this block: its pointer alone is not Sync)
+        let (view, start) = (in_ring.view, in_ring.start);
+        write_all(&tcp, &frame_header(0x2, length as usize * RECORD_BYTES)).await?;
+        let mut done = 0u64;
+        while done < length as u64 {
+            let at = (start + done) % view.records;
+            let n = (length as u64 - done).min(view.records - at);
+            // SAFETY: records at..at+n lie inside the ring's mapping, which lives as long as the process; the scope
+            // does not arm (and so write the ring) until long_capture_sent
+            let piece = unsafe {
+                std::slice::from_raw_parts(view.base.add(at as usize * RECORD_BYTES), n as usize * RECORD_BYTES)
+            };
+            if by_reference {
+                send_pages(&tcp, piece).await?;
+            } else {
+                write_all(&tcp, piece).await?;
+            }
+            done += n;
+        }
+        let mut frame = frame_header(0x8, 2);
+        frame.extend_from_slice(&1000u16.to_be_bytes());
+        write_all(&tcp, &frame).await
+    })
+    .await;
+    // what was sent by reference has been read from the ring only once TCP has it acknowledged: wait for the
+    // client's close (or 2 s) before the scope may write the ring again
+    let mut rest = [0u8; 256];
+    let _ = tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            if tcp.readable().await.is_err() {
+                break;
+            }
+            match tcp.try_read(&mut rest) {
+                Ok(0) => break,
+                Err(e) if e.kind() != std::io::ErrorKind::WouldBlock => break,
+                _ => {}
+            }
+        }
+    })
+    .await;
+    scope.long_capture_sent();
+    eprintln!(
+        "psud: capture {id}: {length} records from the ring in {:.2} s{}",
+        started.elapsed().as_secs_f64(),
+        match sent { Ok(Ok(())) => "", _ => ", not completed" }
+    );
 }
 
 async fn run(stream: Stream, tcp: TcpStream) {

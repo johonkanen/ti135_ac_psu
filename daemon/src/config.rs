@@ -8,7 +8,8 @@ use crate::fpga::ADCS;
 
 pub const CHANNELS: usize = 8;
 pub const SOURCES: usize = 64;
-pub const MAX_LENGTH: u32 = 4_000_000;
+/// the longest capture asked for; a capture is as long as its ring allows (Capture::max_length)
+pub const MAX_LENGTH: u32 = 32_000_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {

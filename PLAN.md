@@ -488,9 +488,13 @@ mode with self restart; its byte count is 26 bits, so one transfer is 64 MB at m
   - measured: 59.6 M consecutive records (953 MB, nearly two laps) at 119 MB/s with the counter unbroken; 60 s at
     117.6 MB/s asked: 7028 MB, no retransmission, no scope overflow; a client that stops reading for 3 s at
     100 MB/s: no overrun, every record in place (the 64 MB ring overran after 0.6 s); the end-to-end test.
-  - Not done: captures longer than 4,000,000 samples. psud copies a capture and sends it as one WebSocket message,
-    and with the ring taking half of the memory a capture of the whole ring does not fit beside it: it needs a
-    download that sends from the ring (as the stream does). Linux has about 450 MB left with the ring taken.
+  - Captures up to 32,000,000 samples (2026-12-05, the same day): one longer than 1,000,000 is not copied; its
+    header goes to the pages over /ws ("download": true) and its samples from the stream's port (/capture?id=N,
+    as the Ti60's long captures), sent from the ring by reference; the scope waits with its next capture until
+    they are sent (or 3 s without anyone coming). Measured (`daemon/tests/capture_check.py`): 32,000,000 samples
+    (512 MB) at 7.35 MS/s downloaded in 4.4 s (117 MB/s), the counter continuous through all, the trigger at its
+    sample; the same from the scope page in Edge (512 MB in 4.6 s, plotted). Linux has about 450 MB left with
+    the ring taken.
 
 ### 4. The golden image and the boot code over the network
 

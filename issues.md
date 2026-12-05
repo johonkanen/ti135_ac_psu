@@ -28,7 +28,7 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
 | FPGA updates | from a power-up: golden switches to the application image; an upload reconfigures and is confirmed; with no request for 180 s the golden image comes back and stays |
 | Linux + FPGA together | one bundle: psud installs the FPGA image the root filesystem carries and reconfigures |
 | ADC (card ADS7056) | converts, SPI timing right; mux positions mapped to the card (fc3c351); every input at 0 V (the power board's isolated side off) |
-| Scope | triggered captures through the DMA into the DDR ring (512 MB, a linked list of 64 MB descriptors), up to 4,000,000 samples, reach /ws complete |
+| Scope | triggered captures through the DMA into the DDR ring (512 MB, a linked list of 64 MB descriptors), up to 32,000,000 samples; up to 1,000,000 over /ws, longer ones sent from the ring through the stream's port, every record checked (`daemon/tests/capture_check.py`) |
 
 ## Open issues
 
@@ -51,8 +51,8 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
 7. **Freezes are the bench supply's current limit** (dead console, JTAG alive; on 2026-12-05 at random points of
    every boot until the limit was raised): four cores on memory are the card's peak draw. Reproduce with
    `stress-ng --vm 4 --vm-bytes 150M --verify -t 300`.
-8. **Captures limited to 4,000,000 samples** though the ring is 512 MB since 2026-12-05 (the scope's DMA with a
-   linked list): a longer capture needs a download that sends from the ring (PLAN.md).
+8. (closed 2026-12-05) Captures go up to 32,000,000 samples: the ring is 512 MB (the scope's DMA with a linked
+   list) and a long capture is sent from it (PLAN.md).
 9. **After a JTAG load of a golden image the Ethernet dies when psud asks for the application image**: psud, on a
    golden image with an untried application image in the flash, tells the FPGA to reload; after a JTAG load the
    FPGA cannot (issue 4) and from then on Linux receives nothing usable (no DHCP lease, pings unanswered; once

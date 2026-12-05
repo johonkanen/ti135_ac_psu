@@ -20,8 +20,8 @@ use axum::body::Bytes;
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
 
-use crate::capture::{CLOCK_HZ, Capture, NotYet};
-use crate::config::{CHANNELS, MAX_LENGTH, Mode, ScopeConfig};
+use crate::capture::{CLOCK_HZ, Capture, InRing, NotYet};
+use crate::config::{CHANNELS, Mode, ScopeConfig};
 use crate::fpga::{self, ADCS, Fpga, WAVEFORM_POINTS};
 use crate::panel::Touch;
 use crate::scaling::Scaling;
@@ -84,6 +84,18 @@ impl Drop for ClientGuard {
     }
 }
 
+/// a page fetches a long capture within this of its header, or the scope goes on
+const LONG_CAPTURE_WAIT: Duration = Duration::from_secs(3);
+/// and its sending takes no longer than this (512 MB at the link's speed are 5 s)
+const LONG_CAPTURE_SEND: Duration = Duration::from_secs(60);
+
+struct LongCapture {
+    id: u32,
+    in_ring: InRing,
+    length: u32,
+    taking: bool,
+}
+
 pub struct Scope {
     pub fpga: Fpga,
     /// the face panel's touch screen calibration (panel.rs)
@@ -94,6 +106,8 @@ pub struct Scope {
     names: Vec<String>,
     tx: broadcast::Sender<Out>,
     last_capture: Mutex<Option<Bytes>>,
+    /// a capture left in the ring for the stream's port to send (stream.rs), until it is sent or given up
+    long_capture: Mutex<Option<LongCapture>>,
     settings_file: PathBuf,
     /// the measurements' scaling: the FPGA's scaler has it, the pages get it (/scaling)
     pub scaling: Scaling,
@@ -149,6 +163,7 @@ impl Scope {
             names,
             tx,
             last_capture: Mutex::new(None),
+            long_capture: Mutex::new(None),
             scaling: Scaling::load(settings_file.with_file_name("scaling.json")),
             settings_file,
         };
@@ -210,6 +225,7 @@ impl Scope {
     // ------------------------------------------------------------------------------------------- messages
 
     pub fn hello(&self) -> String {
+        let max_length = self.capture.lock().unwrap().max_length();
         let s = self.state.lock().unwrap();
         let mut hello = json!({
             "type": "hello",
@@ -217,10 +233,47 @@ impl Scope {
             "config": s.config.to_json(),
             "source_names": self.names,
             "clock_hz": CLOCK_HZ,
-            "max_length": MAX_LENGTH,
+            "max_length": max_length,
         });
         hello["waveform"] = json!({"capacity": WAVEFORM_POINTS});
         hello.to_string()
+    }
+
+    /// The capture `id` left in the ring, for sending: the scope is not armed again until capture_sent.
+    pub fn take_long_capture(&self, id: u32) -> Option<(InRing, u32)> {
+        let mut long = self.long_capture.lock().unwrap();
+        match long.as_mut() {
+            Some(l) if l.id == id && !l.taking => {
+                l.taking = true;
+                Some((l.in_ring, l.length))
+            }
+            _ => None,
+        }
+    }
+
+    pub fn long_capture_sent(&self) {
+        *self.long_capture.lock().unwrap() = None;
+    }
+
+    /// The scope's loop after a capture left in the ring: until it has been sent, nobody has come for it for
+    /// LONG_CAPTURE_WAIT, or its sending has taken LONG_CAPTURE_SEND.
+    fn wait_for_long_capture(&self) {
+        let published = Instant::now();
+        loop {
+            {
+                let mut long = self.long_capture.lock().unwrap();
+                let give_up = match long.as_ref() {
+                    None => return,
+                    Some(l) if l.taking => published.elapsed() > LONG_CAPTURE_SEND,
+                    Some(_) => published.elapsed() > LONG_CAPTURE_WAIT,
+                };
+                if give_up {
+                    *long = None;
+                    return;
+                }
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
     }
 
     pub fn last_capture(&self) -> Option<Bytes> {
@@ -696,14 +749,28 @@ impl Scope {
                     "trigger_channel": config.trigger_channel,
                     "trigger_level": config.trigger_level,
                     "lost": captured.lost,
-                    "download": false,
+                    "download": captured.in_ring.is_some(),
                 })
                 .to_string()
             };
             let sent = Instant::now();
             let message = capture_message(&header, &captured.samples);
-            *self.last_capture.lock().unwrap() = Some(message.clone());
-            self.send_all(Out::Binary(message));
+            match captured.in_ring {
+                // a long capture: its header to the pages, which fetch the samples from the stream's port; the
+                // ring is theirs until then (a client coming later gets no stale header)
+                Some(in_ring) => {
+                    let id = serde_json::from_str::<Value>(&header).ok().and_then(|h| h["capture"].as_u64()).unwrap_or(0);
+                    *self.long_capture.lock().unwrap() =
+                        Some(LongCapture { id: id as u32, in_ring, length: captured.length, taking: false });
+                    *self.last_capture.lock().unwrap() = None;
+                    self.send_all(Out::Binary(message));
+                    self.wait_for_long_capture();
+                }
+                None => {
+                    *self.last_capture.lock().unwrap() = Some(message.clone());
+                    self.send_all(Out::Binary(message));
+                }
+            }
             {
                 let mut s = self.state.lock().unwrap();
                 s.copy_us = copy_us;
