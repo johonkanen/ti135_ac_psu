@@ -95,6 +95,8 @@ architecture rtl of tx_checksum_inserter is
     signal queue       : out_array := (others => ((others => '0'), '0', (others => '0')));
     signal queued      : natural range 0 to 2 := 0;
 
+    signal m_out : eth_stream_record;   -- m, as read here
+
     function fold(sum : unsigned(31 downto 0)) return unsigned is
     begin
         return resize(sum(15 downto 0), 32) + resize(sum(31 downto 16), 32);
@@ -255,7 +257,7 @@ begin
         variable value   : std_logic_vector(7 downto 0);
     begin
         if rising_edge(clock) then
-            pop := write_was_accepted(m, m_tready);
+            pop := write_was_accepted(m_out, m_tready);
 
             -- the read issued last clock lands in the queue
             count := queued;
@@ -338,11 +340,12 @@ begin
     -- the queue's first byte out
     process(all)
     begin
-        init_stream(m);
+        m_out <= eth_stream_idle;
         if queued > 0 then
-            write_stream(m, queue(0).data, queue(0).last);
+            write_stream(m_out, queue(0).data, queue(0).last);
         end if;
-        set_stream_dest(m, queue(0).dest);
+        set_stream_dest(m_out, queue(0).dest);
     end process;
+    m <= m_out;
 
 end architecture rtl;

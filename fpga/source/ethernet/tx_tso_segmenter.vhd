@@ -129,7 +129,7 @@ begin
                 last := c_last = '1';
             end if;
         end if;
-        init_stream(m_out);
+        m_out <= eth_stream_idle;
         if state = header or (state = payload and c_valid = '1') then
             write_stream(m_out, d, last);
         end if;
