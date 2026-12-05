@@ -32,7 +32,8 @@ library ieee;
 --
 -- cfg_CBSEL and cfg_ENA are latched on the interface's own clock (at most 100 MHz, the
 -- internal oscillator here), cfg_CONFIG is asynchronous: all three are levels that are steady
--- for many of its clocks before they matter.
+-- for many of its clocks before they matter, and each comes from a flip-flop of its own (no
+-- decoding between a register and these pins: see below).
 entity remote_update is
     generic(
         g_base_address     : natural := 800;
@@ -67,6 +68,8 @@ architecture rtl of remote_update is
     signal seconds_left   : natural range 0 to 65535 := g_fallback_seconds;
     signal second_timer   : natural range 0 to g_clock_frequency-1 := 0;
     signal armed_bit      : std_logic;
+    -- the enable and the trigger, registered
+    signal ena_r, config_r : std_logic := '0';
 begin
 
     armed_bit <= '1' when fallback_armed else '0';
@@ -120,12 +123,14 @@ begin
                     if timer = select_clocks then
                         timer <= 0;
                         state <= enabling;
+                        ena_r <= '1';
                     else
                         timer <= timer + 1;
                     end if;
                 WHEN enabling =>
                     if timer = enable_clocks then
-                        state <= configuring;
+                        state    <= configuring;
+                        config_r <= '1';
                     else
                         timer <= timer + 1;
                     end if;
@@ -134,8 +139,12 @@ begin
         end if;
     end process;
 
+    -- The three lines straight from flip-flops. cfg_CONFIG is asynchronous to the FPGA's reconfiguration block:
+    -- decoded from the state's bits it can glitch as they change, and a pulse on it before the enable is taken
+    -- reloads the FPGA without the select (seen on the card 2026-12-05, issues.md 11: reloads asked for by some
+    -- builds ended on the golden image without the error flag, by others not: the decode's routing).
     cfg_CBSEL  <= image;
-    cfg_ENA    <= '1' when state = enabling or state = configuring else '0';
-    cfg_CONFIG <= '1' when state = configuring else '0';
+    cfg_ENA    <= ena_r;
+    cfg_CONFIG <= config_r;
 
 end architecture rtl;
