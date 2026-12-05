@@ -24,9 +24,9 @@
 
 const STREAM_PORT = 5004;
 const RECORD_BYTES = CHANNELS * 2;
-const STREAM_MAX_BYTES = 62.5e6;    // what the board carries: 3.9 MS/s
+const STREAM_MAX_BYTES = 117e6;     // what the board's 1 Gb/s link carries: 7.35 MS/s
 // stream rates, from the fastest the board carries down to one sample a millisecond
-const DIVIDERS = [31, 49, 124, 249, 624, 1249, 2499, 6249, 12499, 24999, 62499, 124999];
+const DIVIDERS = [16, 19, 24, 31, 49, 124, 249, 624, 1249, 2499, 6249, 12499, 24999, 62499, 124999];
 const WINDOWS = [1, 5, 10, 30, 60, 300];    // seconds
 const MAX_POINTS = 1000 * Math.max(...WINDOWS);
 const MEMORY_RECORDING_MAX = 200e6;         // bytes of CSV kept in memory without a file
@@ -245,7 +245,7 @@ function ended(s) {
   // the board's status says why (stream_end)
   setTimeout(() => {
     const why = {
-      'overrun': `stopped by the board: the PC fell more than the board's 32 MB ring (about half a second at the ` +
+      'overrun': `stopped by the board: the PC fell more than the board's 64 MB ring (about half a second at the ` +
                  `fastest rate) behind at ${formatRate(s.rate)} (overrun); the link carries up to about ` +
                  `${STREAM_MAX_BYTES / 1e6} MB/s`,
       'client gone': 'stopped by the board: this PC acknowledged nothing for 3 s (a stalled browser or network?)',
