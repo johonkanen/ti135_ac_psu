@@ -10,8 +10,12 @@ use serde_json::{Map, Value, json};
 
 use crate::scope::Scope;
 
-const LOG: &str = "/var/log/psud.log";
+/// the logs kept over starts (the root filesystem's S02bootlog, S90psud)
+const LOGS: &str = "/data/log";
 const LOG_LINES: usize = 200;
+/// of the starts kept, the newest ones shown with the end of what the kernel said
+const STARTS_SHOWN: usize = 3;
+const START_LINES: usize = 120;
 
 fn text(path: &str) -> Option<String> {
     fs::read_to_string(path).ok().map(|t| t.trim().to_string())
@@ -74,11 +78,35 @@ fn network() -> Value {
     json!(interfaces)
 }
 
-fn log_tail() -> Vec<String> {
-    let log = fs::read(LOG).unwrap_or_default();
+fn tail(path: &Path, count: usize) -> Vec<String> {
+    let log = fs::read(path).unwrap_or_default();
     let log = String::from_utf8_lossy(&log);
     let lines: Vec<&str> = log.lines().collect();
-    lines[lines.len().saturating_sub(LOG_LINES)..].iter().map(|l| l.to_string()).collect()
+    lines[lines.len().saturating_sub(count)..].iter().map(|l| l.to_string()).collect()
+}
+
+/// The starts before this one whose kernel messages were still in the memory at the next start (a reset by the
+/// watchdog after a hang, a panic, a reboot): the newest first, each with the end of its messages and whether
+/// it ended in a panic (pstore's dmesg record).
+fn earlier_starts(logs: &Path) -> Value {
+    let mut starts: Vec<_> = fs::read_dir(logs.join("starts"))
+        .map(|d| d.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect())
+        .unwrap_or_default();
+    starts.sort();
+    starts.iter().rev().take(STARTS_SHOWN)
+        .map(|start| {
+            let mut files: Vec<_> = fs::read_dir(start).map(|d| d.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+            files.sort();
+            let named = |prefix: &str| {
+                files.iter().find(|f| f.file_name().is_some_and(|n| n.to_string_lossy().starts_with(prefix)))
+            };
+            json!({
+                "name": start.file_name().map(|n| n.to_string_lossy().into_owned()),
+                "panic": named("dmesg").is_some(),
+                "messages": named("dmesg").or(named("console")).map(|f| tail(f, START_LINES)).unwrap_or_default(),
+            })
+        })
+        .collect()
 }
 
 pub fn state(scope: &Scope, files_dir: &Path) -> Value {
@@ -100,6 +128,8 @@ pub fn state(scope: &Scope, files_dir: &Path) -> Value {
         "fpga_version": format!("{:08x}", scope.fpga.fpga_version()),
         "supply": scope.supply_state(),
         "measurements": scope.scaling.measurements(&scope.fpga),
-        "log": log_tail(),
+        "start_count": text(&format!("{LOGS}/start_count")).and_then(|c| c.parse::<u64>().ok()),
+        "earlier_starts": earlier_starts(Path::new(LOGS)),
+        "log": tail(&Path::new(LOGS).join("psud.log"), LOG_LINES),
     })
 }

@@ -515,3 +515,15 @@ first installation and for looking at a start that fails.
   2026-12-04, so the boot code's write itself has only run in psud's tests). Open: a power cycle, the first start
   from the new golden image.
 
+### 5. A start that failed, looked at without the console
+
+- The kernel's messages in memory that a reset of the processor leaves alone (pstore's ramoops, 1 MB at
+  0x1ee00000, the console and a panic's record): after a watchdog reset following a hang, a panic or a reboot the
+  next start finds what the last one said. A power cycle or an FPGA reload loses it.
+- `S02bootlog` counts the starts and keeps what it finds under /data/log/starts (the last 10); psud's log is on
+  the data partition (/data/log/psud.log, each start marked). The system page shows this start's number, psud's
+  log and the last three kept starts (a panic's opened).
+- Done 2026-12-05, on the card: a reboot kept ("reboot: Restarting system" its last line); a panic forced with
+  sysrq, the watchdog's reset, the card back by itself and the panic's trace on the system page.
+- Not covered: a start that never reaches Linux (the boot loader, U-Boot) and one that ends in a power cycle.
+

@@ -40,6 +40,18 @@
     $('measurements').querySelector('tbody').innerHTML = (s.measurements || [])
       .map(m => `<tr><td>${escape(m.source)}</td><td class="number">${Number(m.value).toFixed(2)}</td>` +
                 `<td>${escape(m.unit)}</td></tr>`).join('');
+    // the starts before this one: redrawn only when they change (the page is read while it refreshes)
+    const starts = s.earlier_starts || [];
+    const key = JSON.stringify(starts.map(e => [e.name, e.messages.length]));
+    $('starts').textContent = `this is start ${s.start_count ?? '?'}` +
+                              `${starts.length ? '' : ' \u00b7 none kept'}`;
+    if ($('start_logs').dataset.key !== key) {
+      $('start_logs').dataset.key = key;
+      $('start_logs').innerHTML = starts.map((e, i) =>
+        `<details${i === 0 && e.panic ? ' open' : ''}><summary>${escape(e.name)}` +
+        `${e.panic ? ' \u00b7 ended in a kernel panic' : ''}</summary>` +
+        `<pre class="log">${escape(e.messages.join('\n'))}</pre></details>`).join('');
+    }
     // the log follows its end unless it has been scrolled up
     const log = $('log');
     const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;

@@ -39,7 +39,8 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
 3. **No rail monitors**: R1301-R1305 are not fitted on this board (no footprints), mux X1/X2/X3/X5 float.
 4. **What still needs JTAG or the console** (2026-12-05): JTAG a blank card and a card that does not start (a
    broken golden image or boot code; both are now written over the network, PLAN.md); the console the first
-   installation of the eMMC and looking at a start that fails. Day to day: SSH (`bringup/card.sh`), the pages,
+   installation of the eMMC and a start that does not reach Linux (what Linux said before a reset is kept and
+   shown on the system page, PLAN.md). Day to day: SSH (`bringup/card.sh`), the pages,
    `bringup/find_card.sh`. And: **JTAG loads disable internal reconfiguration**: after `load.sh` or `flash.sh` the FPGA cannot reconfigure
    itself until a power cycle (Efinix: active mode only; CRESET_N is not on the JTAG header). psud now marks an
    image untried again when its switch does nothing.

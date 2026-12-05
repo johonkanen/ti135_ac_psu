@@ -98,8 +98,18 @@
 
   <section>
     <h2>Log</h2>
-    <p class="note">The end of the PSU daemon's log (/var/log/psud.log, since the card started).</p>
+    <p class="note">The end of the PSU daemon's log (/data/log/psud.log, kept over starts: each begins with its
+      number).</p>
     <pre id="log" class="log"></pre>
+  </section>
+
+  <section>
+    <h2>Earlier starts</h2>
+    <p class="note">What Linux said before it was reset, for the last starts that ended in a reset of the
+      processor (the watchdog after a hang, a panic, a reboot): read from memory at the next start. A power cycle
+      or an FPGA reload leaves nothing.</p>
+    <div id="starts" class="status"></div>
+    <div id="start_logs"></div>
   </section>
 </main>
 <script src="banner.js"></script>

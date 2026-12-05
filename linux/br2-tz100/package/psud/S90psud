@@ -3,7 +3,7 @@
 
 DAEMON=/usr/bin/psud
 PIDFILE=/var/run/psud.pid
-LOG=/var/log/psud.log
+LOG=/data/log/psud.log    # on the data partition, kept over starts (S02bootlog)
 
 case "$1" in
 start)

@@ -1,0 +1,41 @@
+#!/bin/sh
+# The logs kept over starts, on the data partition (/data/log):
+#   start_count           how many times the card has started Linux
+#   starts/start-NNNNNN/  what the kernel had said in the start before this one, if the memory still held it
+#                         (pstore's ramoops, linux.dts: after a watchdog reset, a panic or a reboot): console-*
+#                         its messages to the end, dmesg-* a panic's. The last 10 are kept.
+#   psud.log              the PSU daemon's log (S90psud), psud.log.1 the one before it grew past 512 kB
+# The system page shows them (psud's /system), so a start that failed can be looked at without the console.
+
+LOG=/data/log
+
+case "$1" in
+start)
+	printf "Keeping the logs of the last start: "
+	mkdir -p "$LOG/starts"
+	count=$(( $(cat "$LOG/start_count" 2>/dev/null || echo 0) + 1 ))
+	echo "$count" > "$LOG/start_count"
+	mount -t pstore pstore /sys/fs/pstore 2>/dev/null
+	if [ -n "$(ls /sys/fs/pstore 2>/dev/null)" ]; then
+		kept="$LOG/starts/$(printf 'start-%06d' $((count - 1)))"
+		mkdir -p "$kept"
+		cp /sys/fs/pstore/* "$kept/" 2>/dev/null
+		rm -f /sys/fs/pstore/*
+		echo "start $((count - 1)) kept"
+	else
+		echo "nothing in the memory (start $count)"
+	fi
+	# the last 10
+	ls -d "$LOG"/starts/start-* 2>/dev/null | sort | head -n -10 | while read -r old; do rm -rf "$old"; done
+	if [ "$(stat -c %s "$LOG/psud.log" 2>/dev/null || echo 0)" -gt 524288 ]; then
+		mv "$LOG/psud.log" "$LOG/psud.log.1"
+	fi
+	echo "==== start $count ====" >> "$LOG/psud.log"
+	;;
+stop)
+	;;
+*)
+	echo "usage: $0 {start|stop}"
+	exit 1
+	;;
+esac

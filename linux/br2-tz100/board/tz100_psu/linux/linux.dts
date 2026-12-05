@@ -31,6 +31,17 @@
 			no-map;
 		};
 
+		/* the kernel's messages of this start, read at the next one if the SoC was reset in between (a
+		 * watchdog reset after a hang, a panic, a reboot; not a power cycle or an FPGA reload, which lose
+		 * the memory): pstore's ramoops, rootfs_overlay/etc/init.d/S02bootlog */
+		ramoops@1ee00000 {
+			compatible = "ramoops";
+			reg = <0x1ee00000 0x00100000>;
+			record-size = <0x20000>;
+			console-size = <0x80000>;
+			ecc-size = <16>;
+		};
+
 		/* the contiguous memory area the scope's capture ring comes from: the PSU daemon allocates the ring
 		 * (512 MB: 32 M records of eight int16 channels; 64 MB with an FPGA image of before the scope's
 		 * linked list DMA) from the dma-buf heap of this name and gives the FPGA's DMA the address. 528 MB
