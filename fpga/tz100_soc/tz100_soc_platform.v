@@ -14,7 +14,8 @@
 //     slots 1, 3, 6, 7   (the unified design's SD host, accelerator, SDIO): not here, never accessed
 //   APB slave 0 (0xe8100000, 64 kB): 0x0000..0x7fff the PSU logic's register bus (out to the top level, which
 //               takes it into the PSU logic's 125 MHz domain), 0x8000.. nothing (the scope's DMA was there), the daemon's UIO "psu" maps
-//   Ethernet DMA (gDMA), eMMC host ADMA, the scope's ring writer and the logic's AXI master -> axi_interconnect_v1_1
+//   Ethernet DMA (gDMA), eMMC host ADMA, the scope's ring writer, the logic's AXI master and the measurement log's
+//   ring writer -> axi_interconnect_v1_1
 //   -> the SoC's DDR master port
 //   interrupts: A UART0, B SPI0, C/D GPIO0, E watchdog (hard_soc), Q/R Ethernet DMA (PLIC 17, 18),
 //               U eMMC (PLIC 21), as the unified design
@@ -313,7 +314,34 @@ module tz100_soc_platform (
     output          logic_rvalid,
     output [127:0]  logic_rdata,
     output [1:0]    logic_rresp,
-    output          logic_rlast
+    output          logic_rlast,
+    // the measurement log's AXI master (psu_core's measurement_logger, its ring writer) into the memory port,
+    // through the interconnect, in io_ddrMasters_0_clk's domain
+    input           log_awvalid,
+    input  [31:0]   log_awaddr,
+    input  [7:0]    log_awlen,
+    input  [2:0]    log_awsize,
+    input  [1:0]    log_awburst,
+    input           log_wvalid,
+    input  [127:0]  log_wdata,
+    input  [15:0]   log_wstrb,
+    input           log_wlast,
+    input           log_bready,
+    input           log_arvalid,
+    input  [31:0]   log_araddr,
+    input  [7:0]    log_arlen,
+    input  [2:0]    log_arsize,
+    input  [1:0]    log_arburst,
+    input           log_rready,
+    output          log_awready,
+    output          log_wready,
+    output          log_bvalid,
+    output [1:0]    log_bresp,
+    output          log_arready,
+    output          log_rvalid,
+    output [127:0]  log_rdata,
+    output [1:0]    log_rresp,
+    output          log_rlast
 );
 
 localparam FAMILY = "TITANIUM";   // Topaz has Titanium's fabric (the FIFO and RAM primitives)
@@ -325,11 +353,12 @@ localparam TSE       = 2;
 localparam S_EMMC_HC = 4;
 localparam S_REG_SYS = 5;
 // DDR master interconnect ports
-localparam AXIM_DEV  = 4;
+localparam AXIM_DEV  = 5;
 localparam MTSE      = 0;
 localparam M_EMMC_HC = 1;
 localparam M_SCOPE   = 2;
 localparam M_LOGIC   = 3;   // the top level's AXI master (fpga/source/axi_master)
+localparam M_LOG     = 4;   // the measurement log's ring writer (fpga/source/measurements/measurement_logger)
 localparam ADMA_DATA_WIDTH = 128;
 
 // ---------------------------------------------------------------------------------------------- resets
@@ -625,12 +654,12 @@ axi4_id_seq #(
     .axi_clk        ( io_ddrMasters_0_clk ),
     .axi_rstn       ( ~io_ddrMasters_0_reset ),
     .s_axi_awaddr   ( gAXIM_s_awaddr ),
-    .s_axi_awid     ( {4'h3, 4'h2, 4'h1, 4'h0} ),
+    .s_axi_awid     ( {4'h4, 4'h3, 4'h2, 4'h1, 4'h0} ),
     .s_axi_awlen    ( gAXIM_s_awlen ),
     .s_axi_awvalid  ( gAXIM_s_awvalid ),
     .s_axi_awready  ( gAXIM_s_awready ),
     .s_axi_araddr   ( gAXIM_s_araddr ),
-    .s_axi_arid     ( {4'h3, 4'h2, 4'h1, 4'h0} ),
+    .s_axi_arid     ( {4'h4, 4'h3, 4'h2, 4'h1, 4'h0} ),
     .s_axi_arlen    ( gAXIM_s_arlen ),
     .s_axi_arvalid  ( gAXIM_s_arvalid ),
     .s_axi_arready  ( gAXIM_s_arready ),
@@ -876,6 +905,44 @@ assign gAXIM_s_arcache[M_LOGIC*4 +: 4] = 4'h0;
 assign gAXIM_s_arprot[M_LOGIC*4 +: 4] = 4'h0;
 assign gAXIM_s_arqos[M_LOGIC*4 +: 4] = 4'h0;
 assign gAXIM_s_arregion[M_LOGIC*4 +: 4] = 4'h0;
+
+// ---------------------------------------------------------------------------------------------- the measurement log's AXI master
+// psu_core's measurement log writes its ring through the interconnect's fifth port.
+assign gAXIM_s_awvalid[M_LOG] = log_awvalid;
+assign gAXIM_s_awaddr[M_LOG*32 +: 32] = log_awaddr;
+assign gAXIM_s_awlen[M_LOG*8 +: 8] = log_awlen;
+assign gAXIM_s_awsize[M_LOG*3 +: 3] = log_awsize;
+assign gAXIM_s_awburst[M_LOG*2 +: 2] = log_awburst;
+assign gAXIM_s_wvalid[M_LOG] = log_wvalid;
+assign gAXIM_s_wdata[M_LOG*128 +: 128] = log_wdata;
+assign gAXIM_s_wstrb[M_LOG*16 +: 16] = log_wstrb;
+assign gAXIM_s_wlast[M_LOG] = log_wlast;
+assign gAXIM_s_bready[M_LOG] = log_bready;
+assign gAXIM_s_arvalid[M_LOG] = log_arvalid;
+assign gAXIM_s_araddr[M_LOG*32 +: 32] = log_araddr;
+assign gAXIM_s_arlen[M_LOG*8 +: 8] = log_arlen;
+assign gAXIM_s_arsize[M_LOG*3 +: 3] = log_arsize;
+assign gAXIM_s_arburst[M_LOG*2 +: 2] = log_arburst;
+assign gAXIM_s_rready[M_LOG] = log_rready;
+assign log_awready = gAXIM_s_awready[M_LOG];
+assign log_wready = gAXIM_s_wready[M_LOG];
+assign log_bvalid = gAXIM_s_bvalid[M_LOG];
+assign log_bresp = gAXIM_s_bresp[M_LOG*2 +: 2];
+assign log_arready = gAXIM_s_arready[M_LOG];
+assign log_rvalid = gAXIM_s_rvalid[M_LOG];
+assign log_rdata = gAXIM_s_rdata[M_LOG*128 +: 128];
+assign log_rresp = gAXIM_s_rresp[M_LOG*2 +: 2];
+assign log_rlast = gAXIM_s_rlast[M_LOG];
+assign gAXIM_s_awlock[M_LOG*2 +: 2]   = 2'b00;
+assign gAXIM_s_awcache[M_LOG*4 +: 4] = 4'h0;
+assign gAXIM_s_awprot[M_LOG*4 +: 4] = 4'h0;
+assign gAXIM_s_awqos[M_LOG*4 +: 4] = 4'h0;
+assign gAXIM_s_awregion[M_LOG*4 +: 4] = 4'h0;
+assign gAXIM_s_arlock[M_LOG*2 +: 2]   = 2'b00;
+assign gAXIM_s_arcache[M_LOG*4 +: 4] = 4'h0;
+assign gAXIM_s_arprot[M_LOG*4 +: 4] = 4'h0;
+assign gAXIM_s_arqos[M_LOG*4 +: 4] = 4'h0;
+assign gAXIM_s_arregion[M_LOG*4 +: 4] = 4'h0;
 
 // ---------------------------------------------------------------------------------------------- eMMC
 wire emmc_dev_rst;

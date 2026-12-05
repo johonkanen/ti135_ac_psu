@@ -28,6 +28,7 @@
 --   1360..1371      12      LCD buttons 1 and 2         source/lcd/lcd_display.vhd
 --   1380..1389      10      memory access (AXI master)  psu/memory_access_test.vhd
 --   1390..1393       4      the scope's ring in memory  psu/scope/scope_subsystem.vhd
+--   1400..1407       8      the measurement log         source/measurements/measurement_logger.vhd
 --
 -- The PSU daemon has the same numbers (daemon/src/fpga.rs, capture.rs, programs.rs, update.rs).
 package fpga_registers_pkg is
@@ -61,12 +62,14 @@ package fpga_registers_pkg is
     constant lcd_button_registers       : register_block := (1360, 12);
     constant memory_access_registers    : register_block := (1380, 10);
     constant scope_ring_registers       : register_block := (1390, 4);
+    constant measurement_log_registers  : register_block := (1400, 8);
 
     -- the version block's: the image's commit (psu_core), and the image's capabilities, read by psud: bit 0 the
     -- Ethernet transmit checksum inserter (Linux then leaves the checksums to the FPGA), bit 1 the TCP segmenter
     -- (TSO), bit 2 the control programs' loader (program_loader_registers), bit 3 the scope's DMA with linked
     -- lists (a ring past 64 MB), bit 4 the logic's memory access (memory_access_registers), bit 5 the scope writes its
-    -- ring itself (scope_ring_registers; no DMA). Older images read 0 here.
+    -- ring itself (scope_ring_registers; no DMA), bit 6 the measurement log (measurement_log_registers). Older
+    -- images read 0 here.
     constant version_register          : natural := version_registers.base;
     constant capability_register       : natural := version_registers.base + 1;
 
@@ -76,7 +79,7 @@ package fpga_registers_pkg is
         dhb_control_registers, dhb_protection_registers, output_bridge_registers,
         observer_registers, output_control_registers, waveform_registers, program_loader_registers, input_boost_registers,
         lcd_registers, touch_registers, version_registers, sequencer_registers,
-        lcd_button_registers, memory_access_registers, scope_ring_registers);
+        lcd_button_registers, memory_access_registers, scope_ring_registers, measurement_log_registers);
 
     -- the blocks' names, in all_register_blocks' order, for messages
     function register_block_name(index : natural) return string;

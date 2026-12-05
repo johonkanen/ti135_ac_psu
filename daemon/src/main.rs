@@ -19,6 +19,7 @@ mod bus;
 mod capture;
 mod config;
 mod fpga;
+mod measurement_log;
 mod panel;
 mod programs;
 mod rauc;
@@ -152,6 +153,18 @@ async fn main() {
         update.switch();
     }
 
+    // the measurement log after the scope's ring, which comes first in the memory the FPGA may write
+    let log = if o.sim {
+        None
+    } else {
+        match measurement_log::MeasurementLog::start(bus.clone()) {
+            Ok(log) => log.map(Arc::new),
+            Err(e) => {
+                eprintln!("psud: no measurement log: {e}");
+                None
+            }
+        }
+    };
     let scope = scope::Scope::new(Fpga::new(bus), capture, o.files_dir.join(".scope_settings.json"));
     // the control programs: the uploaded ones or those of this Linux, before anything runs them
     let programs = Arc::new(programs::Loaded::new(&o.files_dir, &o.web_dir));
@@ -161,7 +174,7 @@ async fn main() {
         .start();
 
     let web = web::router(web::Web {
-        scope: scope.clone(), update, rauc, web_dir: o.web_dir.clone(), files_dir: o.files_dir, programs,
+        scope: scope.clone(), update, rauc, web_dir: o.web_dir.clone(), files_dir: o.files_dir, programs, log,
     });
     let http = tokio::net::TcpListener::bind(&o.http).await.unwrap_or_else(|e| {
         eprintln!("psud: {}: {e}", o.http);

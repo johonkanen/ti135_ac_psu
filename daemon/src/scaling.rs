@@ -166,6 +166,15 @@ impl Scaling {
             .collect()
     }
 
+    /// the scaler's channels as the measurement log has them: [{"channel", "source", "unit", "sign"}], the sign
+    /// the scaler's values take to be in the pages' (the table's) signs
+    pub fn channels(&self) -> Value {
+        let table = self.table();
+        SCALER.iter()
+            .map(|&(channel, name, sign)| json!({"channel": channel, "source": name, "unit": table[name]["unit"], "sign": sign}))
+            .collect()
+    }
+
     /// the table into the FPGA's scaler
     pub fn apply(&self, fpga: &Fpga) {
         for (channel, name, sign) in SCALER {

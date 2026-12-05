@@ -67,6 +67,9 @@ entity psu_core is
         ;axi_reset     : in std_logic
         ;scope_axi_out : out axi_master_out_record
         ;scope_axi_in  : in axi_master_in_record
+        -- the measurement log's AXI4 master into the memory port (axi_master_pkg), in axi_clock's domain
+        ;log_axi_out   : out axi_master_out_record
+        ;log_axi_in    : in axi_master_in_record
         -- for the scope's status source
         ;status_in   : in std_logic_vector(15 downto 0)
         -- the logic's access to the SoC's memory (axi_master_pkg), in clock's domain
@@ -124,6 +127,7 @@ architecture rtl of psu_core is
     signal touch_stop           : boolean;
     signal bus_from_sequencer   : fpga_interconnect_record := init_fpga_interconnect;
     signal bus_from_memory      : fpga_interconnect_record := init_fpga_interconnect;
+    signal bus_from_log         : fpga_interconnect_record := init_fpga_interconnect;
     signal bus_from_update      : fpga_interconnect_record := init_fpga_interconnect;
     signal gates_all_on, boost_at_reference : boolean;
     signal sequencer_in       : supply_sequencer_in_record := supply_sequencer_in_init;
@@ -284,7 +288,8 @@ begin
                        and bus_from_protection and bus_from_output and bus_from_output_control
                        and bus_from_waveform and bus_from_boost
                        and bus_from_lcd and bus_from_touch and bus_from_version
-                       and bus_from_sequencer and bus_from_update and bus_from_memory;
+                       and bus_from_sequencer and bus_from_update and bus_from_memory
+                       and bus_from_log;
 ------------------------------------------------------------------------
     u_scope : entity work.scope_subsystem
     generic map(g_first_address => g_ring_first_address, g_last_address => g_ring_last_address)
@@ -339,6 +344,21 @@ begin
         ,bus_out        => bus_from_scaler
         ,measurements   => to_scaler
         ,scaled         => scaled
+    );
+
+    -- every scaled measurement as it comes, into a ring in the SoC's memory the software gives (registers 1400..)
+    u_measurement_logger : entity work.measurement_logger
+    generic map(g_base_address => measurement_log_registers.base, g_channels => scaler_channels,
+                g_first_address => g_ring_first_address, g_last_address => g_ring_last_address)
+    port map(
+        clock          => clock
+        ,bus_in        => bus_to_slaves
+        ,bus_out       => bus_from_log
+        ,scaled        => scaled
+        ,axi_clock     => axi_clock
+        ,axi_reset     => axi_reset
+        ,axi_out       => log_axi_out
+        ,axi_in        => log_axi_in
     );
 
     dhb_controller_in <= (run => dhb_running);
@@ -446,7 +466,7 @@ u_lcd : entity work.lcd_display
             connect_read_only_data_to_address(bus_to_slaves, bus_from_version, version_register,
                 std_logic_vector(to_unsigned(build_git_dirty * 8, 4)) & std_logic_vector(to_unsigned(build_git_hash, 28)));
             -- register 1336, the capabilities (fpga_registers_pkg)
-            connect_read_only_data_to_address(bus_to_slaves, bus_from_version, capability_register, x"0000003F");
+            connect_read_only_data_to_address(bus_to_slaves, bus_from_version, capability_register, x"0000007F");
         end if;
     end process;
 

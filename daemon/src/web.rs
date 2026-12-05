@@ -4,6 +4,11 @@
 //!
 //! A page is looked up in the files directory first (uploaded, writable), then in the web directory (the pages
 //! of the root filesystem); name.gz stands for name, sent gzip encoded (the pages upload their files gzipped).
+//!
+//! /measurements/log serves the measurement log (measurement_log.rs): ?from=N the binary records from record N
+//! (or the oldest the ring still holds), their first number in X-Log-First and the next one to ask for in
+//! X-Log-Next, the records written so far in X-Log-Written; /measurements/log/status its state, the clocks with
+//! the time they were read at and the channels' names, units and signs.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,7 +17,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Path as UrlPath, Request, State};
+use axum::extract::{Path as UrlPath, Query, Request, State};
 use axum::middleware::{self, Next};
 use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
@@ -40,6 +45,8 @@ pub struct Web {
     pub files_dir: PathBuf,
     /// the control programs the FPGA's processor runs (programs.rs)
     pub programs: Arc<crate::programs::Loaded>,
+    /// the FPGA's measurement log, when the image has one (measurement_log.rs)
+    pub log: Option<Arc<crate::measurement_log::MeasurementLog>>,
 }
 
 pub fn router(web: Web) -> Router {
@@ -50,6 +57,8 @@ pub fn router(web: Web) -> Router {
         .route("/update", get(update_state).post(update_upload))
         .route("/scaling", get(scaling).post(set_scaling))
         .route("/system", get(system))
+        .route("/measurements/log", get(measurement_log))
+        .route("/measurements/log/status", get(measurement_log_status))
         .route("/programs", get(programs).post(upload_programs).delete(remove_programs))
         .fallback(get(page))
         .layer(middleware::from_fn_with_state(web.clone(), network_works))
@@ -195,6 +204,68 @@ async fn delete_file(State(web): State<Web>, UrlPath(name): UrlPath<String>) -> 
 async fn system(State(web): State<Web>) -> Response {
     let (scope, files_dir) = (web.scope.clone(), web.files_dir.clone());
     match tokio::task::spawn_blocking(move || crate::system::state(&scope, &files_dir)).await {
+        Ok(state) => reply(StatusCode::OK, state),
+        Err(e) => failed(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+// ------------------------------------------------------------------------------------------------- /measurements/log
+
+/// The measurement log's records from ?from= (0 when not given): application/octet-stream, 16 bytes a record.
+async fn measurement_log(State(web): State<Web>, Query(query): Query<std::collections::HashMap<String, String>>)
+    -> Response
+{
+    let Some(log) = web.log.clone() else {
+        return failed(StatusCode::NOT_FOUND, "no measurement log in this FPGA image");
+    };
+    let from = match query.get("from").map(|f| f.parse::<u64>()) {
+        None => 0,
+        Some(Ok(from)) => from,
+        Some(Err(_)) => return failed(StatusCode::BAD_REQUEST, "from: a record's number"),
+    };
+    match tokio::task::spawn_blocking(move || log.read(from)).await {
+        Ok((first, written, bytes)) => {
+            let next = first + (bytes.len() / crate::measurement_log::RECORD_BYTES) as u64;
+            (
+                StatusCode::OK,
+                [
+                    (header::CONTENT_TYPE, "application/octet-stream".to_string()),
+                    (header::HeaderName::from_static("x-log-first"), first.to_string()),
+                    (header::HeaderName::from_static("x-log-next"), next.to_string()),
+                    (header::HeaderName::from_static("x-log-written"), written.to_string()),
+                ],
+                bytes,
+            ).into_response()
+        }
+        Err(e) => failed(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+async fn measurement_log_status(State(web): State<Web>) -> Response {
+    let Some(log) = web.log.clone() else {
+        return failed(StatusCode::NOT_FOUND, "no measurement log in this FPGA image");
+    };
+    let scope = web.scope.clone();
+    let result = tokio::task::spawn_blocking(move || {
+        let status = log.status();
+        let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64())
+            .unwrap_or(0.0);
+        json!({
+            "ok": true,
+            "ring_records": log.ring_records(),
+            "record_bytes": crate::measurement_log::RECORD_BYTES,
+            "ready": status.ready,
+            "refused": status.refused,
+            "memory_errors": status.errors,
+            "written": status.written,
+            "dropped": status.dropped,
+            "clock_hz": crate::measurement_log::CLOCK_HZ,
+            "clocks": status.clocks,
+            "time": time,
+            "channels": scope.scaling.channels(),
+        })
+    }).await;
+    match result {
         Ok(state) => reply(StatusCode::OK, state),
         Err(e) => failed(StatusCode::INTERNAL_SERVER_ERROR, e),
     }

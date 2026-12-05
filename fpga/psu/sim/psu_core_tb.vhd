@@ -138,6 +138,9 @@ begin
         pins_in => pins_in, pins_out => pins_out, axi_clock => clock_200, axi_reset => '0', scope_axi_out => open,
         scope_axi_in => (awready => '1', wready => '1', bvalid => '1', bresp => "00", arready => '0', rvalid => '0',
                          rdata => (others => '0'), rresp => "00", rlast => '0'),
+        log_axi_out => open,
+        log_axi_in => (awready => '1', wready => '1', bvalid => '1', bresp => "00", arready => '0', rvalid => '0',
+                       rdata => (others => '0'), rresp => "00", rlast => '0'),
         status_in => (others => '0'), memory_request => open, memory_response => init_memory_response);
     pins_in <= (adc => (sec_sdo => '0', pri_sdo => '0', sdm_data => "000"), touch_dout => '0', cfg => (error => '0'));
     gates(0) <= pins_out.dhb_primary.high;    gates(1) <= pins_out.dhb_primary.low;

@@ -66,6 +66,8 @@ SOURCES = [
     "../source/measurements/measurement_scaler_pkg.vhd",
     "../source/measurements/scaler_channels_pkg.vhd",
     "../source/measurements/measurement_scaler.vhd",
+    "../source/measurements/measurement_logger_pkg.vhd",
+    "../source/measurements/measurement_logger.vhd",
     "../source/control/pi_controller_pkg.vhd",
     "../source/control/pi_controller.vhd",
     "../source/dhb/dhb_modulator_pkg.vhd",

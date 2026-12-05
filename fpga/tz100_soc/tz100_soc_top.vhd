@@ -19,6 +19,8 @@ library ieee;
 --                     domain, across to the PSU logic's 125 MHz (apb_cdc)
 --   the scope         psu_core's ring writer straight into the capture ring in DDR (a master of the platform's
 --                     memory interconnect)
+--   the measurement   psu_core's measurement log, every scaled measurement into its own ring in DDR (another
+--   log               master of the interconnect)
 --   Ethernet          the transmit path between the platform's DMA and its MAC (eth_tx_path: TCP segmentation,
 --                     the checksums)
 --   the pins          psu_core's by what they are (psu_core_pkg) put on the card's nets here, which are the power
@@ -589,7 +591,33 @@ architecture rtl of tz100_soc_top is
             logic_rvalid                       : out std_logic;
             logic_rdata                        : out std_logic_vector(127 downto 0);
             logic_rresp                        : out std_logic_vector(1 downto 0);
-            logic_rlast                        : out std_logic
+            logic_rlast                        : out std_logic;
+            -- the measurement log's AXI master (psu_core's), in io_ddrMasters_0_clk's domain
+            log_awvalid                        : in  std_logic;
+            log_awaddr                         : in  std_logic_vector(31 downto 0);
+            log_awlen                          : in  std_logic_vector(7 downto 0);
+            log_awsize                         : in  std_logic_vector(2 downto 0);
+            log_awburst                        : in  std_logic_vector(1 downto 0);
+            log_wvalid                         : in  std_logic;
+            log_wdata                          : in  std_logic_vector(127 downto 0);
+            log_wstrb                          : in  std_logic_vector(15 downto 0);
+            log_wlast                          : in  std_logic;
+            log_bready                         : in  std_logic;
+            log_arvalid                        : in  std_logic;
+            log_araddr                         : in  std_logic_vector(31 downto 0);
+            log_arlen                          : in  std_logic_vector(7 downto 0);
+            log_arsize                         : in  std_logic_vector(2 downto 0);
+            log_arburst                        : in  std_logic_vector(1 downto 0);
+            log_rready                         : in  std_logic;
+            log_awready                        : out std_logic;
+            log_wready                         : out std_logic;
+            log_bvalid                         : out std_logic;
+            log_bresp                          : out std_logic_vector(1 downto 0);
+            log_arready                        : out std_logic;
+            log_rvalid                         : out std_logic;
+            log_rdata                          : out std_logic_vector(127 downto 0);
+            log_rresp                          : out std_logic_vector(1 downto 0);
+            log_rlast                          : out std_logic
         );
     end component;
 
@@ -604,6 +632,8 @@ architecture rtl of tz100_soc_top is
 
     signal scope_axi_out : axi_master_out_record;   -- the scope's ring writer, in io_ddrMasters_0_clk's domain
     signal scope_axi_in  : axi_master_in_record;
+    signal log_axi_out   : axi_master_out_record;   -- the measurement log's ring writer, in io_ddrMasters_0_clk's domain
+    signal log_axi_in    : axi_master_in_record;
     signal status       : std_logic_vector(15 downto 0);
     signal eth_reset_n  : std_logic;
 
@@ -907,7 +937,32 @@ begin
             logic_rvalid    => logic_axi_in.rvalid,
             logic_rdata     => logic_axi_in.rdata,
             logic_rresp     => logic_axi_in.rresp,
-            logic_rlast     => logic_axi_in.rlast
+            logic_rlast     => logic_axi_in.rlast,
+            log_awvalid     => log_axi_out.awvalid,
+            log_awaddr      => log_axi_out.awaddr,
+            log_awlen       => log_axi_out.awlen,
+            log_awsize      => log_axi_out.awsize,
+            log_awburst     => log_axi_out.awburst,
+            log_wvalid      => log_axi_out.wvalid,
+            log_wdata       => log_axi_out.wdata,
+            log_wstrb       => log_axi_out.wstrb,
+            log_wlast       => log_axi_out.wlast,
+            log_bready      => log_axi_out.bready,
+            log_arvalid     => log_axi_out.arvalid,
+            log_araddr      => log_axi_out.araddr,
+            log_arlen       => log_axi_out.arlen,
+            log_arsize      => log_axi_out.arsize,
+            log_arburst     => log_axi_out.arburst,
+            log_rready      => log_axi_out.rready,
+            log_awready     => log_axi_in.awready,
+            log_wready      => log_axi_in.wready,
+            log_bvalid      => log_axi_in.bvalid,
+            log_bresp       => log_axi_in.bresp,
+            log_arready     => log_axi_in.arready,
+            log_rvalid      => log_axi_in.rvalid,
+            log_rdata       => log_axi_in.rdata,
+            log_rresp       => log_axi_in.rresp,
+            log_rlast       => log_axi_in.rlast
         );
 
     -- the PSU logic's access to the SoC's memory: its requests across to the memory port's clock, and the AXI
@@ -980,6 +1035,8 @@ begin
             ,axi_reset        => io_ddrMasters_0_reset
             ,scope_axi_out    => scope_axi_out
             ,scope_axi_in     => scope_axi_in
+            ,log_axi_out      => log_axi_out
+            ,log_axi_in       => log_axi_in
             ,status_in        => status
             ,memory_request   => memory_request
             ,memory_response  => memory_response
