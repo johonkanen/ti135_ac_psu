@@ -8,6 +8,7 @@ library ieee;
     use work.build_info_pkg.all;
     use work.dhb_modulator_pkg.all;
     use work.fixed_format_pkg.all;
+    use work.measurement_scaler_pkg.all;
     use work.scaler_channels_pkg.all;
     use work.boost_step_pkg.all;
 
@@ -103,11 +104,9 @@ architecture rtl of psu_core is
     signal sec_positions, pri_positions : scope_sample_array(0 to 7);
     signal measurements       : fixed_array(0 to 25);
     signal measurements_ready : std_logic_vector(0 to 25);
-    signal scaled             : fixed_array(0 to scaler_channels - 1);
+    signal scaled             : scaled_measurements_record(values(0 to scaler_channels - 1));
     signal scaler_raw         : fixed_array(0 to scaler_channels - 1);
     signal scaler_ready       : std_logic_vector(0 to scaler_channels - 1);
-    signal scaled_ready       : boolean;
-    signal scaled_channel     : natural range 0 to scaler_channels - 1;
     signal bus_from_scaler    : fpga_interconnect_record := init_fpga_interconnect;
     signal bus_from_dhb_control : fpga_interconnect_record := init_fpga_interconnect;
     signal dhb_phase_command    : dhb_phase;
@@ -259,8 +258,6 @@ begin
         ,raw            => scaler_raw
         ,ready          => scaler_ready
         ,scaled         => scaled
-        ,scaled_ready   => scaled_ready
-        ,scaled_channel => scaled_channel
     );
 
     u_dhb_control : entity work.dhb_voltage_controller
@@ -270,8 +267,6 @@ begin
         ,bus_in         => bus_to_slaves
         ,bus_out        => bus_from_dhb_control
         ,scaled         => scaled
-        ,scaled_ready   => scaled_ready
-        ,scaled_channel => scaled_channel
         ,run            => dhb_running
         ,phase          => dhb_phase_command
         ,secondary_voltage => dhb_secondary_filtered
@@ -285,8 +280,6 @@ begin
         ,bus_in         => bus_to_slaves
         ,bus_out        => bus_from_protection
         ,scaled         => scaled
-        ,scaled_ready   => scaled_ready
-        ,scaled_channel => scaled_channel
         ,trip           => dhb_trip
         ,clear_in       => seq_clear_trip
     );
@@ -358,8 +351,6 @@ begin
         ,bus_in         => bus_to_slaves
         ,bus_out        => bus_from_boost
         ,scaled         => scaled
-        ,scaled_ready   => scaled_ready
-        ,scaled_channel => scaled_channel
         ,trip           => dhb_trip
         ,inhibit        => boost_inhibit
         ,running_out    => boost_running
@@ -482,8 +473,6 @@ begin
         ,bus_in         => bus_to_slaves
         ,bus_out        => bus_from_output_control
         ,scaled         => scaled
-        ,scaled_ready   => scaled_ready
-        ,scaled_channel => scaled_channel
         ,run            => output_running
         ,u              => output_reference
         ,closed_loop    => closed_loop

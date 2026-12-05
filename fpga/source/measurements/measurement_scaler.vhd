@@ -6,6 +6,7 @@ library ieee;
     use work.fixed_dsp_pkg.all;
     use work.dual_port_ram_pkg.all;
     use work.fixed_format_pkg.all;
+    use work.measurement_scaler_pkg.all;
 
 -- One scaler for all the ADC measurements: a channel's raw ADC counts to fixed point (32 bit,
 -- 20 fractional bits, fixed_format_pkg) as
@@ -48,9 +49,7 @@ entity measurement_scaler is
         raw            : in fixed_array(0 to g_channels-1);
         ready          : in std_logic_vector(0 to g_channels-1);
         -- the scaled values, each updated in turn, and a strobe with the channel updated
-        scaled         : out fixed_array(0 to g_channels-1);
-        scaled_ready   : out boolean;
-        scaled_channel : out natural range 0 to g_channels-1
+        scaled         : out scaled_measurements_record(values(0 to g_channels-1))
     );
 end entity measurement_scaler;
 
@@ -102,7 +101,7 @@ architecture rtl of measurement_scaler is
 
 begin
 
-    scaled <= scaled_r;
+    scaled.values <= scaled_r;
 
     u_slopes : entity work.dual_port_ram
     generic map(g_dpram_subtype => ram_subtype, g_ram_init_values => ram_zeros, g_output_register => false)
@@ -172,11 +171,11 @@ begin
             dsp_channels <= ram_channels(2) & dsp_channels(1 to dsp_latency);
 
             -- the result to its channel
-            scaled_ready <= false;
+            scaled.ready <= false;
             if dsp_out.ready_with_1 = '1' then
                 scaled_r(dsp_channels(dsp_latency + 1)) <= to_scaled(dsp_out.result);
-                scaled_channel <= dsp_channels(dsp_latency + 1);
-                scaled_ready   <= true;
+                scaled.channel <= dsp_channels(dsp_latency + 1);
+                scaled.ready   <= true;
             end if;
         end if;
     end process;

@@ -52,6 +52,7 @@ SOURCES = [
     "../source/hVHDL_memory_library/vhdl2008/arch_rtl_dp_ram_w_configurable_records.vhd",
     "../source/hVHDL_memory_library/vhdl2008/sdp_ram_w_configurable_records.vhd",
     "../source/measurements/fixed_format_pkg.vhd",
+    "../source/measurements/measurement_scaler_pkg.vhd",
     "../source/measurements/scaler_channels_pkg.vhd",
     "../source/measurements/measurement_scaler.vhd",
     "../source/control/pi_controller_pkg.vhd",

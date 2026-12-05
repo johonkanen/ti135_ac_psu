@@ -8,6 +8,7 @@ context vunit_lib.vunit_context;
 
     use work.fpga_interconnect_pkg.all;
     use work.fixed_format_pkg.all;
+    use work.measurement_scaler_pkg.all;
     use work.dhb_modulator_pkg.all;
     use work.scaler_channels_pkg.all;
     use work.scope_pkg.all;
@@ -53,6 +54,7 @@ architecture vunit_simulation of input_boost_control_tb is
     signal scaled : fixed_array(0 to scaler_channels - 1) := (others => fixed_zero);
     signal scaled_ready : boolean := false;
     signal scaled_channel : natural range 0 to scaler_channels - 1 := 0;
+    signal scaled_record  : scaled_measurements_record(values(0 to scaler_channels - 1));   -- the scaler's output as the entities take it
     signal trip, inhibit : boolean := false;
     signal running : boolean;
     signal start_in : boolean := false;     -- supply_sequencer's start
@@ -90,6 +92,8 @@ architecture vunit_simulation of input_boost_control_tb is
 
 begin
 
+    scaled_record <= (values => scaled, ready => scaled_ready, channel => scaled_channel);
+
     -- the step's records by the names the checks use
     b_request <= b_step.request;  b_reset <= b_step.reset;  b_v_sum <= b_step.v_sum;  b_count <= b_step.count;
     b_v_ref <= b_step.v_ref;  b_ramp <= b_step.ramp;  b_d_half <= b_step.d_half;
@@ -101,13 +105,13 @@ begin
 
     dut : entity work.input_boost_control
     generic map(g_base_address => base)
-    port map(clock, bus_in, bus_from_boost, scaled, scaled_ready, scaled_channel, trip, inhibit, running,
+    port map(clock, bus_in, bus_from_boost, scaled_record, trip, inhibit, running,
              start_in, at_reference, leg1, leg2, b_step, b_result, probe);
 
     core : entity work.output_control_processor
     generic map(g_observer_address => 1160, g_control_address => 1180,
                 g_current_channel => scaled_iac_out_sampled, g_voltage_channel => scaled_vfilt_out)
-    port map(clock, bus_in, bus_from_core, scaled, scaled_ready, scaled_channel,
+    port map(clock, bus_in, bus_from_core, scaled_record,
              run => false, u => fixed_zero, closed_loop => false, v_ref => fixed_zero, period_start => false,
              u_ref => u_ref, ready => control_ready, observer_probes => observer_probes,
              control_probes => control_probes,

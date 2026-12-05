@@ -4,6 +4,7 @@ library ieee;
 
     use work.fpga_interconnect_pkg.all;
     use work.fixed_format_pkg.all;
+    use work.measurement_scaler_pkg.all;
 
 -- The DHB's trips, on the scaled measurements as the measurement scaler gives them:
 --
@@ -39,9 +40,7 @@ entity dhb_protection is
         clock          : in std_logic;
         bus_in         : in fpga_interconnect_record;
         bus_out        : out fpga_interconnect_record;
-        scaled         : in fixed_array;
-        scaled_ready   : in boolean;
-        scaled_channel : in natural;
+        scaled         : in scaled_measurements_record;
         trip           : out boolean;
         -- a clock's pulse: the trips cleared, as the register's (the supply sequencer)
         clear_in       : in boolean := false
@@ -81,10 +80,10 @@ begin
             connect_data_to_address(bus_in, bus_out, g_base_address + 5, readings_r);
             connect_data_to_address(bus_in, bus_out, g_base_address + 6, current_readings_r);
 
-            if scaled_ready then
-                value := scaled(scaled_channel);
+            if scaled.ready then
+                value := scaled.values(scaled.channel);
                 -- each current's readings over the limit in a row; enough of them trip
-                if scaled_channel = g_current_channel then
+                if scaled.channel = g_current_channel then
                     if abs(resize(value, fixed_wordlength + 1)) <= resize(signed(current_limit_r), fixed_wordlength + 1) then
                         dhb_over <= 0;
                     elsif dhb_over < 255 then
@@ -95,7 +94,7 @@ begin
                         end if;
                     end if;
                 end if;
-                if scaled_channel = g_output_current_channel then
+                if scaled.channel = g_output_current_channel then
                     if abs(resize(value, fixed_wordlength + 1)) <= resize(signed(current_limit_r), fixed_wordlength + 1) then
                         output_over <= 0;
                     elsif output_over < 255 then
@@ -107,7 +106,7 @@ begin
                     end if;
                 end if;
                 -- each DC link's readings over the limit in a row; enough of them trip
-                if scaled_channel = g_primary_channel then
+                if scaled.channel = g_primary_channel then
                     if value <= signed(voltage_limit_r) then
                         primary_over <= 0;
                     elsif primary_over < 255 then
@@ -118,7 +117,7 @@ begin
                         end if;
                     end if;
                 end if;
-                if scaled_channel = g_secondary_channel then
+                if scaled.channel = g_secondary_channel then
                     if value <= signed(voltage_limit_r) then
                         secondary_over <= 0;
                     elsif secondary_over < 255 then

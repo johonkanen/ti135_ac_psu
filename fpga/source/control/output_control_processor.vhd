@@ -4,6 +4,7 @@ library ieee;
 
     use work.fpga_interconnect_pkg.all;
     use work.fixed_format_pkg.all;
+    use work.measurement_scaler_pkg.all;
     use work.output_observer_pkg.all;
     use work.output_voltage_control_pkg.all;
     use work.output_bridge_pkg.all;
@@ -89,9 +90,7 @@ entity output_control_processor is
         bus_in         : in fpga_interconnect_record;
         bus_out        : out fpga_interconnect_record;
         -- from measurement_scaler
-        scaled         : in fixed_array;
-        scaled_ready   : in boolean;
-        scaled_channel : in natural;
+        scaled         : in scaled_measurements_record;
         -- the bridge running, the voltage reference it applies now
         run            : in boolean;
         u              : in fixed_number;
@@ -484,15 +483,15 @@ begin
 
             -- the readings, summed for the step; the step at the sampled current's arrival, its
             -- inputs kept until the core is free
-            if scaled_ready and scaled_channel = g_voltage_channel then
+            if scaled.ready and scaled.channel = g_voltage_channel then
                 if reading_count < max_readings then
-                    reading_sum   <= reading_sum + scaled(g_voltage_channel);
+                    reading_sum   <= reading_sum + scaled.values(g_voltage_channel);
                     reading_count <= reading_count + 1;
                 end if;
             end if;
-            if scaled_ready and scaled_channel = g_current_channel then
+            if scaled.ready and scaled.channel = g_current_channel then
                 step_pending  <= true;
-                step_current  <= scaled(g_current_channel);
+                step_current  <= scaled.values(g_current_channel);
                 step_sum      <= reading_sum;
                 step_count    <= reading_count;
                 step_u        <= u;

@@ -5,6 +5,7 @@ library ieee;
     use work.fpga_interconnect_pkg.all;
     use work.fixed_dsp_pkg.all;
     use work.fixed_format_pkg.all;
+    use work.measurement_scaler_pkg.all;
     use work.pi_controller_pkg.all;
     use work.dhb_modulator_pkg.all;
 
@@ -51,9 +52,7 @@ entity dhb_voltage_controller is
         bus_in         : in fpga_interconnect_record;
         bus_out        : out fpga_interconnect_record;
         -- from measurement_scaler
-        scaled         : in fixed_array;
-        scaled_ready   : in boolean;
-        scaled_channel : in natural;
+        scaled         : in scaled_measurements_record;
         -- the bridge running: the controller acts only then
         run            : in boolean := true;
         -- to dhb_bridge
@@ -147,16 +146,16 @@ begin
                 n := to_integer(unsigned(filter_r));
             end if;
             secondary_new := secondary_filtered;
-            if scaled_ready and scaled_channel = g_primary_channel then
-                primary_filtered <= low_pass(primary_filtered, scaled(g_primary_channel), n);
+            if scaled.ready and scaled.channel = g_primary_channel then
+                primary_filtered <= low_pass(primary_filtered, scaled.values(g_primary_channel), n);
             end if;
-            if scaled_ready and scaled_channel = g_secondary_channel then
-                secondary_new      := low_pass(secondary_filtered, scaled(g_secondary_channel), n);
+            if scaled.ready and scaled.channel = g_secondary_channel then
+                secondary_new      := low_pass(secondary_filtered, scaled.values(g_secondary_channel), n);
                 secondary_filtered <= secondary_new;
             end if;
 
             -- a new secondary voltage: an update
-            pi_in.request     <= enable_r(0) = '1' and run and scaled_ready and scaled_channel = g_secondary_channel;
+            pi_in.request     <= enable_r(0) = '1' and run and scaled.ready and scaled.channel = g_secondary_channel;
             pi_in.reset       <= enable_r(0) = '0' or not run;
             pi_in.reference   <= primary_filtered;
             pi_in.measurement <= secondary_new;

@@ -8,6 +8,7 @@ context vunit_lib.vunit_context;
 
     use work.fpga_interconnect_pkg.all;
     use work.fixed_format_pkg.all;
+    use work.measurement_scaler_pkg.all;
 
 -- measurement_scaler with the board's calibrations: the conversion against value =
 -- (counts - zero) / per_unit in reals, every channel ready in the same clock scaled one after
@@ -31,6 +32,7 @@ architecture vunit_simulation of measurement_scaler_tb is
     signal scaled         : fixed_array(0 to channels-1);
     signal scaled_ready   : boolean;
     signal scaled_channel : natural range 0 to channels-1;
+    signal scaled_record  : scaled_measurements_record(values(0 to channels-1));   -- the scaler's output as the entities take it
 
     -- the calibration of each channel: value = (counts - zero) / per_unit
     type calibration is record
@@ -60,11 +62,15 @@ architecture vunit_simulation of measurement_scaler_tb is
 
 begin
 
+    scaled         <= scaled_record.values;
+    scaled_ready   <= scaled_record.ready;
+    scaled_channel <= scaled_record.channel;
+
     clock <= not clock after 4 ns;
 
     dut : entity work.measurement_scaler
     generic map(g_base_address => base, g_channels => channels)
-    port map(clock, bus_in, bus_out, raw, ready, scaled, scaled_ready, scaled_channel);
+    port map(clock, bus_in, bus_out, raw, ready, scaled_record);
 
     watch : process(clock)
     begin

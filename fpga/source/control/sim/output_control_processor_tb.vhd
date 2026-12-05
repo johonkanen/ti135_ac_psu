@@ -9,6 +9,7 @@ context vunit_lib.vunit_context;
 
     use work.fpga_interconnect_pkg.all;
     use work.fixed_format_pkg.all;
+    use work.measurement_scaler_pkg.all;
     use work.output_bridge_pkg.all;
     use work.output_observer_pkg.all;
     use work.output_voltage_control_pkg.all;
@@ -60,6 +61,7 @@ architecture vunit_simulation of output_control_processor_tb is
     signal scaled         : fixed_array(0 to 5) := (others => fixed_zero);
     signal scaled_ready   : boolean := false;
     signal scaled_channel : natural range 0 to 5 := 0;
+    signal scaled_record  : scaled_measurements_record(values(0 to 5));   -- the scaler's output as the entities take it
     signal bridge_on      : boolean := false;
     signal u              : fixed_number := fixed_zero;
     signal closed_loop    : boolean := false;
@@ -72,6 +74,8 @@ architecture vunit_simulation of output_control_processor_tb is
 
 begin
 
+    scaled_record <= (values => scaled, ready => scaled_ready, channel => scaled_channel);
+
     clock <= not clock after 4 ns;
 
 
@@ -79,7 +83,7 @@ begin
     generic map(g_observer_address => observer_base, g_control_address => control_base,
                 g_loader_address => loader_base,
                 g_current_channel => current_channel, g_voltage_channel => voltage_channel)
-    port map(clock, bus_in, bus_out, scaled, scaled_ready, scaled_channel, bridge_on, u,
+    port map(clock, bus_in, bus_out, scaled_record, bridge_on, u,
              closed_loop, v_ref, period_start, u_ref, ready, observer_probes, control_probes);
 
 

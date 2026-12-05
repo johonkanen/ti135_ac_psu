@@ -4,6 +4,7 @@ library ieee;
 
     use work.fpga_interconnect_pkg.all;
     use work.fixed_format_pkg.all;
+    use work.measurement_scaler_pkg.all;
     use work.dhb_modulator_pkg.all;
     use work.output_bridge_pkg.all;
     use work.output_control_program_pkg.boost_max_readings;
@@ -87,9 +88,7 @@ entity input_boost_control is
         bus_in         : in fpga_interconnect_record;
         bus_out        : out fpga_interconnect_record;
         -- from measurement_scaler
-        scaled         : in fixed_array;
-        scaled_ready   : in boolean;
-        scaled_channel : in natural;
+        scaled         : in scaled_measurements_record;
         trip           : in boolean;
         inhibit        : in boolean;      -- the face panel's STOP: no boost meanwhile
         running_out    : out boolean;
@@ -223,23 +222,23 @@ begin
             connect_data_to_address(bus_in, bus_out, g_base_address + 19, alpha_r);
 
             -- the measurements as they come, the link's summed for the period
-            if scaled_ready and scaled_channel = scaled_vdc_in then
-                v_dc <= scaled(scaled_vdc_in);
-                if scaled(scaled_vdc_in) <= signed(limit_r) then
+            if scaled.ready and scaled.channel = scaled_vdc_in then
+                v_dc <= scaled.values(scaled_vdc_in);
+                if scaled.values(scaled_vdc_in) <= signed(limit_r) then
                     over_count <= 0;
                 elsif over_count < over_in_a_row then
                     over_count <= over_count + 1;
                 end if;
                 if reading_count < boost_max_readings then
-                    reading_sum   <= reading_sum + scaled(scaled_vdc_in);
+                    reading_sum   <= reading_sum + scaled.values(scaled_vdc_in);
                     reading_count <= reading_count + 1;
                 end if;
             end if;
-            if scaled_ready and scaled_channel = scaled_iac_in then
-                i_in <= scaled(scaled_iac_in);
+            if scaled.ready and scaled.channel = scaled_iac_in then
+                i_in <= scaled.values(scaled_iac_in);
             end if;
-            if scaled_ready and scaled_channel = scaled_vac_in then
-                v_ac <= scaled(scaled_vac_in);
+            if scaled.ready and scaled.channel = scaled_vac_in then
+                v_ac <= scaled.values(scaled_vac_in);
             end if;
 
             -- the switching period: the on time taken at its start

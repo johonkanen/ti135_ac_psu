@@ -8,6 +8,7 @@ context vunit_lib.vunit_context;
 
     use work.fpga_interconnect_pkg.all;
     use work.fixed_format_pkg.all;
+    use work.measurement_scaler_pkg.all;
     use work.dhb_modulator_pkg.all;
 
 -- dhb_voltage_controller through its registers, fed like measurement_scaler feeds it: updates
@@ -30,16 +31,19 @@ architecture vunit_simulation of dhb_voltage_controller_tb is
     signal scaled         : fixed_array(0 to 18) := (others => fixed_zero);
     signal scaled_ready   : boolean := false;
     signal scaled_channel : natural range 0 to 18 := 0;
+    signal scaled_record  : scaled_measurements_record(values(0 to 18));   -- the scaler's output as the entities take it
     signal phase          : dhb_phase;
     signal bridge_running : boolean := true;
 
 begin
 
+    scaled_record <= (values => scaled, ready => scaled_ready, channel => scaled_channel);
+
     clock <= not clock after 4 ns;
 
     dut : entity work.dhb_voltage_controller
     generic map(g_base_address => base)
-    port map(clock, bus_in, bus_out, scaled, scaled_ready, scaled_channel, bridge_running, phase);
+    port map(clock, bus_in, bus_out, scaled_record, bridge_running, phase);
 
     capture_bus_reads : process(clock)
     begin
