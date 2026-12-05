@@ -541,3 +541,35 @@ first installation and for looking at a start that fails.
   sysrq, the watchdog's reset, the card back by itself and the panic's trace on the system page.
 - Not covered: a start that never reaches Linux (the boot loader, U-Boot) and one that ends in a power cycle.
 
+### 6. A blank card (design, 2026-12-05; not built)
+
+Today (BRINGUP.md steps 1 to 6): JTAG writes the flash, then at the console U-Boot is told to fetch Linux over
+TFTP, and in that Linux the eMMC image is fetched and written by hand. One step instead, with JTAG and no console:
+
+    bringup/install_card.sh         # the PC on the card's LAN, the card on JTAG
+
+- **U-Boot installs when it finds no Linux.** Its boot command, after both slots: if neither holds a kernel
+  (`ext4load` of /boot/Image fails on both; not the tries running out, which is a Linux that does not come up and
+  refills them), `run netinstall`: DHCP, then the kernel, the device tree and the root filesystem as an initramfs
+  from the TFTP server `serverip`, booted with `tz100.install=<server>` on the kernel's command line. The same
+  three files as the console procedure (`Image`, `linux.dtb`, `rootfs.cpio.uboot`).
+- **Where the server is**: `install_card.sh` writes it. The flash image it programs carries a U-Boot environment
+  (0x780000 and its copy) with `serverip` set to the PC's address on the card's LAN; a card set up elsewhere
+  later gets it with `fw_setenv`. No DHCP option is needed from the LAN's router.
+- **The installer is the root filesystem itself.** An init script early in the start (before the data partition's):
+  with `tz100.install=` on the command line it fetches `emmc.img.gz` and its MD5 from the server, writes the
+  eMMC, reads it back against the MD5, and restarts; on a mismatch it tries again, three times, then waits for a
+  power cycle to start over. Without the argument it does nothing. The image has the partition table and slot A;
+  slot B and the data partition (formatted at its first mount) fill themselves at the first update and start.
+- **The PC's side**: the script builds the list of what it serves, starts a TFTP server for the time of the
+  installation (the read-only one of the bring-up, as part of the repository), programs the flash over JTAG
+  (`flash.sh`: both FPGA images, the boot code, the environment), tells the user to power-cycle the card (after
+  JTAG the FPGA takes its images only then), and waits for the card to answer by its name (`find_card.sh`),
+  showing the files as they are fetched, which is the progress there is without a console.
+- **Also the way back for a card whose eMMC is lost** (both slots unreadable): with a server at `serverip` it
+  installs itself again, the data partition untouched. Without a server it stays in U-Boot retrying.
+- To settle when it is built: an image that gzips to what TFTP carries quickly (emmc.img.gz is about 20 MB, 20 s
+  at the rate the bring-up saw); whether U-Boot's own `gzwrite` can be trusted now with the eMMC controller of
+  2026-12-04 (it would make the initramfs detour unnecessary); the first trial on the bench card is safe as long
+  as it starts from a card with a good slot B and the console at hand (the image writes slot A only).
+
