@@ -58,6 +58,3 @@
 	efinix,sampling-window = "left_half";   /* as Linux: the card's bring-up */
 };
 
-&scope_ring_uio {
-	status = "disabled";
-};

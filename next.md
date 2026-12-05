@@ -11,9 +11,10 @@ updated over the network only (issues.md, bench setup).
 3. Waiting for the user: the corrupted-image test (needs a power cycle after it), and whether to take the scope
    ring past 64 MB (scatter-gather DMA).
 
-State 2026-12-05: the stream sustains 106.6 MB/s with the DDR at 3200 Mbps (PLAN.md phase 8 progress). Next for
-the stream: zero-copy sends (the ring from CMA through a dma-buf heap, MSG_ZEROCOPY) for the last 10 MB/s; the pages
-in a browser with the stream. Open and new: issues.md 9 (a golden-role image does not transmit under Linux).
+State 2026-12-05: the stream runs at the link's speed, 117 MB/s (PLAN.md phase 8 progress: the DDR at 3200 Mbps,
+zero-copy sends from a ring in the kernel's contiguous memory). Not yet done: the pages in a browser with the
+stream; a power cycle to see the card come up by itself on the flashed 3200 Mbps application image. Open and new:
+issues.md 9 (a golden-role image does not transmit under Linux).
 
 Notes:
 - The bench supply's current limit froze the card (issues.md 7): suspect it first when the console goes dead.

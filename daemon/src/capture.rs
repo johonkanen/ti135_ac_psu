@@ -2,7 +2,7 @@
 //! the Ti60 kit firmware's capture_sim.c: the test signals of test_signal_generator.vhd).
 //!
 //! On the card every capture is a deep capture: the scope's DMA writes records of eight int16 channels around a
-//! ring in reserved DDR (`scope-ring`), register 12 gives the ring record of sample 0. The stream uses the same
+//! ring in DDR (bus::Ring), register 12 gives the ring record of sample 0. The stream uses the same
 //! ring, the capture continuous (mode bit 1), register 22 counting the records taken. Captures and the stream
 //! never run at once: the [`Capture`] is behind one lock.
 //!
@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use crate::bus::{RegisterBus, UioMap};
+use crate::bus::{RegisterBus, Ring};
 use crate::config::{CHANNELS, MAX_LENGTH, Mode, ScopeConfig, SOURCES};
 
 /// the scope's sample clock (fpga/psu: the PSU logic's 125 MHz)
@@ -52,7 +52,8 @@ pub trait Capture: Send {
     }
 }
 
-/// Where the stream ring is mapped: valid as long as the process runs (the card's UIO map is never unmapped).
+/// Where the stream ring is mapped: valid as long as the process runs (the card's ring is never unmapped). Memory
+/// the kernel has pages for: a socket can send it by reference.
 #[derive(Clone, Copy)]
 pub struct RingView {
     pub base: *const u8,
@@ -117,7 +118,7 @@ const DMA_CONFIG_MEMORY: u32 = 1 << 12;
 const DMA_BURST_BYTES: u32 = 256;
 
 /// the triggered captures' ring: a power of two of records, at least a capture and its padding. 64 MB: the whole
-/// reserved ring (scope_subsystem's g_deep_records, the device tree's scope_ring), and the most the scope DMA moves
+/// ring (scope_subsystem's g_deep_records, bus::Ring), and the most the scope DMA moves
 /// in one transfer (its byte count is 26 bits: Efinix's DMA IP has no wider option)
 const RING_RECORDS: u32 = 1 << 22;
 const _: () = assert!(RING_RECORDS as u64 * RECORD_BYTES as u64 <= 1 << 26);
@@ -132,7 +133,7 @@ const _: () = assert!(STREAM_RING_RECORDS * RECORD_BYTES as u64 <= 1 << 26);
 pub struct HwCapture {
     registers: Arc<dyn RegisterBus>,
     dma: Arc<dyn RegisterBus>,
-    ring: UioMap,
+    ring: Ring,
     armed: Option<ScopeConfig>,
     streaming: bool,
     written_high: u64,
@@ -140,7 +141,7 @@ pub struct HwCapture {
 }
 
 impl HwCapture {
-    pub fn new(registers: Arc<dyn RegisterBus>, dma: Arc<dyn RegisterBus>, ring: UioMap) -> HwCapture {
+    pub fn new(registers: Arc<dyn RegisterBus>, dma: Arc<dyn RegisterBus>, ring: Ring) -> HwCapture {
         assert!(ring.len_bytes() >= RING_RECORDS as usize * RECORD_BYTES);
         assert!(ring.len_bytes() as u64 >= STREAM_RING_RECORDS * RECORD_BYTES as u64);
         HwCapture { registers, dma, ring, armed: None, streaming: false, written_high: 0, written_low: 0 }

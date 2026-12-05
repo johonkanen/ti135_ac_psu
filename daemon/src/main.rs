@@ -1,6 +1,6 @@
 //! psud: the Tz100 card's PSU daemon. Serves the pages (the oscilloscope, data collection, waveform and update
 //! pages of web/), the scope and the supply over the pages' /ws WebSocket and the stream on port 5004, from the
-//! PSU logic's registers (fpga/psu, UIO "psu") and the scope's capture ring in DDR (UIO "scope-ring"), and keeps
+//! PSU logic's registers (fpga/psu, UIO "psu") and the scope's capture ring in DDR (bus::Ring), and keeps
 //! the face panel's LCD and touch screen (panel.rs).
 //! The port of ti60_ac_inout_psu's Zephyr firmware (firmware/apps/scope) to Linux.
 //!
@@ -30,7 +30,7 @@ use std::path::PathBuf;
 use std::process::exit;
 use std::sync::Arc;
 
-use bus::{RegisterBus, SimBus, UioMap};
+use bus::{RegisterBus, Ring, SimBus, UioMap};
 use capture::{Capture, HwCapture, SimCapture};
 use fpga::Fpga;
 
@@ -74,7 +74,8 @@ fn options() -> Options {
 fn open_card() -> std::io::Result<(Arc<dyn RegisterBus>, Box<dyn Capture>)> {
     let registers: Arc<dyn RegisterBus> = Arc::new(UioMap::open("psu", 0)?);
     let dma: Arc<dyn RegisterBus> = Arc::new(UioMap::open("psu", 1)?);
-    let ring = UioMap::open("scope-ring", 0)?;
+    let ring = Ring::allocate(1 << 26)?;
+    eprintln!("psud: the capture ring: {} MB at {:#x}", ring.len_bytes() >> 20, ring.physical());
     Ok((registers.clone(), Box::new(HwCapture::new(registers, dma, ring))))
 }
 
@@ -168,12 +169,8 @@ async fn main() {
     });
     eprintln!("psud: {} on http://{}/, the stream on {}, pages from {}", if o.sim { "simulated card" } else { "card" },
               o.http, o.stream, o.web_dir.display());
-    // the stream's socket without Nagle's algorithm: a message's frame header and its samples are written apart,
-    // and held back the end of each message waited for the PC's delayed acknowledgement (40 messages a second)
-    use axum::serve::ListenerExt;
-    let streams = stream::router(scope);
     tokio::select! {
         r = axum::serve(http, web) => eprintln!("psud: the web server ended: {r:?}"),
-        r = axum::serve(stream.tap_io(|tcp| { let _ = tcp.set_nodelay(true); }), streams) => eprintln!("psud: the stream server ended: {r:?}"),
+        r = stream::serve(stream, scope) => eprintln!("psud: the stream server ended: {r:?}"),
     }
 }

@@ -17,7 +17,7 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
 |---|---|
 | Efinity 2026.2 build | boots: the hard SoC's legacy SLB map (`HP32_MODEL = "0"`); the HP32 map hung the boot loader at its first DDR store |
 | DDR | LPDDR4 at 3200 Mbps (from 1600 on 2026-12-05): `stress-ng --vm 4 --vm-bytes 85% --vm-method all --verify` 10 min, 0 failures; Linux sees 1020 MiB |
-| Stream | port 5004 sustains 106.6 MB/s (6.94 MS/s, eight channels) to a client run by Windows' Python; PLAN.md phase 8 |
+| Stream | port 5004 at the link's speed: 117 MB/s (7.35 MS/s, eight channels) for 60 s without a retransmission, every record checked (`daemon/tests/stream_check.py`), to a client run by Windows' Python; PLAN.md phase 8 |
 | eMMC | HS200, tuning 3..7 (5 chosen); writes verified (Efinix eMMC controller v1.3, efinix_ess 97dbe2e) |
 | Ethernet | 1000 Mb/s, DHCP; WSL reaches the card's HTTP |
 | Warm reset | `reboot` from Linux and U-Boot's `reset` come back every time (about 15 reboots) |

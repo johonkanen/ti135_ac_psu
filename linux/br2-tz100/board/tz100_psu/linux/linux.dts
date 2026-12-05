@@ -31,11 +31,15 @@
 			no-map;
 		};
 
-		/* the scope's capture ring: the FPGA's DMA writes it, the PSU daemon reads it (64 MB,
-		 * 4 M records of eight int16 channels) */
-		scope_ring: scope-ring@3c000000 {
-			reg = <0x3c000000 0x04000000>;
-			no-map;
+		/* the contiguous memory area the scope's capture ring comes from: the PSU daemon allocates its 64 MB
+		 * (4 M records of eight int16 channels) from the dma-buf heap of this name and gives the FPGA's DMA
+		 * the address. 96 MB, the drivers' DMA buffers come from it too. Linux uses it for movable pages
+		 * until then */
+		linux,cma {
+			compatible = "shared-dma-pool";
+			reusable;
+			reg = <0x3a000000 0x06000000>;
+			linux,cma-default;
 		};
 	};
 

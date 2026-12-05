@@ -6,22 +6,20 @@
 //! option (c). When the capture gets a ring ahead of what is still to be sent the data is gone: the stream ends
 //! ("overrun", in the scope's status). One client at a time: a new one takes over ("new client").
 //!
-//! The WebSocket is psud's own here, not the web server's: the upgrade through hyper, and each message a frame
-//! header written before the samples, which go to the socket straight from the ring's mapping (the kernel's copy
-//! the only one; PLAN.md phase 8). The simulated capture is copied out first.
+//! The WebSocket and its socket are psud's own here, not the web server's: the handshake read and answered by
+//! hand, each message a frame header written before the samples. On the card the samples are not copied at all:
+//! the socket sends the ring's pages by reference (MSG_ZEROCOPY), and the Ethernet DMA reads them where the scope's
+//! DMA wrote them (PLAN.md phase 8; the copy into the socket was what held the stream at 106 MB/s). What TCP
+//! sends again it reads from the ring again: the overrun check keeps a message's records from being overwritten
+//! while it is sent, a retransmission much later would carry newer samples. The simulated capture is copied.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
-use axum::Router;
-use axum::body::{Body, Bytes};
-use axum::extract::{Request, State};
-use axum::http::{StatusCode, header};
-use axum::response::{IntoResponse, Response};
-use axum::routing::get;
-use hyper_util::rt::TokioIo;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use axum::body::Bytes;
+use tokio::io::Interest;
+use tokio::net::{TcpListener, TcpStream};
 
 use crate::capture::{RECORD_BYTES, STREAM_SEGMENT_RECORDS, STREAM_SEGMENTS};
 use crate::config::CHANNELS;
@@ -41,40 +39,141 @@ pub struct Stream {
     generation: Arc<AtomicU32>,
 }
 
-pub fn router(scope: Arc<Scope>) -> Router {
-    Router::new()
-        .route("/", get(connect))
-        .with_state(Stream { scope, generation: Arc::new(AtomicU32::new(0)) })
+/// Serves the stream's port: each connection a WebSocket handshake, then the stream.
+pub async fn serve(listener: TcpListener, scope: Arc<Scope>) -> std::io::Result<()> {
+    let stream = Stream { scope, generation: Arc::new(AtomicU32::new(0)) };
+    loop {
+        let (tcp, _) = listener.accept().await?;
+        let stream = stream.clone();
+        tokio::spawn(async move {
+            // without Nagle's algorithm: a message's frame header and its samples are written apart, and held
+            // back the end of each message waited for the PC's delayed acknowledgement
+            let _ = tcp.set_nodelay(true);
+            if let Ok(Ok(())) = tokio::time::timeout(Duration::from_secs(5), handshake(&tcp)).await {
+                run(stream, tcp).await;
+            }
+        });
+    }
 }
 
-/// The WebSocket handshake (RFC 6455): 101 with the key's accept value, then the connection is this module's.
-async fn connect(State(stream): State<Stream>, request: Request) -> Response {
-    let wants_websocket = request
-        .headers()
-        .get(header::UPGRADE)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.eq_ignore_ascii_case("websocket"));
-    let Some(key) = request.headers().get("sec-websocket-key").cloned() else {
-        return (StatusCode::BAD_REQUEST, "a WebSocket only").into_response();
-    };
-    if !wants_websocket {
-        return (StatusCode::BAD_REQUEST, "a WebSocket only").into_response();
-    }
-    let accept = tungstenite::handshake::derive_accept_key(key.as_bytes());
-    let upgrade = hyper::upgrade::on(request);
-    tokio::spawn(async move {
-        match upgrade.await {
-            Ok(upgraded) => run(stream, TokioIo::new(upgraded)).await,
-            Err(e) => eprintln!("psud: stream upgrade: {e}"),
+/// The WebSocket handshake (RFC 6455): the request's headers read, 101 with the key's accept value written.
+async fn handshake(tcp: &TcpStream) -> std::io::Result<()> {
+    let mut request = Vec::new();
+    let mut chunk = [0u8; 2048];
+    while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+        if request.len() > 16384 {
+            return Err(std::io::Error::other("request too long"));
         }
-    });
-    Response::builder()
-        .status(StatusCode::SWITCHING_PROTOCOLS)
-        .header(header::UPGRADE, "websocket")
-        .header(header::CONNECTION, "Upgrade")
-        .header("sec-websocket-accept", accept)
-        .body(Body::empty())
-        .unwrap()
+        tcp.readable().await?;
+        match tcp.try_read(&mut chunk) {
+            Ok(0) => return Err(std::io::ErrorKind::UnexpectedEof.into()),
+            Ok(n) => request.extend_from_slice(&chunk[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+            Err(e) => return Err(e),
+        }
+    }
+    match accept_value(&String::from_utf8_lossy(&request)) {
+        Some(accept) => {
+            let response = format!(
+                "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+                 Sec-WebSocket-Accept: {accept}\r\n\r\n"
+            );
+            write_all(tcp, response.as_bytes()).await
+        }
+        None => {
+            let body = "a WebSocket only\n";
+            let response = format!(
+                "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\
+                 Connection: close\r\n\r\n{body}",
+                body.len()
+            );
+            write_all(tcp, response.as_bytes()).await?;
+            Err(std::io::Error::other("not a WebSocket request"))
+        }
+    }
+}
+
+/// the Sec-WebSocket-Accept value for a request's headers, if it asks for a WebSocket
+fn accept_value(request: &str) -> Option<String> {
+    let header = |name: &str| {
+        request.lines().skip(1).find_map(|line| {
+            let (n, v) = line.split_once(':')?;
+            n.trim().eq_ignore_ascii_case(name).then(|| v.trim())
+        })
+    };
+    if !header("upgrade")?.eq_ignore_ascii_case("websocket") {
+        return None;
+    }
+    Some(tungstenite::handshake::derive_accept_key(header("sec-websocket-key")?.as_bytes()))
+}
+
+async fn write_all(tcp: &TcpStream, mut data: &[u8]) -> std::io::Result<()> {
+    while !data.is_empty() {
+        tcp.writable().await?;
+        match tcp.try_write(data) {
+            Ok(n) => data = &data[n..],
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
+/// Sends memory the kernel has pages for by reference (MSG_ZEROCOPY: the socket must have SO_ZEROCOPY). Without
+/// room for the kernel's bookkeeping (ENOBUFS) the piece is copied as usual.
+async fn send_pages(tcp: &TcpStream, mut data: &[u8]) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+    let fd = tcp.as_raw_fd();
+    while !data.is_empty() {
+        tcp.writable().await?;
+        let sent = tcp.try_io(Interest::WRITABLE, || {
+            // SAFETY: data is valid for its length; the kernel pins its pages for as long as it needs them
+            let n = unsafe {
+                libc::send(fd, data.as_ptr().cast(), data.len(), libc::MSG_ZEROCOPY | libc::MSG_NOSIGNAL | libc::MSG_DONTWAIT)
+            };
+            if n < 0 { Err(std::io::Error::last_os_error()) } else { Ok(n as usize) }
+        });
+        match sent {
+            Ok(n) => data = &data[n..],
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+            Err(e) if e.raw_os_error() == Some(libc::ENOBUFS) => {
+                reap_notifications(tcp);
+                return write_all(tcp, data).await;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
+/// Takes the kernel's notifications of zero-copy sends completed off the socket's error queue (they would pile
+/// up there). True if one says the kernel copied the data after all.
+fn reap_notifications(tcp: &TcpStream) -> bool {
+    use std::os::fd::AsRawFd;
+    const SO_EE_ORIGIN_ZEROCOPY: u8 = 5;
+    const SO_EE_CODE_ZEROCOPY_COPIED: u8 = 1;
+    let mut copied = false;
+    loop {
+        let mut control = [0u64; 16];
+        // SAFETY: a zeroed msghdr with a control buffer of its stated size is what recvmsg expects
+        let mut message: libc::msghdr = unsafe { std::mem::zeroed() };
+        message.msg_control = control.as_mut_ptr().cast();
+        message.msg_controllen = std::mem::size_of_val(&control) as _;
+        if unsafe { libc::recvmsg(tcp.as_raw_fd(), &mut message, libc::MSG_ERRQUEUE | libc::MSG_DONTWAIT) } < 0 {
+            return copied;
+        }
+        // SAFETY: the control messages recvmsg has written into the buffer
+        unsafe {
+            let mut header = libc::CMSG_FIRSTHDR(&message);
+            while !header.is_null() {
+                let error = std::ptr::read_unaligned(libc::CMSG_DATA(header) as *const libc::sock_extended_err);
+                if error.ee_origin == SO_EE_ORIGIN_ZEROCOPY && error.ee_code & SO_EE_CODE_ZEROCOPY_COPIED != 0 {
+                    copied = true;
+                }
+                header = libc::CMSG_NXTHDR(&message, header);
+            }
+        }
+    }
 }
 
 /// A message's samples as the message body without another copy: int16 little endian is the stream's format, and
@@ -114,13 +213,18 @@ fn frame_header(opcode: u8, n: usize) -> Vec<u8> {
 }
 
 /// The client's frames: none matter but a close; the connection's end or a close frame sets closed.
-async fn watch_client<R: AsyncRead + Unpin>(mut reader: R, closed: Arc<AtomicBool>) {
+async fn watch_client(tcp: Arc<TcpStream>, closed: Arc<AtomicBool>) {
     let mut buffer = Vec::new();
     let mut chunk = [0u8; 4096];
     loop {
-        match reader.read(&mut chunk).await {
-            Ok(0) | Err(_) => break,
+        if tcp.readable().await.is_err() {
+            break;
+        }
+        match tcp.try_read(&mut chunk) {
+            Ok(0) => break,
             Ok(n) => buffer.extend_from_slice(&chunk[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => continue,
+            Err(_) => break,
         }
         // whole frames: 2 bytes, the extended length, the 4 byte mask, the payload
         loop {
@@ -148,7 +252,7 @@ async fn watch_client<R: AsyncRead + Unpin>(mut reader: R, closed: Arc<AtomicBoo
     closed.store(true, Ordering::SeqCst);
 }
 
-async fn run<S: AsyncRead + AsyncWrite + Send + 'static>(stream: Stream, io: S) {
+async fn run(stream: Stream, tcp: TcpStream) {
     let me = stream.generation.fetch_add(1, Ordering::SeqCst) + 1;
     let scope = stream.scope;
     // the one before ours ends at its next look ("new client"); the capture restarts for this one
@@ -160,9 +264,17 @@ async fn run<S: AsyncRead + AsyncWrite + Send + 'static>(stream: Stream, io: S) 
         (capture.stream_ring_records(), capture.stream_ring_view())
     };
     scope.set_streaming(true, None);
-    let (reader, mut writer) = tokio::io::split(io);
+    let tcp = Arc::new(tcp);
     let closed = Arc::new(AtomicBool::new(false));
-    tokio::spawn(watch_client(reader, closed.clone()));
+    tokio::spawn(watch_client(tcp.clone(), closed.clone()));
+    // the ring's pages by reference, if the socket takes the option (Linux 4.14 on)
+    let by_reference = view.is_some() && {
+        use std::os::fd::AsRawFd;
+        let on: libc::c_int = 1;
+        // SAFETY: an int option of the socket
+        unsafe { libc::setsockopt(tcp.as_raw_fd(), libc::SOL_SOCKET, libc::SO_ZEROCOPY, (&raw const on).cast(), 4) == 0 }
+    };
+    let mut copied = false; // the kernel said it copied a zero-copy send (a device that cannot gather, loopback)
     let message_bytes = MESSAGE_RECORDS as usize * CHANNELS * 2;
     let header = frame_header(0x2, message_bytes);
     let mut next = 0u64; // the first record of the next message
@@ -187,7 +299,7 @@ async fn run<S: AsyncRead + AsyncWrite + Send + 'static>(stream: Stream, io: S) 
         }
         let write_started = std::time::Instant::now();
         let sent = tokio::time::timeout(CLIENT_GONE, async {
-            writer.write_all(&header).await?;
+            write_all(&tcp, &header).await?;
             match view {
                 // the card: the ring's records next.. straight from its mapping, in at most two pieces
                 Some(v) => {
@@ -201,20 +313,27 @@ async fn run<S: AsyncRead + AsyncWrite + Send + 'static>(stream: Stream, io: S) 
                         let piece = unsafe {
                             std::slice::from_raw_parts(v.base.add(at as usize * RECORD_BYTES), n as usize * RECORD_BYTES)
                         };
-                        writer.write_all(piece).await?;
+                        if by_reference {
+                            send_pages(&tcp, piece).await?;
+                        } else {
+                            write_all(&tcp, piece).await?;
+                        }
                         done += n;
                     }
                 }
                 None => {
                     let mut buffer = vec![0i16; MESSAGE_RECORDS as usize * CHANNELS];
                     scope.capture.lock().unwrap().stream_read(next, &mut buffer);
-                    writer.write_all(&to_bytes(buffer)).await?;
+                    write_all(&tcp, &to_bytes(buffer)).await?;
                 }
             }
             Ok::<(), std::io::Error>(())
         })
         .await;
         writing += write_started.elapsed();
+        if by_reference {
+            copied |= reap_notifications(&tcp);
+        }
         match sent {
             Ok(Ok(())) => {}
             Ok(Err(_)) => break "client reset",
@@ -238,19 +357,35 @@ async fn run<S: AsyncRead + AsyncWrite + Send + 'static>(stream: Stream, io: S) 
     close.extend_from_slice(end.as_bytes());
     let mut frame = frame_header(0x8, close.len());
     frame.extend_from_slice(&close);
-    let _ = tokio::time::timeout(Duration::from_secs(1), writer.write_all(&frame)).await;
-    let _ = writer.shutdown().await;
+    let _ = tokio::time::timeout(Duration::from_secs(1), write_all(&tcp, &frame)).await;
+    // SAFETY: the socket's descriptor; the reader's task still holds the socket, the client sees the end now
+    unsafe { libc::shutdown(std::os::fd::AsRawFd::as_raw_fd(&*tcp), libc::SHUT_WR) };
     // where the time went: inside the socket writes (the network's pace) or waiting for records (the sample rate's)
     eprintln!(
-        "psud: stream ended: {end}, {next} records in {:.2} s, {:.2} s in socket writes, {waits} waits for records",
+        "psud: stream ended: {end}, {next} records in {:.2} s, {:.2} s in socket writes, {waits} waits for records, {}",
         started.elapsed().as_secs_f64(),
-        writing.as_secs_f64()
+        writing.as_secs_f64(),
+        match (by_reference, copied) {
+            (true, false) => "sent by reference",
+            (true, true) => "by reference asked, the kernel copied",
+            (false, _) => "copied",
+        }
     );
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_handshake_answers_a_websocket_request_only() {
+        // RFC 6455's example key and its accept value
+        let request = "GET / HTTP/1.1\r\nHost: card\r\nupgrade: WebSocket\r\nConnection: Upgrade\r\n\
+                       Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n";
+        assert_eq!(accept_value(request).as_deref(), Some("s3pPLMBiTxaQ9kYGzzhZRbK+xOo="));
+        assert_eq!(accept_value("GET / HTTP/1.1\r\nHost: card\r\n\r\n"), None);
+        assert_eq!(accept_value("GET / HTTP/1.1\r\nUpgrade: websocket\r\n\r\n"), None);
+    }
 
     #[test]
     fn frame_headers_carry_the_length_in_the_shortest_form() {

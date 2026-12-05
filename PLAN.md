@@ -128,7 +128,8 @@ brought up step by step: each step has a test that runs on the bench.
    Buildroot package `psud` (linux/br2-tz100/package/psud: built in place with the pinned nightly,
    daemon/rust-toolchain.toml), started by S90psud; pages in /usr/share/psud/web, settings and uploads in
    /var/lib/psud. Device tree: UIO `psu` (APB slave 0: registers 0..0x7fff, scope DMA 0x8000) and `scope-ring`
-   (reserved 64 MB at 0x3c000000).
+   (reserved 64 MB at 0x3c000000; since phase 8's zero-copy sends the ring is memory from the kernel's contiguous
+   area instead, bus::Ring).
    Not ported yet: Linux / psud updates (root filesystem on the eMMC), the network and crash counters. The FPGA's
    /update: phase 6b; the face panel: 6c.
 6. **PSU FPGA design** (builds 2026-11-20): `fpga/psu/psu_core.vhd` is the Ti60 top level's power supply half
@@ -309,8 +310,17 @@ Progress (2026-12-05):
 - **The LPDDR4 at 3200 Mbps instead of 1600 (gen_ips.py DDR_FREQ 800): the stream sustains 106.6 MB/s (6.94 MS/s,
   eight channels, 10 s, no overrun), and gives about 106 MB/s when asked for 117.6.** The copy is memory bound, so
   the DDR's rate sets it. 800 Mbps (DDR_FREQ 200) did not run (U-Boot crashed in a TFTP download; not looked into).
-- Left to the wire's 116 MB/s (1460 of 1570 byte times a segment with the 32 clock gap): the copy itself
-  (step 4, zero-copy sends: the ring from CMA through a dma-buf heap so that its pages can be pinned, MSG_ZEROCOPY).
+- **Step 4, zero-copy sends: the stream runs at the link's speed.** The ring is 64 MB from a 96 MB contiguous
+  memory area (device tree `linux,cma`, CONFIG_CMA and the dma-buf CMA heap; no kernel driver of our own): psud
+  allocates it from /dev/dma_heap/linux,cma, maps it, reads its physical address from /proc/self/pagemap for the
+  scope's DMA. Memory with pages, so the socket sends it by reference (SO_ZEROCOPY, MSG_ZEROCOPY): the Ethernet DMA
+  reads the samples where the scope's DMA wrote them and no CPU touches them. Port 5004's socket is psud's own for
+  this (the handshake by hand, no hyper). Measured, client run by Windows' Python:
+  - 7.35 MS/s on eight channels (117.6 MB/s) held for 60 s: 7034 MB, no retransmission, 19 pauses of over 3 ms;
+  - every record checked at that rate for 6 s (`daemon/tests/stream_check.py`: the counter of source 7 rising by
+    one through 44.9 million records), and at 63.5 and 15.9 MB/s;
+  - asked for 125 MB/s (more than the wire carries): 117.4 MB/s for 9 s, then the overrun ends the stream.
+  psud's log line of a stream says how it was sent ("sent by reference") and where its time went.
 - Freezes of the card on the morning of 2026-12-05 (dead console, JTAG alive, at random points of the boot, sooner
   with more cores busy): the bench supply at its current limit, as efinix_soc_board/BRINGUP.md had found on
   2026-12-03. `stress-ng --vm 4 --vm-bytes 150M --verify` reproduced it in minutes; with the limit raised it passes.

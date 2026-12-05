@@ -148,8 +148,9 @@ Reboot: U-Boot's boot command (u-boot/tz100_env.txt) picks the RAUC slot, loads 
 - `ip link`, `ethtool eth0` (1000 Mb/s full), `iperf3 -c <host>` both ways.
 - `cat /proc/mtd` (the flash partitions), `cat /sys/class/mmc_host/mmc0/mmc0:*/name`.
 - LED1 follows the heartbeat trigger (GPIO0 bit 0), where the LEDs are fitted.
-- `ls /sys/class/uio/*/name`: `psu` (the PSU register window at 0xe8100000) and `scope-ring` (the capture ring at
-  0x3c000000).
+- `ls /sys/class/uio/*/name`: `psu` (the PSU register window at 0xe8100000). The capture ring is not a UIO device since
+  2026-12-05: psud allocates it from the contiguous memory area (`ls /dev/dma_heap`: `linux,cma`; psud's log:
+  "the capture ring: 64 MB at ...").
 - psud runs (`/etc/init.d/S90psud`, log in `/var/log/psud.log`): `http://<card>/` shows the scope page. Until the
   PSU logic is in the FPGA its registers read 0: no source names, no captures. `daemon/tests/test_end_to_end.py
   <card>:80` checks the pages, /files and, once the scope is in, the captures and the stream (test signal
