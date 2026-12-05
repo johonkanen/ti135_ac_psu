@@ -73,7 +73,7 @@ begin
     generic map(g_gap_clocks => gap_clocks)
     port map(clock => clock, reset => reset, dma => s_stream, dma_tready => s_tready, mac => m_stream,
              mac_tready => m_tready);
-    s_stream <= (tvalid => s_tvalid, tdata => s_tdata, tkeep => '1', tdest => "0101", tlast => s_tlast);
+    s_stream <= (tvalid => s_tvalid, tdata => s_tdata, tkeep => "1", tdest => "0101", tlast => s_tlast);
     m_tvalid <= m_stream.tvalid;  m_tdata <= m_stream.tdata;  m_tlast <= m_stream.tlast;
 
     -- after a frame's last byte the stream stays closed for the pause, and the DMA's tdest comes with every byte

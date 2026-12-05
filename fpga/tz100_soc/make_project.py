@@ -37,6 +37,7 @@ SOURCES = [
     "../source/fpga_scope/source/scope_capture.vhd",
     "../source/common/async_fifo_pkg.vhd",
     "../source/common/async_fifo.vhd",
+    "../source/common/axi_stream_pkg.vhd",
     "../source/adc/ads7056_pkg.vhd",
     "../source/adc/ads7056.vhd",
     "../source/adc/board_adc_pkg.vhd",

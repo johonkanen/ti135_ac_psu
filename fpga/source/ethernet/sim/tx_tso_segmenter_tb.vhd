@@ -93,7 +93,7 @@ begin
     dut : entity work.tx_tso_segmenter
     port map(clock => clock, reset => reset, s => s_stream, s_tready => s_tready, m => m_stream,
              m_tready => m_tready, counters => open);
-    s_stream <= (tvalid => s_tvalid, tdata => s_tdata, tkeep => s_tkeep, tdest => "0000", tlast => s_tlast);
+    s_stream <= (tvalid => s_tvalid, tdata => s_tdata, tkeep => (0 => s_tkeep), tdest => "0000", tlast => s_tlast);
     m_tvalid <= m_stream.tvalid;  m_tdata <= m_stream.tdata;  m_tlast <= m_stream.tlast;
 
     main : process

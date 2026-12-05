@@ -2,6 +2,7 @@ library ieee;
     use ieee.std_logic_1164.all;
     use ieee.numeric_std.all;
 
+    use work.axi_stream_pkg.all;
     use work.eth_stream_pkg.all;
 
 -- TCP segmentation offload for the TSEMAC's transmit path: an 8 bit AXI stream stage between the transmit
@@ -28,7 +29,7 @@ entity tx_tso_segmenter is
         -- unchanged
         clock    : in std_logic;
         reset    : in std_logic;
-        -- eth_stream_pkg's records: the frames in and out, each with its ready the other way
+        -- eth_stream_pkg's records (axi_stream_pkg's calls): the frames in and out, each with its ready the other way
         s        : in eth_stream_record;
         s_tready : out std_logic;
         m        : out eth_stream_record;
@@ -68,39 +69,32 @@ architecture rtl of tx_tso_segmenter is
     signal first, seg_last : boolean := false;
     type counter_array is array (0 to 5) of unsigned(31 downto 0);
     signal counter : counter_array := (others => (others => '0'));
-    -- the ports' records by the names used here
-    signal s_tvalid, s_tkeep, s_tlast : std_logic;
-    signal s_tdata : std_logic_vector(7 downto 0);
-    signal s_tdest : std_logic_vector(3 downto 0);
-    signal m_tvalid, m_tlast : std_logic;
-    signal m_tdata : std_logic_vector(7 downto 0);
-    signal m_tdest : std_logic_vector(3 downto 0);
+    signal s_ready : std_logic;   -- s_tready, as read here
+    signal m_out   : eth_stream_record;
 
 begin
 
-    s_tvalid <= s.tvalid;
-    s_tdata  <= s.tdata;
-    s_tkeep  <= s.tkeep;
-    s_tdest  <= s.tdest;
-    s_tlast  <= s.tlast;
-    m <= (tvalid => m_tvalid, tdata => m_tdata, tkeep => '1', tdest => m_tdest, tlast => m_tlast);
-    m_tdest <= (others => '0');   -- the segmenter has none: the path takes the DMA's past it
+    m <= m_out;
     counters <= std_logic_vector(counter(5)) & std_logic_vector(counter(4)) & std_logic_vector(counter(3))
                 & std_logic_vector(counter(2)) & std_logic_vector(counter(1)) & std_logic_vector(counter(0));
 
-    c_valid <= '1' when hold_valid = '1' and (hold_last = '1' or (s_tvalid = '1' and (s_tkeep = '1' or s_tlast = '1')))
+    c_valid <= '1' when hold_valid = '1' and (hold_last = '1' or (stream_data_is_valid(s)
+                                                                  and (stream_data_is_kept(s) or stream_is_last(s))))
                else '0';
-    c_last  <= '1' when hold_last = '1' or (s_tvalid = '1' and s_tlast = '1' and s_tkeep = '0') else '0';
-    s_tready <= '1' when hold_valid = '0' or (hold_last = '0' and c_ready = '1') else '0';
+    c_last  <= '1' when hold_last = '1' or (stream_data_is_valid(s) and stream_is_last(s) and not stream_data_is_kept(s))
+               else '0';
+    s_ready  <= '1' when hold_valid = '0' or (hold_last = '0' and c_ready = '1') else '0';
+    s_tready <= s_ready;
 
     c_ready <= '1' when state = capture or state = drain or (state = payload and m_tready = '1') else '0';
 
-    m_tvalid <= '1' when state = header or (state = payload and c_valid = '1') else '0';
-
+    -- the output: a header byte (the segment's fields put in), or the payload's byte; the segmenter has no tdest
+    -- (the path takes the DMA's past it)
     process(all)
-        variable d : byte;
+        variable d    : byte;
+        variable last : boolean;
     begin
-        m_tlast <= '0';
+        last := false;
         if state = header then
             d := hdr(index mod header_max);
             if tso then
@@ -125,18 +119,19 @@ begin
                     when others => null;
                 end case;
             elsif frame_done and index = hdr_len - 1 then
-                m_tlast <= '1';
+                last := true;
             end if;
-            m_tdata <= d;
         else
-            m_tdata <= hold_data;
+            d := hold_data;
             if tso then
-                if left = 1 or c_last = '1' then
-                    m_tlast <= '1';
-                end if;
+                last := left = 1 or c_last = '1';
             else
-                m_tlast <= c_last;
+                last := c_last = '1';
             end if;
+        end if;
+        init_stream(m_out);
+        if state = header or (state = payload and c_valid = '1') then
+            write_stream(m_out, d, last);
         end if;
     end process;
 
@@ -150,12 +145,12 @@ begin
             if c_valid = '1' and c_ready = '1' then
                 hold_valid <= '0';
             end if;
-            if s_tvalid = '1' and s_tready = '1' then
-                if s_tkeep = '1' then
-                    hold_data  <= s_tdata;
-                    hold_last  <= s_tlast;
+            if write_was_accepted(s, s_ready) then
+                if stream_data_is_kept(s) then
+                    hold_data  <= get_stream_data(s);
+                    hold_last  <= '1' when stream_is_last(s) else '0';
                     hold_valid <= '1';
-                elsif s_tlast = '1' then
+                elsif stream_is_last(s) then
                     hold_valid <= '0';
                     hold_last  <= '0';
                 end if;
@@ -164,7 +159,7 @@ begin
             if c_valid = '1' and c_ready = '1' and c_last = '1' then
                 counter(0) <= counter(0) + 1;
             end if;
-            if m_tvalid = '1' and m_tready = '1' and m_tlast = '1' then
+            if write_was_accepted(m_out, m_tready) and stream_is_last(m_out) then
                 if tso then
                     counter(2) <= counter(2) + 1;
                 else

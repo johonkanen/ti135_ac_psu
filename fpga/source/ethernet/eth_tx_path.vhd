@@ -2,6 +2,7 @@ library ieee;
     use ieee.std_logic_1164.all;
     use ieee.numeric_std.all;
 
+    use work.axi_stream_pkg.all;
     use work.eth_stream_pkg.all;
 
 -- The Ethernet transmit path between the DMA and the MAC, what Linux leaves to the FPGA (the efinix_tse driver's
@@ -14,8 +15,8 @@ library ieee;
 --   transmit FIFO (4096 bytes, no overflow protection) full all the time; on the card TCP then lost about 0.5 %
 --   of its segments. With the pause the FIFO stays near empty and the wire is as busy as before.
 --
--- The ports are eth_stream_pkg's records, each stream's ready the other way. The DMA's tdest goes to the MAC with
--- every frame.
+-- The ports are eth_stream_pkg's records (axi_stream_pkg's calls), each stream's ready the other way. The DMA's
+-- tdest goes to the MAC with every frame.
 entity eth_tx_path is
     generic(
         g_gap_clocks : natural range 0 to 63 := 32
@@ -35,8 +36,6 @@ architecture rtl of eth_tx_path is
     signal segments, to_inserter, checked : eth_stream_record;
     signal segments_tready, checked_tready : std_logic;
     signal gap      : natural range 0 to 63 := 0;
-    signal gap_open : std_logic;
-    signal mac_tvalid : std_logic;
 
 begin
 
@@ -45,23 +44,31 @@ begin
              m_tready => segments_tready, counters => open);
 
     -- the DMA's destination with the segments
-    to_inserter <= (tvalid => segments.tvalid, tdata => segments.tdata, tkeep => '1', tdest => dma.tdest,
-                    tlast => segments.tlast);
+    process(all)
+    begin
+        to_inserter <= segments;
+        set_stream_dest(to_inserter, get_stream_dest(dma));
+    end process;
 
     u_checksums : entity work.tx_checksum_inserter
     port map(clock => clock, reset => reset, s => to_inserter, s_tready => segments_tready, m => checked,
              m_tready => checked_tready);
 
     -- the pause after a frame: the stream to the MAC closed for it
-    gap_open       <= '1' when gap = 0 else '0';
-    mac_tvalid     <= checked.tvalid and gap_open;
-    checked_tready <= mac_tready and gap_open;
-    mac <= (tvalid => mac_tvalid, tdata => checked.tdata, tkeep => '1', tdest => checked.tdest, tlast => checked.tlast);
+    process(all)
+    begin
+        init_stream(mac);
+        if stream_data_is_valid(checked) and gap = 0 then
+            write_stream(mac, get_stream_data(checked), stream_is_last(checked));
+        end if;
+        set_stream_dest(mac, get_stream_dest(checked));
+    end process;
+    checked_tready <= mac_tready when gap = 0 else '0';
 
     process(clock)
     begin
         if rising_edge(clock) then
-            if mac_tvalid = '1' and mac_tready = '1' and checked.tlast = '1' then
+            if write_was_accepted(mac, mac_tready) and stream_is_last(mac) then
                 gap <= g_gap_clocks;
             elsif gap /= 0 then
                 gap <= gap - 1;

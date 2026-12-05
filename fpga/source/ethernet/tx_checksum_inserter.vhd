@@ -2,6 +2,7 @@ library ieee;
     use ieee.std_logic_1164.all;
     use ieee.numeric_std.all;
 
+    use work.axi_stream_pkg.all;
     use work.eth_stream_pkg.all;
 
 -- Transmit checksum offload for the TSEMAC, which has none: an 8 bit AXI stream stage
@@ -23,7 +24,7 @@ entity tx_checksum_inserter is
     port(
         clock    : in std_logic;
         reset    : in std_logic;
-        -- eth_stream_pkg's records: the frames in and out, each with its ready the other way
+        -- eth_stream_pkg's records (axi_stream_pkg's calls): the frames in and out, each with its ready the other way
         s        : in eth_stream_record;
         s_tready : out std_logic;
         m        : out eth_stream_record;
@@ -99,22 +100,7 @@ architecture rtl of tx_checksum_inserter is
         return resize(sum(15 downto 0), 32) + resize(sum(31 downto 16), 32);
     end function;
 
-    -- the ports' records by the names used here
-    signal s_tvalid, s_tkeep, s_tlast : std_logic;
-    signal s_tdata : std_logic_vector(7 downto 0);
-    signal s_tdest : std_logic_vector(3 downto 0);
-    signal m_tvalid, m_tlast : std_logic;
-    signal m_tdata : std_logic_vector(7 downto 0);
-    signal m_tdest : std_logic_vector(3 downto 0);
-
 begin
-
-    s_tvalid <= s.tvalid;
-    s_tdata  <= s.tdata;
-    s_tkeep  <= s.tkeep;
-    s_tdest  <= s.tdest;
-    s_tlast  <= s.tlast;
-    m <= (tvalid => m_tvalid, tdata => m_tdata, tkeep => '1', tdest => m_tdest, tlast => m_tlast);
 
     ready    <= '1' when write_pointer - read_pointer < 2**ram_bits
                          and frames_written - frames_read < 3 and not push_frame else '0';
@@ -138,23 +124,23 @@ begin
                 frames_written <= frames_written + 1;
             end if;
 
-            if s_tvalid = '1' and ready = '1' then
+            if write_was_accepted(s, ready) then
                 p := position;
-                if s_tkeep = '1' then
-                    ram(to_integer(write_pointer(ram_bits-1 downto 0))) <= s_tdata;
+                if stream_data_is_kept(s) then
+                    ram(to_integer(write_pointer(ram_bits-1 downto 0))) <= get_stream_data(s);
                     write_pointer <= write_pointer + 1;
                     if p = 0 then
                         frame_start <= write_pointer;
                     end if;
                 end if;
 
-                byte := unsigned(s_tdata);
+                byte := unsigned(get_stream_data(s));
                 if p(0) = '0' then      -- the frame's 16 bit words start at even offsets
                     word := resize(byte & x"00", 32);
                 else
                     word := resize(byte, 32);
                 end if;
-                if s_tkeep = '0' then
+                if not stream_data_is_kept(s) then
                     word := (others => '0');
                 end if;
 
@@ -174,18 +160,18 @@ begin
                 v_ip := ip_sum;
                 v_l4 := l4_sum;
                 v_address := address_sum;
-                if s_tkeep = '1' then
+                if stream_data_is_kept(s) then
                     case to_integer(p) is
-                        when 12 => ethertype_hi <= s_tdata;
-                        when 13 => is_ipv4 <= ethertype_hi = x"08" and s_tdata = x"00";
-                        when 14 => header_length <= unsigned(s_tdata(3 downto 0)) & "00";
-                                   if s_tdata(7 downto 4) /= x"4" then
+                        when 12 => ethertype_hi <= std_logic_vector(byte);
+                        when 13 => is_ipv4 <= ethertype_hi = x"08" and byte = x"00";
+                        when 14 => header_length <= byte(3 downto 0) & "00";
+                                   if byte(7 downto 4) /= x"4" then
                                        header_length <= (others => '0');
                                    end if;
                         when 16 => total_length(15 downto 8) <= byte;
                         when 17 => total_length(7 downto 0) <= byte;
-                        when 20 => fragment <= s_tdata(5) = '1' or s_tdata(4 downto 0) /= "00000";
-                        when 21 => if s_tdata /= x"00" then fragment <= true; end if;
+                        when 20 => fragment <= byte(5) = '1' or byte(4 downto 0) /= "00000";
+                        when 21 => if byte /= x"00" then fragment <= true; end if;
                         when 23 => protocol <= byte;
                         when others => null;
                     end case;
@@ -205,8 +191,8 @@ begin
                     position <= p + 1;
                 end if;
 
-                if s_tlast = '1' then
-                    if s_tkeep = '1' then
+                if stream_is_last(s) then
+                    if stream_data_is_kept(s) then
                         p := p + 1;     -- the frame's length
                     end if;
                     finished.start  <= frame_start;
@@ -214,7 +200,7 @@ begin
                         finished.start <= write_pointer;
                     end if;
                     finished.length <= p;
-                    finished.dest   <= s_tdest;
+                    finished.dest   <= get_stream_dest(s);
                     finished.ip_ok  <= is_ipv4 and header_length >= 20
                                        and p >= l4_start and p > 25;
                     finished.ip_sum <= v_ip;
@@ -269,7 +255,7 @@ begin
         variable value   : std_logic_vector(7 downto 0);
     begin
         if rising_edge(clock) then
-            pop := queued > 0 and m_tready = '1';
+            pop := write_was_accepted(m, m_tready);
 
             -- the read issued last clock lands in the queue
             count := queued;
@@ -349,9 +335,14 @@ begin
         end if;
     end process;
 
-    m_tvalid <= '1' when queued > 0 else '0';
-    m_tdata  <= queue(0).data;
-    m_tlast  <= queue(0).last;
-    m_tdest  <= queue(0).dest;
+    -- the queue's first byte out
+    process(all)
+    begin
+        init_stream(m);
+        if queued > 0 then
+            write_stream(m, queue(0).data, queue(0).last);
+        end if;
+        set_stream_dest(m, queue(0).dest);
+    end process;
 
 end architecture rtl;
