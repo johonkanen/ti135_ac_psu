@@ -492,3 +492,20 @@ mode with self restart; its byte count is 26 bits, so one transfer is 64 MB at m
     and with the ring taking half of the memory a capture of the whole ring does not fit beside it: it needs a
     download that sends from the ring (as the stream does). Linux has about 450 MB left with the ring taken.
 
+### 4. The golden image and the boot code over the network
+
+Decided by the user on 2026-12-05: a card with either broken is recovered over JTAG anyway, so JTAG need not be
+what writes them. After this JTAG is for a blank card and for a card that does not start; the console for the
+first installation and for looking at a start that fails.
+- Nothing stands behind the two (one copy each, read by the FPGA and by the on-chip boot loader), so a write that
+  fails or loses its power leaves a card that does not start. psud (update.rs) therefore: writes them only on a
+  card running a confirmed application image, with the gate drivers off; compares with the flash first and writes
+  nothing that is there; reads back and writes again, three times at most; says so plainly when it failed.
+- The golden image (`fpga/tz100_soc/images/golden_update.bin`, the header's role 0 and the build's version): taken
+  only when the card runs that same build as its application image, both from committed sources. Golden and
+  application are one design, so the golden image written has been seen working on this card.
+- The boot code (`linux/output/images/boot_update.bin`: OpenSBI and U-Boot): nothing of it can be tried by psud.
+  Before a new U-Boot is written, start it once from the running one (console: load u-boot.bin to 0x02040000
+  over TFTP, `go 0x02040000`) and let it boot Linux.
+- Both through the update page (a confirmation first) or `curl --data-binary @file http://card/update`.
+

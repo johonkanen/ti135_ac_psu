@@ -302,11 +302,23 @@ async fn update_upload(State(web): State<Web>, body: Body) -> Response {
         }
         return fpga_upload(web, Bytes::from(data)).await;
     }
+    if head.len() >= 8 && &head[..8] == update::BOOT_MAGIC {
+        let mut data = head;
+        while let Some(chunk) = stream.next().await {
+            let Ok(chunk) = chunk else { return failed(StatusCode::BAD_REQUEST, "the upload broke off") };
+            data.extend_from_slice(&chunk);
+            if data.len() > UPLOAD_MAX {
+                return failed(StatusCode::PAYLOAD_TOO_LARGE, "larger than the boot code's partitions");
+            }
+        }
+        return boot_upload(web, Bytes::from(data), false).await;
+    }
     if head.len() >= 4 && &head[..4] == rauc::BUNDLE_MAGIC {
         return bundle_upload(web, head, stream).await;
     }
-    failed(StatusCode::BAD_REQUEST, "not an image the card takes: an FPGA image is images/application_update.bin, \
-                                     a Linux update linux/output/images/update.raucb")
+    failed(StatusCode::BAD_REQUEST, "not an image the card takes: a Linux update is linux/output/images/update.raucb, \
+                                     an FPGA image images/application_update.bin or golden_update.bin, the boot \
+                                     code linux/output/images/boot_update.bin")
 }
 
 /// A Linux update: the bundle onto the data partition, then rauc install into the slot not running (RAUC checks
@@ -366,7 +378,37 @@ async fn bundle_upload(web: Web, head: Vec<u8>, mut stream: axum::body::BodyData
 /// An FPGA application image (make_images.py's application_update.bin). Written and checked, then the FPGA
 /// reloads from it a second after the reply (the card restarts), unless the FPGA has fallen back to the golden
 /// image since its power-up: then the image waits for the next power cycle.
+/// The golden FPGA image or the boot code (update.rs: written only on a settled card, checked and written until
+/// right). Neither restarts anything: the golden image is loaded at the next power-up, the boot code runs at the
+/// next start. Not with the gate drivers powered.
+async fn boot_upload(web: Web, body: Bytes, golden: bool) -> Response {
+    let (update, scope) = (web.update.clone(), web.scope.clone());
+    let result = tokio::task::spawn_blocking(move || {
+        if scope.fpga.gate_power_on() != 0 {
+            return Err("the gate drivers are powered: power the supply off first".to_string());
+        }
+        if golden { update.install_golden(&body) } else { update.install_boot(&body) }
+    })
+    .await
+    .unwrap_or_else(|_| Err("the install failed".into()));
+    match result {
+        Ok(written) => reply(StatusCode::OK, json!({
+            "ok": true, "kind": if golden { "golden" } else { "boot" }, "size": written.size,
+            "crc32": format!("{:08x}", written.crc32), "changed": written.changed,
+            "message": match (written.changed, golden) {
+                (false, _) => "already in the flash: nothing written",
+                (true, true) => "written and read back: loaded at the next power-up",
+                (true, false) => "written and read back: runs at the next start",
+            },
+        })),
+        Err(message) => failed(StatusCode::BAD_REQUEST, &message),
+    }
+}
+
 async fn fpga_upload(web: Web, body: Bytes) -> Response {
+    if FpgaUpdate::is_golden(&body) {
+        return boot_upload(web, body, true).await;
+    }
     let update = web.update.clone();
     let result = tokio::task::spawn_blocking(move || update.install(&body).map(|i| (i, update.fell_back())))
         .await

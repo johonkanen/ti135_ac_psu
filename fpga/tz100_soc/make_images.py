@@ -13,8 +13,12 @@ The flash layout is the device tree's (linux/br2-tz100/board/tz100_psu/tz100_psu
 
 The update header, little endian: "TZ100FPG", header size (64), role (1, application), flash address, payload
 size, payload CRC-32, then the device and design ("Ti135N484 tz100_soc", the device from the bitstreams' own
-headers, both images for the same chip), NUL padded. psud takes only this, never a golden image or a bare
-bitstream, and only for the chip of the golden image in the card's flash.
+headers, both images for the same chip), NUL padded, and as the header's last word the build's version register
+value (the commit's hash, bit 31 for changed sources: build.sh's build_info_pkg). psud takes only these, never a
+bare bitstream, and only for the chip of the golden image in the card's flash.
+  images/golden_update.bin         the golden image likewise (role 0, address 0), for a card that runs this same
+                                   build as its application image (daemon/src/update.rs: nothing stands behind
+                                   the golden image, so only what has been seen working is written).
 
     python3 make_images.py
 """
@@ -51,6 +55,26 @@ def bitstream_device(image):
         if line.startswith("Device: "):
             return line[len("Device: "):].strip()
     sys.exit("no Device: line in the bitstream's header")
+
+
+def build_version(role):
+    """the version register's value of an image: build.sh's build_info_pkg_<role>.vhd"""
+    import re
+    with open(os.path.join(HERE, f"build_info_pkg_{role}.vhd")) as f:
+        text = f.read()
+    commit = int(re.search(r"build_git_hash\s*:\s*natural\s*:=\s*16#([0-9a-fA-F]+)#", text).group(1), 16)
+    dirty = int(re.search(r"build_git_dirty\s*:\s*natural\s*:=\s*(\d+)", text).group(1))
+    return (0x80000000 if dirty else 0) | commit
+
+
+def update_file(name, role, address, payload, device, version):
+    crc = zlib.crc32(payload)
+    header = struct.pack("<8sIIIII", MAGIC, HEADER_SIZE, role, address, len(payload), crc)
+    header += f"{device} {DESIGN}".encode().ljust(HEADER_SIZE - 4 - len(header), b"\0") + struct.pack("<I", version)
+    path = os.path.join(IMAGES, name)
+    with open(path, "wb") as f:
+        f.write(header + payload)
+    print(f"{path}: {len(payload)} bytes, CRC-32 {crc:08x}, for the {device}, build {version:08x}")
 
 
 def state_record(size, crc, sequence):
@@ -92,14 +116,10 @@ def main():
     with open(combined, "w", newline="\n") as f:
         f.write("".join(f"{b:02X}\n" for b in flash))
 
-    header = struct.pack("<8sIIIII", MAGIC, HEADER_SIZE, 1, APPLICATION_ADDRESS, len(payload), crc)
-    header += f"{device} {DESIGN}".encode().ljust(HEADER_SIZE - len(header), b"\0")
-    update = os.path.join(IMAGES, "application_update.bin")
-    with open(update, "wb") as f:
-        f.write(header + payload)
     print(f"{combined}: golden {len(golden_part)} bytes at 0, application {len(payload)} at "
           f"0x{APPLICATION_ADDRESS:x}, state at 0x{STATE_ADDRESS:x}")
-    print(f"{update}: {len(payload)} bytes, CRC-32 {crc:08x}, for the {device}")
+    update_file("application_update.bin", 1, APPLICATION_ADDRESS, payload, device, build_version("application"))
+    update_file("golden_update.bin", 0, 0, golden_part, device, build_version("golden"))
 
 
 if __name__ == "__main__":

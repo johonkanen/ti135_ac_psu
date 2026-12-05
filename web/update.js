@@ -139,12 +139,17 @@ async function showSlots() {
   return reply;
 }
 
+// what the card starts from: nothing stands behind these two, a write that fails leaves a card for JTAG
+const GOLDEN = 'the golden FPGA image';
+const BOOT = 'the boot code (OpenSBI and U-Boot)';
+
 // what the card will make of it, the first of the checks it does (update.rs, rauc.rs)
 function kindOf(data) {
   if (data.length >= 4 && new TextDecoder().decode(data.subarray(0, 4)) === 'hsqs') return 'a Linux update';
   if (data.length >= 64 && new TextDecoder().decode(data.subarray(0, 8)) === 'TZ100FPG') {
-    return new DataView(data.buffer).getUint32(12, true) === 1 ? 'an FPGA application image' : null;
+    return new DataView(data.buffer).getUint32(12, true) === 1 ? 'an FPGA application image' : GOLDEN;
   }
+  if (data.length >= 64 && new TextDecoder().decode(data.subarray(0, 8)) === 'TZ100BOT') return BOOT;
   return null;      // a bare bitstream (.hex, .bit) or anything else: application_update.bin is the one
 }
 
@@ -157,12 +162,12 @@ $('image').addEventListener('change', async () => {
   const data = new Uint8Array(await file.arrayBuffer());
   const kind = kindOf(data);
   image = {name: file.name, data, crc: crc32(data), kind};
-  if (kind === 'an FPGA application image') {
+  if (kind === 'an FPGA application image' || kind === GOLDEN || kind === BOOT) {
     // what the board reports is the CRC-32 of the image, after our header
     image.crc = new DataView(data.buffer).getUint32(24, true).toString(16).padStart(8, '0');
   }
   $('image_info').textContent = `${file.name}: ${data.length} bytes, CRC-32 ${image.crc}, ` +
-    (kind ? `${kind}` : 'not an image the board takes (update.raucb, or an FPGA image application_update.bin)');
+    (kind ? `${kind}` : 'not an image the board takes (update.raucb, application_update.bin, golden_update.bin, boot_update.bin)');
   $('install').disabled = !kind;
 });
 
@@ -184,6 +189,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 $('install').onclick = async () => {
   if (!image) return;
+  if ((image.kind === GOLDEN || image.kind === BOOT) &&
+      !confirm(`Write ${image.kind}? The card starts from it and has no second copy: it is checked, written and ` +
+               'read back, but if the write fails or the power goes during it, the card needs JTAG. ' +
+               'Do not power the card off until this page says it is done.')) return;
   $('install').disabled = true;
   $('image').disabled = true;
   $('progress').hidden = false;
@@ -220,7 +229,8 @@ $('install').onclick = async () => {
     setStatus('update_status', `installed ${image.kind}: ${result.message}`);
     await showSlots();
   } catch (e) {
-    setStatus('update_status', `failed: ${e.message}. The card keeps what it runs now.`, true);
+    setStatus('update_status', image.kind === GOLDEN || image.kind === BOOT ? `failed: ${e.message}`
+              : `failed: ${e.message}. The card keeps what it runs now.`, true);
   } finally {
     $('progress').hidden = true;
     $('image').disabled = false;

@@ -6,6 +6,7 @@
 #   update.raucb    the RAUC bundle of this build (the root filesystem, with the kernel in /boot), signed with the
 #                   development key (linux/rauc_keys.sh; RAUC_KEY and RAUC_CERT override it): installed into the
 #                   inactive slot over the network (psud's update page, or rauc install on the card)
+#   boot_update.bin flash_boot.bin behind a header, for psud's update page (the boot code over the network)
 #   flash_boot.bin  OpenSBI and U-Boot as they sit in the SPI flash from 0x600000: fw_jump.bin at 0 (0x600000),
 #                   u-boot.bin at 0x80000 (0x680000). The on-chip boot loader copies them to DDR 0x02000000 and
 #                   0x02040000 (fpga/tz100_soc boot loader, br2-efinix's bootloaderConfig.h).
@@ -55,3 +56,13 @@ dd if=/dev/zero bs=1k count=1536 2>/dev/null | tr '\000' '\377' > "${BINARIES_DI
 dd if="${BINARIES_DIR}/fw_jump.bin" of="${BINARIES_DIR}/flash_boot.bin" conv=notrunc 2>/dev/null
 dd if="${BINARIES_DIR}/u-boot.bin" of="${BINARIES_DIR}/flash_boot.bin" bs=1k seek=512 conv=notrunc 2>/dev/null
 echo "flash_boot.bin: OpenSBI $opensbi_size B, U-Boot $uboot_size B (write at flash 0x600000)"
+
+# the same for psud's /update (daemon/src/update.rs): "TZ100BOT", the header's size (64), kind 2, the flash address,
+# the size and the CRC-32 of flash_boot.bin behind it, little endian
+python3 - "${BINARIES_DIR}/flash_boot.bin" "${BINARIES_DIR}/boot_update.bin" <<'EOF'
+import struct, sys, zlib
+image = open(sys.argv[1], "rb").read().rstrip(b"\xff")
+header = struct.pack("<8sIIIII", b"TZ100BOT", 64, 2, 0x600000, len(image), zlib.crc32(image)).ljust(64, b"\0")
+open(sys.argv[2], "wb").write(header + image)
+print(f"boot_update.bin: {len(image)} bytes, CRC-32 {zlib.crc32(image):08x}")
+EOF

@@ -2,7 +2,8 @@
 //! Linux, for the PSU logic's remote_update block (fpga/psu/remote_update, registers 800..803) and the card's SPI
 //! flash partitions (the device tree's, through /dev/mtdN):
 //!
-//!   fpga_golden       0x000000  the golden image, which the FPGA loads at power-up; written only over JTAG
+//!   fpga_golden       0x000000  the golden image, which the FPGA loads at power-up
+//!   opensbi, u-boot   0x600000  the boot code the on-chip boot loader copies to the memory
 //!   fpga_application  0x800000  the application image, which an upload replaces
 //!   fpga_state        0xe00000  the record of the application image: its size, CRC-32 and sequence, and words
 //!                               cleared (programmed to 0 without an erase) as it is tried, confirmed and failed
@@ -33,6 +34,18 @@
 //! is refused before anything is erased. The state
 //! record is erased before the image is, so an interrupted upload leaves the golden image running; after the image
 //! reads back the new record is written.
+//!
+//! The golden image and the boot code are written over the network too (decided 2026-12-05: a card with either
+//! broken is recovered over JTAG, which nothing else needs any more). Nothing stands behind them: a write that
+//! fails or is cut by a power loss leaves a card that does not start. So: each is compared with the flash first
+//! and not written when it is there already; written, it is read back and written again (three times at most)
+//! until it is right; and both only on a card that runs a confirmed application image.
+//!   images/golden_update.bin (make_images.py): the same header with role 0 and address 0. Taken only when it
+//!   is the build that runs now as the application image (the version word at the header's end against the
+//!   version register, neither from changed sources): a golden image is the same design as its application
+//!   image, so what is written has been seen working on this card.
+//!   linux/output/images/boot_update.bin (post-image.sh): "TZ100BOT", OpenSBI and U-Boot as they sit in the
+//!   flash from 0x600000. Nothing can be tried of it beforehand: its size, its CRC-32 and the write are checked.
 
 use std::fs::{File, OpenOptions};
 use std::io;
@@ -65,6 +78,16 @@ pub const MAGIC: &[u8; 8] = b"TZ100FPG";
 const HEADER_SIZE: usize = 64;
 const DESIGN: &str = " tz100_soc";
 pub const APPLICATION_ADDRESS: u32 = 0x80_0000;
+/// the header's last word: the build's version register value (make_images.py; 0 in older files)
+const HEADER_VERSION: usize = 60;
+const VERSION_REGISTER: u32 = 1335;
+const VERSION_DIRTY: u32 = 1 << 31;
+/// the boot code's upload (linux/br2-tz100/board/tz100_psu/post-image.sh)
+pub const BOOT_MAGIC: &[u8; 8] = b"TZ100BOT";
+const BOOT_KIND: u32 = 2;
+const BOOT_ADDRESS: u32 = 0x60_0000;
+const OPENSBI_SIZE: usize = 0x8_0000;
+const WRITE_ATTEMPTS: usize = 3;
 /// the application image of the root filesystem (linux/br2-tz100/board/tz100_psu/post-build.sh)
 pub const BUNDLED: &str = "/usr/share/psud/fpga/application_update.bin";
 
@@ -269,6 +292,46 @@ pub struct FpgaUpdate {
     reconfigures: bool,
     /// the chip, from the golden image's bitstream header (None: no golden image to read, not checked)
     golden_device: Option<String>,
+    golden: Option<Mutex<Box<dyn Flash>>>,
+    /// the boot code's partitions: OpenSBI, U-Boot
+    boot: Option<Mutex<(Box<dyn Flash>, Box<dyn Flash>)>>,
+}
+
+/// What a write of the golden image or the boot code did.
+#[derive(Debug)]
+pub struct Written {
+    pub size: u32,
+    pub crc32: u32,
+    /// false: the flash held it already, nothing was written
+    pub changed: bool,
+}
+
+/// Data into a partition from its start so that it is surely there: nothing if the partition holds it already;
+/// else erased, written and read back, again until it reads back (WRITE_ATTEMPTS times at most).
+fn write_surely(flash: &mut dyn Flash, data: &[u8], what: &str) -> Result<bool, String> {
+    if data.is_empty() || data.len() > flash.size() as usize {
+        return Err(format!("{what} does not fit its partition"));
+    }
+    let mut back = vec![0; data.len()];
+    if flash.read(0, &mut back).is_ok() && back == data {
+        return Ok(false);
+    }
+    let block = flash.erase_size();
+    let erase_len = (data.len() as u32).div_ceil(block) * block;
+    let mut last = String::new();
+    for attempt in 1..=WRITE_ATTEMPTS {
+        let result = flash.erase(0, erase_len)
+            .and_then(|_| flash.write(0, data))
+            .and_then(|_| flash.read(0, &mut back));
+        match result {
+            Ok(()) if back == data => return Ok(true),
+            Ok(()) => last = "it does not read back".into(),
+            Err(e) => last = e.to_string(),
+        }
+        eprintln!("psud: writing {what}, attempt {attempt}: {last}");
+    }
+    Err(format!("writing {what} failed {WRITE_ATTEMPTS} times ({last}): THE FLASH NOW HOLDS A BROKEN COPY. Do not \
+                 power the card off; upload it again"))
 }
 
 /// the device a bitstream's text header names ("Device: Ti135N484"), from its first bytes
@@ -293,7 +356,15 @@ impl FpgaUpdate {
             network_seen: AtomicBool::new(false),
             reconfigures,
             golden_device: None,
+            golden: None,
+            boot: None,
         }
+    }
+
+    /// the boot code's partitions (OpenSBI, U-Boot)
+    pub fn with_boot(mut self, opensbi: Box<dyn Flash>, uboot: Box<dyn Flash>) -> FpgaUpdate {
+        self.boot = Some(Mutex::new((opensbi, uboot)));
+        self
     }
 
     /// the golden image's device, read from its partition: uploads must be for the same chip
@@ -304,6 +375,7 @@ impl FpgaUpdate {
             Some(d) => eprintln!("psud: the golden FPGA image is for the {d}"),
             None => eprintln!("psud: no bitstream header in fpga_golden: uploads not checked against the chip"),
         }
+        self.golden = Some(Mutex::new(golden));
         self
     }
 
@@ -316,9 +388,13 @@ impl FpgaUpdate {
                 .map(|f| Box::new(f) as Box<dyn Flash>)
         };
         let update = FpgaUpdate::new(bus, open("fpga_application"), open("fpga_state"), true);
-        match open("fpga_golden") {
+        let update = match open("fpga_golden") {
             Some(golden) => update.with_golden(golden),
             None => update,
+        };
+        match (open("opensbi"), open("u-boot")) {
+            (Some(opensbi), Some(uboot)) => update.with_boot(opensbi, uboot),
+            _ => update,
         }
     }
 
@@ -371,7 +447,7 @@ impl FpgaUpdate {
             return Err("unknown FPGA update header".into());
         }
         if word(upload, 12) != ROLE_APPLICATION as u32 {
-            return Err("not an application image: the golden image is written only over JTAG".into());
+            return Err("not an application image".into());
         }
         if word(upload, 16) != APPLICATION_ADDRESS {
             return Err("built for another address than this card's application image".into());
@@ -430,6 +506,103 @@ impl FpgaUpdate {
         }
         eprintln!("psud: FPGA application image {sequence}: {size} bytes, crc32 {crc:08x}");
         Ok(Installed { size, crc32: crc, sequence })
+    }
+
+    /// true for an upload with the FPGA header and the golden role (install_golden's)
+    pub fn is_golden(upload: &[u8]) -> bool {
+        upload.len() >= HEADER_SIZE && &upload[..8] == MAGIC && word(upload, 12) == ROLE_GOLDEN as u32
+    }
+
+    /// the card runs an application image that has been confirmed: the state the golden image and the boot code
+    /// are written in
+    fn settled(&self) -> Result<(), String> {
+        if self.role() != Some(ROLE_APPLICATION) || self.fell_back() {
+            return Err("the card runs its golden image: first an application image that works".into());
+        }
+        match self.read_state() {
+            Some(s) if s.confirmed && !s.failed => Ok(()),
+            _ => Err("the running application image is not confirmed yet (10 s after a request)".into()),
+        }
+    }
+
+    /// The golden image (images/golden_update.bin) into its partition: see the module's text for the checks.
+    pub fn install_golden(&self, upload: &[u8]) -> Result<Written, String> {
+        let Some(golden) = &self.golden else { return Err("no flash partition for the golden image".into()) };
+        if upload.len() < HEADER_SIZE || &upload[..8] != MAGIC || word(upload, 8) as usize != HEADER_SIZE {
+            return Err("unknown FPGA update header".into());
+        }
+        if word(upload, 12) != ROLE_GOLDEN as u32 || word(upload, 16) != 0 {
+            return Err("not a golden image".into());
+        }
+        let field = &upload[28..HEADER_VERSION];
+        let field = String::from_utf8_lossy(&field[..field.iter().position(|&b| b == 0).unwrap_or(field.len())]);
+        let Some(device) = field.strip_suffix(DESIGN) else {
+            return Err(format!("an image of another design: {field}"));
+        };
+        let (size, crc, version) = (word(upload, 20), word(upload, 24), word(upload, HEADER_VERSION));
+        let image = &upload[HEADER_SIZE..];
+        if bitstream_device(image).as_deref() != Some(device) {
+            return Err(format!("the header says {device}, the bitstream {}",
+                               bitstream_device(image).unwrap_or_else(|| "no device".into())));
+        }
+        if let Some(present) = &self.golden_device
+            && present != device
+        {
+            return Err(format!("an image for the {device}: this card's FPGA is a {present}"));
+        }
+        if image.len() != size as usize || crc32(0, image) != crc {
+            return Err("the golden image is not complete or does not match its CRC-32".into());
+        }
+        self.settled()?;
+        let running = self.bus.read(VERSION_REGISTER);
+        if version == 0 || version & VERSION_DIRTY != 0 || running & VERSION_DIRTY != 0 {
+            return Err("a golden image is taken only from a build of committed sources, with the same build \
+                        running as the application image".into());
+        }
+        if version != running {
+            return Err(format!("the golden image is build {version:07x}, the application image running is \
+                                {running:07x}: install that build's update first, then its golden image"));
+        }
+        let changed = write_surely(golden.lock().unwrap().as_mut(), image, "the golden FPGA image")?;
+        eprintln!("psud: golden FPGA image {version:07x}: {size} bytes, crc32 {crc:08x}{}",
+                  if changed { "" } else { ", already in the flash" });
+        Ok(Written { size, crc32: crc, changed })
+    }
+
+    /// The boot code (boot_update.bin: OpenSBI and U-Boot) into its two partitions.
+    pub fn install_boot(&self, upload: &[u8]) -> Result<Written, String> {
+        let Some(boot) = &self.boot else { return Err("no flash partitions for the boot code".into()) };
+        if upload.len() < HEADER_SIZE || &upload[..8] != BOOT_MAGIC || word(upload, 8) as usize != HEADER_SIZE
+            || word(upload, 12) != BOOT_KIND || word(upload, 16) != BOOT_ADDRESS
+        {
+            return Err("unknown boot code header".into());
+        }
+        let (size, crc) = (word(upload, 20), word(upload, 24));
+        let image = &upload[HEADER_SIZE..];
+        if image.len() != size as usize || crc32(0, image) != crc {
+            return Err("the boot code is not complete or does not match its CRC-32".into());
+        }
+        // each part without the erased bytes after it
+        let part = |bytes: &'_ [u8]| -> Vec<u8> {
+            let end = bytes.iter().rposition(|&b| b != 0xff).map_or(0, |p| p + 1);
+            bytes[..end].to_vec()
+        };
+        if image.len() <= OPENSBI_SIZE {
+            return Err("no U-Boot in the boot code".into());
+        }
+        let (opensbi, uboot) = (part(&image[..OPENSBI_SIZE]), part(&image[OPENSBI_SIZE..]));
+        if opensbi.len() < 1024 || uboot.len() < 1024 {
+            return Err("OpenSBI or U-Boot is missing in the boot code".into());
+        }
+        self.settled()?;
+        let mut boot = boot.lock().unwrap();
+        let (opensbi_flash, uboot_flash) = &mut *boot;
+        let changed_uboot = write_surely(uboot_flash.as_mut(), &uboot, "U-Boot")?;
+        let changed_opensbi = write_surely(opensbi_flash.as_mut(), &opensbi, "OpenSBI")?;
+        let changed = changed_uboot || changed_opensbi;
+        eprintln!("psud: boot code: OpenSBI {} bytes, U-Boot {} bytes, crc32 {crc:08x}{}", opensbi.len(), uboot.len(),
+                  if changed { "" } else { ", already in the flash" });
+        Ok(Written { size, crc32: crc, changed })
     }
 
     /// Installs the root filesystem's application image (BUNDLED) if the flash's record names another; true
@@ -670,6 +843,139 @@ mod tests {
         i
     }
 
+    /// a card on a confirmed application image of build `version`, with its golden and boot code partitions
+    fn settled_card(name: &str, version: u32) -> Card {
+        let dir = std::env::temp_dir().join(format!("psud_update_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bus = Arc::new(SimBus::default());
+        bus.write(REG_ROLE, ROLE_MAGIC | ROLE_APPLICATION as u32);
+        bus.write(VERSION_REGISTER, version);
+        let flash = |file: &str, size: u32| Box::new(FileFlash::open(&dir.join(file), size).unwrap()) as Box<dyn Flash>;
+        let update = FpgaUpdate::new(bus.clone(), Some(flash("fpga_application", 0x60_0000)),
+                                     Some(flash("fpga_state", 0x1_0000)), false)
+            .with_golden(flash("fpga_golden", 0x60_0000))
+            .with_boot(flash("opensbi", 0x8_0000), flash("u-boot", 0x10_0000));
+        update.install(&upload(&image())).unwrap();
+        update.clear_flag(TRIED);
+        update.clear_flag(CONFIRMED);
+        Card { bus, update: Arc::new(update), _dir: TempDir(dir) }
+    }
+
+    fn golden_upload(image: &[u8], version: u32) -> Vec<u8> {
+        let mut u = upload(image);
+        u[12..16].copy_from_slice(&(ROLE_GOLDEN as u32).to_le_bytes());
+        u[16..20].copy_from_slice(&0u32.to_le_bytes());
+        u[HEADER_VERSION..HEADER_SIZE].copy_from_slice(&version.to_le_bytes());
+        u
+    }
+
+    fn boot_upload(opensbi: &[u8], uboot: &[u8]) -> Vec<u8> {
+        let mut image = vec![0xff; OPENSBI_SIZE + uboot.len()];
+        image[..opensbi.len()].copy_from_slice(opensbi);
+        image[OPENSBI_SIZE..].copy_from_slice(uboot);
+        let mut u = BOOT_MAGIC.to_vec();
+        for v in [HEADER_SIZE as u32, BOOT_KIND, BOOT_ADDRESS, image.len() as u32, crc32(0, &image)] {
+            u.extend_from_slice(&v.to_le_bytes());
+        }
+        u.resize(HEADER_SIZE, 0);
+        u.extend_from_slice(&image);
+        u
+    }
+
+    #[test]
+    fn the_golden_image_is_taken_only_as_the_build_that_runs() {
+        let c = settled_card("golden", 0x05b2d671);
+        let image = image();
+        // another build, a build of changed sources, an application image's file
+        assert!(c.update.install_golden(&golden_upload(&image, 0x0af4ff3c)).unwrap_err().contains("install that build"));
+        assert!(c.update.install_golden(&golden_upload(&image, 0x85b2d671)).unwrap_err().contains("committed"));
+        assert!(c.update.install_golden(&golden_upload(&image, 0)).is_err());
+        assert!(c.update.install_golden(&upload(&image)).unwrap_err().contains("not a golden"));
+        assert!(FpgaUpdate::is_golden(&golden_upload(&image, 1)) && !FpgaUpdate::is_golden(&upload(&image)));
+        // the build that runs: written, and found there the second time
+        let done = c.update.install_golden(&golden_upload(&image, 0x05b2d671)).unwrap();
+        assert!(done.changed && done.size == image.len() as u32);
+        let mut back = vec![0; image.len()];
+        c.update.golden.as_ref().unwrap().lock().unwrap().read(0, &mut back).unwrap();
+        assert_eq!(back, image);
+        assert!(!c.update.install_golden(&golden_upload(&image, 0x05b2d671)).unwrap().changed);
+        // a damaged file
+        let mut damaged = golden_upload(&image, 0x05b2d671);
+        *damaged.last_mut().unwrap() ^= 1;
+        assert!(c.update.install_golden(&damaged).unwrap_err().contains("CRC"));
+    }
+
+    #[test]
+    fn the_golden_image_and_boot_code_only_on_a_settled_card() {
+        // the application image running, but not confirmed
+        let c = settled_card("unsettled", 0x05b2d671);
+        c.update.install(&upload(&image())).unwrap();
+        assert!(c.update.install_golden(&golden_upload(&image(), 0x05b2d671)).unwrap_err().contains("not confirmed"));
+        assert!(c.update.install_boot(&boot_upload(&[1; 2000], &[2; 3000])).unwrap_err().contains("not confirmed"));
+        // on the golden image
+        c.bus.write(REG_ROLE, ROLE_MAGIC | ROLE_GOLDEN as u32);
+        assert!(c.update.install_golden(&golden_upload(&image(), 0x05b2d671)).unwrap_err().contains("golden image"));
+    }
+
+    #[test]
+    fn the_boot_code_goes_into_its_two_partitions() {
+        let c = settled_card("boot", 0x05b2d671);
+        let (opensbi, uboot) = (vec![0x13u8; 130_000], (0..600_000u32).map(|n| (n * 3) as u8 | 1).collect::<Vec<u8>>());
+        let done = c.update.install_boot(&boot_upload(&opensbi, &uboot)).unwrap();
+        assert!(done.changed);
+        let mut boot = c.update.boot.as_ref().unwrap().lock().unwrap();
+        let (mut a, mut b) = (vec![0; opensbi.len() + 1], vec![0; uboot.len()]);
+        boot.0.read(0, &mut a).unwrap();
+        boot.1.read(0, &mut b).unwrap();
+        assert!(a[..opensbi.len()] == opensbi[..] && a[opensbi.len()] == 0xff && b == uboot);
+        drop(boot);
+        assert!(!c.update.install_boot(&boot_upload(&opensbi, &uboot)).unwrap().changed);
+        // not the boot code
+        let mut damaged = boot_upload(&opensbi, &uboot);
+        damaged[100] ^= 1;
+        assert!(c.update.install_boot(&damaged).unwrap_err().contains("CRC"));
+        assert!(c.update.install_boot(&boot_upload(&opensbi, &[])).is_err());
+        assert!(c.update.install_boot(&upload(&image())).unwrap_err().contains("header"));
+    }
+
+    /// a flash whose first `bad` writes store a wrong byte
+    struct Flaky {
+        flash: FileFlash,
+        bad: usize,
+    }
+
+    impl Flash for Flaky {
+        fn size(&self) -> u32 { self.flash.size() }
+        fn erase_size(&self) -> u32 { self.flash.erase_size() }
+        fn read(&mut self, offset: u32, buf: &mut [u8]) -> io::Result<()> { self.flash.read(offset, buf) }
+        fn erase(&mut self, offset: u32, len: u32) -> io::Result<()> { self.flash.erase(offset, len) }
+        fn write(&mut self, offset: u32, data: &[u8]) -> io::Result<()> {
+            if self.bad == 0 {
+                return self.flash.write(offset, data);
+            }
+            self.bad -= 1;
+            let mut wrong = data.to_vec();
+            wrong[0] ^= 0x10;
+            self.flash.write(offset, &wrong)
+        }
+    }
+
+    #[test]
+    fn a_write_is_repeated_until_it_reads_back() {
+        let dir = std::env::temp_dir().join(format!("psud_update_flaky_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let _cleanup = TempDir(dir.clone());
+        let data = vec![0x5a; 70_000];
+        let mut flash = Flaky { flash: FileFlash::open(&dir.join("a"), 0x10_0000).unwrap(), bad: 2 };
+        assert_eq!(write_surely(&mut flash, &data, "the test"), Ok(true));
+        assert_eq!(write_surely(&mut flash, &data, "the test"), Ok(false));
+        let mut flash = Flaky { flash: FileFlash::open(&dir.join("b"), 0x10_0000).unwrap(), bad: 9 };
+        assert!(write_surely(&mut flash, &data, "the test").unwrap_err().contains("BROKEN"));
+        assert!(write_surely(&mut flash, &vec![0; 0x20_0000], "the test").unwrap_err().contains("fit"));
+    }
+
     #[test]
     fn crc32_is_zlibs() {
         assert_eq!(crc32(0, b"123456789"), 0xcbf4_3926);
@@ -751,7 +1057,7 @@ mod tests {
         let image = image();
         let mut bad = upload(&image);
         bad[12] = 0; // role golden
-        assert!(c.update.install(&bad).unwrap_err().contains("golden"));
+        assert!(c.update.install(&bad).unwrap_err().contains("not an application"));
         let mut bad = upload(&image);
         bad[46] = b'X'; // another design: "tz100_soX"
         assert!(c.update.install(&bad).unwrap_err().contains("another design"));
