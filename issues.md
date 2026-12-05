@@ -6,7 +6,8 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
 
 ## What runs on the card
 
-- **Flash:** golden FPGA image at 0, application image at 0x800000 (application image 6 running, confirmed),
+- **Flash:** golden FPGA image at 0 (build b0289b1 since 2026-12-05, written over the network; not yet started
+  from: needs a power cycle), application image at 0x800000 (the same build, confirmed),
   OpenSBI and U-Boot at 0x600000, U-Boot's environment at 0x780000 with a redundant copy at 0x790000.
 - **eMMC:** RAUC slots A and B (each a whole Linux with its kernel and FPGA image), data partition on /data.
 - The card cold-boots from flash into Linux on the eMMC, no JTAG; everything since has gone over the network.
@@ -36,7 +37,10 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
 2. **ISOADA inputs read 0 V**: the power board's isolated amplifiers are not powered (or J3 not connected).
    Expected about mid-scale when they are.
 3. **No rail monitors**: R1301-R1305 are not fitted on this board (no footprints), mux X1/X2/X3/X5 float.
-4. **JTAG loads disable internal reconfiguration**: after `load.sh` or `flash.sh` the FPGA cannot reconfigure
+4. **What still needs JTAG or the console** (2026-12-05): JTAG a blank card and a card that does not start (a
+   broken golden image or boot code; both are now written over the network, PLAN.md); the console the first
+   installation of the eMMC and looking at a start that fails. Day to day: SSH (`bringup/card.sh`), the pages,
+   `bringup/find_card.sh`. And: **JTAG loads disable internal reconfiguration**: after `load.sh` or `flash.sh` the FPGA cannot reconfigure
    itself until a power cycle (Efinix: active mode only; CRESET_N is not on the JTAG header). psud now marks an
    image untried again when its switch does nothing.
 5. **Update confirmation needs a request** to psud (decided to keep): an FPGA image without one within 180 s, or

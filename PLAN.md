@@ -508,4 +508,9 @@ first installation and for looking at a start that fails.
   Before a new U-Boot is written, start it once from the running one (console: load u-boot.bin to 0x02040000
   over TFTP, `go 0x02040000`) and let it boot Linux.
 - Both through the update page (a confirmation first) or `curl --data-binary @file http://card/update`.
+- Done 2026-12-05 on the card: a golden image labelled as another build refused; the golden image of the running
+  build (b0289b1) written in 32 s, the partition's checksum the file's, a second upload "already in the flash";
+  the boot code as built found in the flash already (nothing written: OpenSBI and U-Boot have not changed since
+  2026-12-04, so the boot code's write itself has only run in psud's tests). Open: a power cycle, the first start
+  from the new golden image.
 
