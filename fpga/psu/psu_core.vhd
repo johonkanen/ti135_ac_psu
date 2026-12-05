@@ -10,6 +10,8 @@ library ieee;
     use work.fixed_format_pkg.all;
     use work.measurement_scaler_pkg.all;
     use work.ad_subsystem_pkg.all;
+    use work.supply_sequencer_pkg.all;
+    use work.scope_subsystem_pkg.all;
     use work.scaler_channels_pkg.all;
     use work.boost_step_pkg.all;
 
@@ -139,8 +141,11 @@ architecture rtl of psu_core is
     signal touch_stop           : boolean;
     signal bus_from_sequencer   : fpga_interconnect_record := init_fpga_interconnect;
     signal bus_from_update      : fpga_interconnect_record := init_fpga_interconnect;
-    signal seq_gates_on, gates_all_on, seq_clear_trip, seq_dhb_start, seq_output_arm, seq_stop : boolean;
-    signal seq_boost_start, seq_dhb_hold, seq_output_stop, boost_at_reference : boolean;
+    signal gates_all_on, boost_at_reference : boolean;
+    signal sequencer_in       : supply_sequencer_in_record := supply_sequencer_in_init;
+    signal sequencer_out      : supply_sequencer_out_record;
+    signal scope_stream       : scope_stream_record;
+    signal scope_probes       : scope_probes_record;
     signal panel_count          : natural range 0 to panel_hold_clocks := 0;
     signal boost_inhibit        : boolean;
     signal waveform_ref         : fixed_number;
@@ -158,6 +163,18 @@ architecture rtl of psu_core is
     signal enable_count   : natural range 0 to enable_delay := 0;
 
 begin
+
+    -- the sequencer's and the scope's ports (their packages' records)
+    sequencer_in <= (trip => dhb_trip, gates_all_on => gates_all_on, boost_running => boost_running,
+                     boost_at_reference => boost_at_reference, dhb_running => dhb_running,
+                     output_running => output_running, output_active => output_active, stop => touch_stop);
+    scope_tvalid <= scope_stream.tvalid;
+    scope_tdata  <= scope_stream.tdata;
+    scope_tkeep  <= scope_stream.tkeep;
+    scope_tlast  <= scope_stream.tlast;
+    scope_probes <= (status => status_in, adc => adc_scope, observer_probes => observer_probes,
+                     control_probes => control_probes, dhb_probe => dhb_probe, output_probe => output_probe,
+                     input_probe => input_probe);
 
 ------------------------------------------------------------------------
     u_register_bus : entity work.apb_bus_bridge
@@ -186,23 +203,9 @@ begin
         clock          => clock
         ,bus_in        => bus_to_slaves
         ,bus_out       => bus_from_scope
-        ,tvalid        => scope_tvalid
+        ,stream        => scope_stream
         ,tready        => scope_tready
-        ,tdata         => scope_tdata
-        ,tkeep         => scope_tkeep
-        ,tlast         => scope_tlast
-        ,status        => status_in
-        ,sec_positions => adc_scope.sec_positions
-        ,pri_positions => adc_scope.pri_positions
-        ,sdm_results   => adc_scope.sdm_results
-        ,sdm_means     => adc_scope.sdm_means
-        ,sdm_sampled   => adc_scope.sdm_sampled
-        ,observer_probes => observer_probes
-        ,control_probes  => control_probes
-        ,sdm_midpoint    => adc_scope.sdm_midpoint
-        ,dhb_probe     => dhb_probe
-        ,output_probe  => output_probe
-        ,input_probe   => input_probe
+        ,sources       => scope_probes
     );
 ------------------------------------------------------------------------
     u_adc : entity work.ad_subsystem
@@ -269,7 +272,7 @@ begin
         ,bus_out        => bus_from_protection
         ,scaled         => scaled
         ,trip           => dhb_trip
-        ,clear_in       => seq_clear_trip
+        ,clear_in       => sequencer_out.clear_trip
     );
 ------------------------------------------------------------------------
     u_gate_power : entity work.gate_power
@@ -279,7 +282,7 @@ begin
         ,bus_in  => bus_to_slaves
         ,bus_out => bus_from_gate_power
         ,pwm     => gate_power_pwm
-        ,force_on => seq_gates_on
+        ,force_on => sequencer_out.gates_on
         ,all_on   => gates_all_on
     );
 
@@ -293,9 +296,9 @@ begin
         ,phase         => dhb_phase_command
         ,trip          => dhb_trip
         ,bridge_running => dhb_running
-        ,hold          => seq_dhb_hold or output_active
+        ,hold          => sequencer_out.dhb_hold or output_active
         ,stop_in       => panel_stop_dhb
-        ,start_in      => seq_dhb_start
+        ,start_in      => sequencer_out.dhb_start
         ,primary_voltage   => adc_scope.pri_positions(1)   -- vdc_in
         ,secondary_voltage => adc_scope.sec_positions(0)   -- vdc_out, the same scaling
         ,dhb_clock     => clock_200    -- 150 kHz, 100 ns dead time
@@ -328,8 +331,8 @@ begin
         ,waveform_start    => waveform_start
         ,waveform_step     => waveform_step
         ,probe   => output_probe
-        ,stop_in => panel_stop or seq_output_stop
-        ,arm_in  => seq_output_arm
+        ,stop_in => panel_stop or sequencer_out.output_stop
+        ,arm_in  => sequencer_out.output_arm
     );
 
     u_input_boost : entity work.input_boost_control
@@ -342,7 +345,7 @@ begin
         ,trip           => dhb_trip
         ,inhibit        => boost_inhibit
         ,running_out    => boost_running
-        ,start_in       => seq_boost_start
+        ,start_in       => sequencer_out.boost_start
         ,at_reference   => boost_at_reference
         ,leg1           => boost_leg1
         ,leg2           => boost_leg2
@@ -397,24 +400,10 @@ begin
         clock           => clock
         ,bus_in         => bus_to_slaves
         ,bus_out        => bus_from_sequencer
-        ,trip           => dhb_trip
-        ,gates_all_on   => gates_all_on
-        ,boost_running  => boost_running
-        ,boost_at_reference => boost_at_reference
-        ,dhb_running    => dhb_running
-        ,output_running => output_running
-        ,output_active  => output_active
-        ,stop_in        => touch_stop
-        ,gates_on       => seq_gates_on
-        ,clear_trip     => seq_clear_trip
-        ,boost_start    => seq_boost_start
-        ,dhb_start      => seq_dhb_start
-        ,dhb_hold       => seq_dhb_hold
-        ,output_arm     => seq_output_arm
-        ,output_stop    => seq_output_stop
-        ,stop_out       => seq_stop
+        ,sequencer_in   => sequencer_in
+        ,sequencer_out  => sequencer_out
     );
-    panel_stop <= touch_stop or seq_stop;
+    panel_stop <= touch_stop or sequencer_out.stop;
 
     -- the face panel's stop, whatever the software does: the output stopped, the DHB once the output has
     -- stopped (or after 50 ms at most), the input boost held off for 100 ms

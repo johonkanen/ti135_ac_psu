@@ -6,6 +6,7 @@ library vunit_lib;
 context vunit_lib.vunit_context;
 
     use work.fpga_interconnect_pkg.all;
+    use work.supply_sequencer_pkg.all;
 
 -- supply_sequencer against a model of what it starts (a millisecond here 100 clocks): the gate
 -- supplies all on 5 * sim_ms after held on; a trip latched while they were off, cleared by its pulse
@@ -43,15 +44,23 @@ architecture vunit_simulation of supply_sequencer_tb is
     signal finish_output : boolean := false;   -- the output's waveform ends
     signal t_gates, t_clear, t_boost, t_reference, t_dhb, t_arm : time := 0 ns;
 
+    signal sequencer_in  : supply_sequencer_in_record := supply_sequencer_in_init;
+    signal sequencer_out : supply_sequencer_out_record;
+
 begin
 
     clock <= not clock after 4 ns;
 
     dut : entity work.supply_sequencer
     generic map(g_base_address => base, g_clocks_a_ms => 100)
-    port map(clock, bus_in, bus_out, trip, gates_all_on, boost_running, boost_at_reference, dhb_running,
-             output_running, output_active, stop_in, gates_on, clear_trip, boost_start, dhb_start, dhb_hold,
-             output_arm, output_stop, stop_out);
+    port map(clock, bus_in, bus_out, sequencer_in, sequencer_out);
+    sequencer_in <= (trip => trip, gates_all_on => gates_all_on, boost_running => boost_running,
+                     boost_at_reference => boost_at_reference, dhb_running => dhb_running,
+                     output_running => output_running, output_active => output_active, stop => stop_in);
+    gates_on    <= sequencer_out.gates_on;     clear_trip  <= sequencer_out.clear_trip;
+    boost_start <= sequencer_out.boost_start;  dhb_start   <= sequencer_out.dhb_start;
+    dhb_hold    <= sequencer_out.dhb_hold;     output_arm  <= sequencer_out.output_arm;
+    output_stop <= sequencer_out.output_stop;  stop_out    <= sequencer_out.stop;
 
     capture_bus_reads : process(clock)
     begin

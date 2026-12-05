@@ -3,6 +3,7 @@ library ieee;
     use ieee.numeric_std.all;
 
     use work.fpga_interconnect_pkg.all;
+    use work.supply_sequencer_pkg.all;
 
 -- The supply's start and stop, in order, whatever the software does in between:
 --
@@ -48,22 +49,9 @@ entity supply_sequencer is
         clock          : in std_logic;
         bus_in         : in fpga_interconnect_record;
         bus_out        : out fpga_interconnect_record;
-        trip           : in boolean;
-        gates_all_on   : in boolean;
-        boost_running  : in boolean;
-        boost_at_reference : in boolean;    -- the primary DC link at the boost's reference
-        dhb_running    : in boolean;    -- the DHB's bridge running (after its precharge)
-        output_running : in boolean;
-        output_active  : in boolean;    -- armed or running, its ramp down too
-        stop_in        : in boolean;    -- a clock's pulse: stop
-        gates_on       : out boolean;   -- the supplies held on
-        clear_trip     : out boolean;   -- pulses
-        boost_start    : out boolean;
-        dhb_start      : out boolean;
-        dhb_hold       : out boolean;   -- the DHB kept running past its run time
-        output_arm     : out boolean;
-        output_stop    : out boolean;   -- pulses: the output alone stopped
-        stop_out       : out boolean
+        -- supply_sequencer_pkg's records
+        sequencer_in   : in supply_sequencer_in_record;
+        sequencer_out  : out supply_sequencer_out_record := supply_sequencer_out_init
     );
 end entity supply_sequencer;
 
@@ -96,7 +84,24 @@ architecture rtl of supply_sequencer is
     signal at_reference_count : natural range 0 to at_reference_ms := 0;   -- ms at the reference
     signal pulse_clear, pulse_boost, pulse_dhb, pulse_arm, pulse_output_stop, pulse_stop : boolean := false;
 
+    -- the ports' records by the names used here
+    signal trip, gates_all_on, boost_running, boost_at_reference, dhb_running, output_running, output_active,
+           stop_in : boolean;
+    signal gates_on, clear_trip, boost_start, dhb_start, dhb_hold, output_arm, output_stop, stop_out : boolean := false;
+
 begin
+
+    trip               <= sequencer_in.trip;
+    gates_all_on       <= sequencer_in.gates_all_on;
+    boost_running      <= sequencer_in.boost_running;
+    boost_at_reference <= sequencer_in.boost_at_reference;
+    dhb_running        <= sequencer_in.dhb_running;
+    output_running     <= sequencer_in.output_running;
+    output_active      <= sequencer_in.output_active;
+    stop_in            <= sequencer_in.stop;
+    sequencer_out <= (gates_on => gates_on, clear_trip => clear_trip, boost_start => boost_start,
+                      dhb_start => dhb_start, dhb_hold => dhb_hold, output_arm => output_arm,
+                      output_stop => output_stop, stop => stop_out);
 
     gates_on    <= hold;
     clear_trip  <= pulse_clear;

@@ -4,6 +4,7 @@ library ieee;
 
     use work.fpga_interconnect_pkg.all;
     use work.scope_pkg.all;
+    use work.scope_subsystem_pkg.all;
 
 -- The oscilloscope (source/fpga_scope) for the SoC of sapphire_subsystem:
 --   a slave of the register bus at its board_test addresses, 600..
@@ -16,25 +17,10 @@ entity scope_subsystem is
         bus_in    : in fpga_interconnect_record;
         bus_out   : out fpga_interconnect_record;
         -- to the scope DMA's stream input
-        tvalid    : out std_logic;
+        -- scope_subsystem_pkg's records: the records' stream and the DMA's ready, everything that can be recorded
+        stream    : out scope_stream_record;
         tready    : in std_logic;
-        tdata     : out std_logic_vector(63 downto 0);
-        tkeep     : out std_logic_vector(7 downto 0);
-        tlast     : out std_logic;
-        -- probes, synchronous to clock: the status lanes and the ADCs (ad_subsystem); of the
-        -- muxed ADCs only the converted positions (sec 0..2, pri 0, 1, 3)
-        status        : in std_logic_vector(15 downto 0);
-        sec_positions : in scope_sample_array(0 to 7);
-        pri_positions : in scope_sample_array(0 to 7);
-        sdm_results   : in scope_sample_array(0 to 2);
-        sdm_means     : in scope_sample_array(0 to 2);
-        sdm_sampled   : in scope_sample_array(0 to 2);
-        observer_probes : in scope_sample_array(0 to 3);
-        control_probes  : in scope_sample_array(0 to 1);
-        sdm_midpoint    : in scope_sample;
-        dhb_probe     : in scope_sample;
-        output_probe  : in scope_sample;
-        input_probe   : in scope_sample
+        sources   : in scope_probes_record
     );
 end entity scope_subsystem;
 
@@ -80,7 +66,32 @@ architecture rtl of scope_subsystem is
     signal capture_data    : std_logic_vector(127 downto 0);
     signal capture_written : unsigned(31 downto 0);
 
+    -- the ports' records by the names used here
+    signal tvalid, tlast : std_logic;
+    signal tdata  : std_logic_vector(63 downto 0);
+    signal tkeep  : std_logic_vector(7 downto 0);
+    signal status : std_logic_vector(15 downto 0);
+    signal sec_positions, pri_positions : scope_sample_array(0 to 7);
+    signal sdm_results, sdm_means, sdm_sampled : scope_sample_array(0 to 2);
+    signal observer_probes : scope_sample_array(0 to 3);
+    signal control_probes  : scope_sample_array(0 to 1);
+    signal sdm_midpoint, dhb_probe, output_probe, input_probe : scope_sample;
+
 begin
+
+    stream <= (tvalid => tvalid, tdata => tdata, tkeep => tkeep, tlast => tlast);
+    status          <= sources.status;
+    sec_positions   <= sources.adc.sec_positions;
+    pri_positions   <= sources.adc.pri_positions;
+    sdm_results     <= sources.adc.sdm_results;
+    sdm_means       <= sources.adc.sdm_means;
+    sdm_sampled     <= sources.adc.sdm_sampled;
+    sdm_midpoint    <= sources.adc.sdm_midpoint;
+    observer_probes <= sources.observer_probes;
+    control_probes  <= sources.control_probes;
+    dhb_probe       <= sources.dhb_probe;
+    output_probe    <= sources.output_probe;
+    input_probe     <= sources.input_probe;
 
     process(clock)
     begin

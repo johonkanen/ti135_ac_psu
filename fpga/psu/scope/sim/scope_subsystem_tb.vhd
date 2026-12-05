@@ -6,6 +6,7 @@ library vunit_lib;
     context vunit_lib.vunit_context;
 
     use work.fpga_interconnect_pkg.all;
+    use work.scope_subsystem_pkg.all;
     use work.scope_pkg.all;
 
 -- scope_subsystem behind apb_bus_bridge, the way the CPU drives it, with a DMA stand-in that
@@ -28,6 +29,8 @@ architecture sim of scope_subsystem_tb is
     signal tvalid, tready, tlast : std_logic := '0';
     signal tdata  : std_logic_vector(63 downto 0);
     signal tkeep  : std_logic_vector(7 downto 0);
+    signal stream  : scope_stream_record;
+    signal sources : scope_probes_record;
 
     constant max_beats : natural := 4096;
     type beat_array is array (0 to max_beats-1) of std_logic_vector(63 downto 0);
@@ -48,10 +51,18 @@ begin
              bus_out => bus_to_scope, bus_in => bus_from_scope);
 
     dut : entity work.scope_subsystem
-    port map(clock, bus_to_scope, bus_from_scope, tvalid, tready, tdata, tkeep, tlast,
-             status => x"a5a5", sec_positions => (others => x"0042"),
-             pri_positions => (others => x"0043"),
-             sdm_results => (others => x"ff44"), sdm_means => (others => x"ff40"), sdm_sampled => (others => x"ff3c"), observer_probes => (others => x"0011"), control_probes => (others => x"0022"), sdm_midpoint => x"0044", dhb_probe => x"0001", output_probe => x"0001", input_probe => x"0001");
+    port map(clock, bus_to_scope, bus_from_scope, stream, tready, sources);
+    tvalid <= stream.tvalid;
+    tdata  <= stream.tdata;
+    tkeep  <= stream.tkeep;
+    tlast  <= stream.tlast;
+    sources <= (status => x"a5a5",
+                adc => (sec_latest => x"0000", sec_positions => (others => x"0042"), pri_latest => x"0000",
+                        pri_positions => (others => x"0043"), sdm_results => (others => x"ff44"),
+                        sdm_means => (others => x"ff40"), sdm_sampled => (others => x"ff3c"),
+                        sdm_raw_bits => x"0000", sdm_midpoint => x"0044"),
+                observer_probes => (others => x"0011"), control_probes => (others => x"0022"),
+                dhb_probe => x"0001", output_probe => x"0001", input_probe => x"0001");
 
     -- the DMA: not ready one clock in four
     dma : process(clock)
