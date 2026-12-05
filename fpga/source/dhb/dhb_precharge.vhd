@@ -2,6 +2,7 @@ library ieee;
     use ieee.std_logic_1164.all;
 
     use work.dhb_modulator_pkg.all;
+    use work.dhb_precharge_pkg.all;
 
 -- Precharge of the DHB's secondary DC link. The DHB is a DC link isolator: the secondary DC
 -- link follows the primary's, so the primary DC link voltage is the reference.
@@ -27,15 +28,9 @@ library ieee;
 entity dhb_precharge is
     port(
         clock             : in std_logic;
-        start             : in boolean;
-        stop              : in boolean;
-        period_start      : in boolean;
-        primary_voltage   : in integer;
-        secondary_voltage : in integer;
-        settings          : in dhb_precharge_settings;
-        deadtime          : out dhb_count;
-        leg_enable        : out std_logic_vector(0 to 1);
-        state             : out dhb_precharge_state
+        -- dhb_precharge_pkg's records
+        precharge_in : in dhb_precharge_in_record := dhb_precharge_in_init;
+        precharge_out : out dhb_precharge_out_record
     );
 end entity dhb_precharge;
 
@@ -46,7 +41,26 @@ architecture rtl of dhb_precharge is
     signal ramp_count      : dhb_count := 0;     -- periods since the last ramp step
     signal stalled         : natural range 0 to 2**24-1 := 0;   -- periods at deadtime_final
 
+    -- the ports' records by the names used here
+    signal start : boolean;
+    signal stop : boolean;
+    signal period_start : boolean;
+    signal primary_voltage : integer;
+    signal secondary_voltage : integer;
+    signal settings : dhb_precharge_settings;
+    signal deadtime : dhb_count;
+    signal leg_enable : std_logic_vector(0 to 1);
+    signal state : dhb_precharge_state;
+
 begin
+
+    start <= precharge_in.start;
+    stop <= precharge_in.stop;
+    period_start <= precharge_in.period_start;
+    primary_voltage <= precharge_in.primary_voltage;
+    secondary_voltage <= precharge_in.secondary_voltage;
+    settings <= precharge_in.settings;
+    precharge_out <= (deadtime => deadtime, leg_enable => leg_enable, state => state);
 
     deadtime   <= dt;
     state      <= phase_of_charge;

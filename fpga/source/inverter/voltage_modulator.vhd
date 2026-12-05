@@ -4,6 +4,7 @@ library ieee;
 
     use work.fixed_format_pkg.all;
     use work.lut_divider_pkg.all;
+    use work.voltage_modulator_pkg.all;
 
 -- The duty of a complementary modulated full bridge (full_bridge_modulator) for an output
 -- voltage: the bridge averages (2 * duty - 1) * Vdc, so
@@ -23,12 +24,9 @@ entity voltage_modulator is
     );
     port(
         clock             : in std_logic;
-        request           : in boolean;
-        voltage_reference : in fixed_number;
-        dc_voltage        : in fixed_number;
-        duty              : out fixed_number;
-        limited           : out boolean;
-        ready             : out boolean
+        -- voltage_modulator_pkg's records
+        modulator_in : in voltage_modulator_in_record := voltage_modulator_in_init;
+        modulator_out : out voltage_modulator_out_record
     );
 end entity voltage_modulator;
 
@@ -48,7 +46,20 @@ architecture rtl of voltage_modulator is
     signal limited_r : boolean := false;
     signal ready_r   : boolean := false;
 
+    -- the ports' records by the names used here
+    signal request : boolean;
+    signal voltage_reference : fixed_number;
+    signal dc_voltage : fixed_number;
+    signal duty : fixed_number;
+    signal limited : boolean;
+    signal ready : boolean;
+
 begin
+
+    request <= modulator_in.request;
+    voltage_reference <= modulator_in.voltage_reference;
+    dc_voltage <= modulator_in.dc_voltage;
+    modulator_out <= (duty => duty, limited => limited, ready => ready);
 
     duty    <= duty_r;
     limited <= limited_r;

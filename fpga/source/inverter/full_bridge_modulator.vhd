@@ -22,11 +22,9 @@ library ieee;
 entity full_bridge_modulator is
     port(
         clock                : in std_logic;
-        modulation_requested : in boolean;
-        period               : in dhb_count;
-        duty                 : in fixed_number;
-        modulation_ready     : out boolean;
-        switch_times         : out fb_switch_times
+        -- full_bridge_modulator_pkg's records
+        modulator_in : in full_bridge_modulator_in_record := full_bridge_modulator_in_init;
+        modulator_out : out full_bridge_modulator_out_record
     );
 end entity full_bridge_modulator;
 
@@ -38,7 +36,19 @@ architecture rtl of full_bridge_modulator is
     signal dsp_out : dsp_out_record;
 
 
+    -- the ports' records by the names used here
+    signal modulation_requested : boolean;
+    signal period : dhb_count;
+    signal duty : fixed_number;
+    signal modulation_ready : boolean;
+    signal switch_times : fb_switch_times;
+
 begin
+
+    modulation_requested <= modulator_in.modulation_requested;
+    period <= modulator_in.period;
+    duty <= modulator_in.duty;
+    modulator_out <= (modulation_ready => modulation_ready, switch_times => switch_times);
 
     u_fixed_dsp : entity work.fixed_dsp(rtl)
     generic map(g_pre_add_register => false, g_product_register => true)

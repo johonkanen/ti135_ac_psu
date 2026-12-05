@@ -90,6 +90,22 @@ package dhb_modulator_pkg is
     -- the four sub-intervals of a period from carrier count 0, their lengths summing to period
     function get_segments(period : dhb_count; phase : integer) return dhb_segment_array;
 
+    -- dhb_modulator's ports
+    type dhb_modulator_in_record is record
+        modulation_requested : boolean;   -- the carrier's: compute the next period's times
+        period               : dhb_count;
+        phase                : dhb_phase;
+        max_phase            : dhb_count;
+    end record;
+
+    constant dhb_modulator_in_init : dhb_modulator_in_record :=
+        (modulation_requested => false, period => 0, phase => 0, max_phase => 0);
+
+    type dhb_modulator_out_record is record
+        modulation_ready : boolean;
+        switch_times     : dhb_switch_times;
+    end record;
+
 end package dhb_modulator_pkg;
 
 package body dhb_modulator_pkg is

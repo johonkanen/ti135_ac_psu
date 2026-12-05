@@ -7,6 +7,7 @@ library vunit_lib;
 context vunit_lib.vunit_context;
 
     use work.fixed_format_pkg.all;
+    use work.voltage_modulator_pkg.all;
 
 -- voltage_modulator: duty = (1 + Vref / Vdc) / 2 within the lookup table divider's accuracy
 -- over references and DC voltages of the board's range, either sign; the limits at +-Vdc;
@@ -25,12 +26,20 @@ architecture vunit_simulation of voltage_modulator_tb is
     signal limited    : boolean;
     signal ready      : boolean;
 
+    -- voltage_modulator's ports (dut)
+    signal dut_in  : voltage_modulator_in_record := voltage_modulator_in_init;
+    signal dut_out : voltage_modulator_out_record;
+
 begin
 
     clock <= not clock after 4 ns;
 
+    dut_in <= (request => request, voltage_reference => reference, dc_voltage => dc_voltage);
     dut : entity work.voltage_modulator
-    port map(clock, request, reference, dc_voltage, duty, limited, ready);
+    port map(clock, dut_in, dut_out);
+    duty <= dut_out.duty;
+    limited <= dut_out.limited;
+    ready <= dut_out.ready;
 
     main : process
         variable clocks : natural;

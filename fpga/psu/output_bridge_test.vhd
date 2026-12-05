@@ -8,6 +8,8 @@ library ieee;
     use work.dhb_modulator_pkg.all;
     use work.output_bridge_pkg.all;
     use work.output_bridge_test_pkg.all;
+    use work.voltage_modulator_pkg.all;
+    use work.full_bridge_pkg.all;
 
 -- An open loop test of the output bridge (output_inu, a full bridge): complementary modulation
 -- (full_bridge) at 40 kHz from a duty, which steps once, to record the current's and
@@ -157,6 +159,14 @@ architecture rtl of output_bridge_test is
     signal applied_reference, voltage_reference : fixed_number;
     signal probe : scope_sample;
 
+    -- voltage_modulator's ports (u_voltage_modulator)
+    signal voltage_modulator_in  : voltage_modulator_in_record := voltage_modulator_in_init;
+    signal voltage_modulator_out : voltage_modulator_out_record;
+
+    -- full_bridge's ports (u_bridge)
+    signal bridge_in  : full_bridge_in_record := full_bridge_in_init;
+    signal bridge_out : full_bridge_out_record;
+
 begin
 
     allowed           <= test_in.allowed;
@@ -179,8 +189,13 @@ begin
     leg1   <= leg1_r;
     leg2   <= leg2_r;
 
+    bridge_in <= (enable => enable, period => period, duty => duty, deadtime => deadtime);
     u_bridge : entity work.full_bridge
-    port map(clock, enable, period, duty, deadtime, leg1_r, leg2_r, period_start, modulator_sample);
+    port map(clock, bridge_in, bridge_out);
+    leg1_r <= bridge_out.leg1;
+    leg2_r <= bridge_out.leg2;
+    period_start <= bridge_out.period_start;
+    modulator_sample <= bridge_out.sample;
 
     -- the samples: the modulator's while it runs, else a timer's
     sample <= modulator_sample when enable else timer_sample;
@@ -208,8 +223,12 @@ begin
     voltage_reference <= v_ref_r;
     period_start_out  <= period_start;
 
+    voltage_modulator_in <= (request => vm_request, voltage_reference => reference, dc_voltage => dc_voltage);
     u_voltage_modulator : entity work.voltage_modulator
-    port map(clock, vm_request, reference, dc_voltage, vm_duty, vm_limited, vm_ready);
+    port map(clock, voltage_modulator_in, voltage_modulator_out);
+    vm_duty <= voltage_modulator_out.duty;
+    vm_limited <= voltage_modulator_out.limited;
+    vm_ready <= voltage_modulator_out.ready;
 
     process(clock)
         variable next_reference : fixed_number;

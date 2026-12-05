@@ -17,17 +17,28 @@ library ieee;
 entity dhb_modulator is
     port(
         clock                : in std_logic;
-        modulation_requested : in boolean;
-        period               : in dhb_count;
-        phase                : in dhb_phase;
-        max_phase            : in dhb_count;
-        modulation_ready     : out boolean;
-        switch_times         : out dhb_switch_times
+        -- dhb_modulator_pkg's records
+        modulator_in : in dhb_modulator_in_record := dhb_modulator_in_init;
+        modulator_out : out dhb_modulator_out_record
     );
 end entity dhb_modulator;
 
 architecture rtl of dhb_modulator is
+    -- the ports' records by the names used here
+    signal modulation_requested : boolean;
+    signal period : dhb_count;
+    signal phase : dhb_phase;
+    signal max_phase : dhb_count;
+    signal modulation_ready : boolean;
+    signal switch_times : dhb_switch_times;
+
 begin
+
+    modulation_requested <= modulator_in.modulation_requested;
+    period <= modulator_in.period;
+    phase <= modulator_in.phase;
+    max_phase <= modulator_in.max_phase;
+    modulator_out <= (modulation_ready => modulation_ready, switch_times => switch_times);
 
     process(clock)
     begin

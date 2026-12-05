@@ -4,6 +4,8 @@ library ieee;
     use work.dhb_modulator_pkg.all;
     use work.bridge_carrier_pkg.all;
     use work.dhb_bridge_pkg.all;
+    use work.dhb_deadtime_pkg.all;
+    use work.dhb_precharge_pkg.all;
 
 -- The dual active half bridge as a DC link isolator: the modulator, carrier, dead time and
 -- precharge joined, and the sequence
@@ -71,6 +73,18 @@ architecture rtl of dhb_bridge is
     signal carrier_in  : bridge_carrier_in_record := bridge_carrier_in_init;
     signal carrier_out : bridge_carrier_out_record;
 
+    -- dhb_modulator's ports (u_modulator)
+    signal modulator_in  : dhb_modulator_in_record := dhb_modulator_in_init;
+    signal modulator_out : dhb_modulator_out_record;
+
+    -- dhb_deadtime's ports (u_deadtime)
+    signal deadtime_in  : dhb_deadtime_in_record := dhb_deadtime_in_init;
+    signal deadtime_out : dhb_deadtime_out_record;
+
+    -- dhb_precharge's ports (u_precharge)
+    signal precharge_in  : dhb_precharge_in_record := dhb_precharge_in_init;
+    signal precharge_out : dhb_precharge_out_record;
+
 begin
 
     dhb_out.state        <= mode;
@@ -116,9 +130,11 @@ begin
         end if;
     end process;
 
+    modulator_in <= (modulation_requested => modulation_requested, period => settings.period, phase => phase_now, max_phase => settings.max_phase);
     u_modulator : entity work.dhb_modulator
-    port map(clock, modulation_requested, settings.period, phase_now, settings.max_phase,
-             modulation_ready, switch_times);
+    port map(clock, modulator_in, modulator_out);
+    modulation_ready <= modulator_out.modulation_ready;
+    switch_times <= modulator_out.switch_times;
 
     carrier_in <= (enable => enable, switch_times => switch_times);
     u_carrier : entity work.bridge_carrier
@@ -129,15 +145,19 @@ begin
     bridge_state         <= carrier_out.bridge_state;
     counter              <= carrier_out.counter;
 
+    deadtime_in <= (enable => enable, leg_enable => leg_enable, bridge_state => bridge_state, deadtime => deadtime);
     u_deadtime : entity work.dhb_deadtime
-    port map(clock, enable, leg_enable, bridge_state, deadtime, gates);
+    port map(clock, deadtime_in, deadtime_out);
+    gates <= deadtime_out.gates;
 
     dhb_out.primary_gates   <= gates(primary);
     dhb_out.secondary_gates <= gates(secondary);
 
+    precharge_in <= (start => precharge_start, stop => precharge_stop, period_start => carrier_period_start, primary_voltage => primary_voltage, secondary_voltage => secondary_voltage, settings => precharge_settings);
     u_precharge : entity work.dhb_precharge
-    port map(clock, precharge_start, precharge_stop, carrier_period_start, primary_voltage,
-             secondary_voltage, precharge_settings, precharge_deadtime, precharge_leg_enable,
-             precharge_state);
+    port map(clock, precharge_in, precharge_out);
+    precharge_deadtime <= precharge_out.deadtime;
+    precharge_leg_enable <= precharge_out.leg_enable;
+    precharge_state <= precharge_out.state;
 
 end architecture rtl;

@@ -45,6 +45,21 @@ package full_bridge_modulator_pkg is
     type fb_segment_array is array (0 to 1) of fb_segment;
     function get_segments(times : fb_switch_times) return fb_segment_array;
 
+    -- full_bridge_modulator's ports
+    type full_bridge_modulator_in_record is record
+        modulation_requested : boolean;   -- the carrier's: compute the next period's times
+        period               : dhb_count;
+        duty                 : fixed_number;
+    end record;
+
+    constant full_bridge_modulator_in_init : full_bridge_modulator_in_record :=
+        (modulation_requested => false, period => 0, duty => fixed_zero);
+
+    type full_bridge_modulator_out_record is record
+        modulation_ready : boolean;
+        switch_times     : fb_switch_times;
+    end record;
+
 end package full_bridge_modulator_pkg;
 
 package body full_bridge_modulator_pkg is

@@ -6,6 +6,8 @@ library ieee;
     use work.dhb_modulator_pkg.all;
     use work.bridge_carrier_pkg.all;
     use work.full_bridge_modulator_pkg.all;
+    use work.dhb_deadtime_pkg.all;
+    use work.full_bridge_pkg.all;
 
 -- The output bridge, complementary (bipolar) modulation of a full bridge: the modulator
 -- (full_bridge_modulator: the switch times from the duty), the carrier (bridge_carrier:
@@ -23,14 +25,9 @@ library ieee;
 entity full_bridge is
     port(
         clock        : in std_logic;
-        enable       : in boolean;
-        period       : in dhb_count;
-        duty         : in fixed_number;
-        deadtime     : in dhb_count;
-        leg1         : out dhb_leg_gates;
-        leg2         : out dhb_leg_gates;
-        period_start : out boolean;
-        sample       : out boolean
+        -- full_bridge_pkg's records
+        bridge_in : in full_bridge_in_record := full_bridge_in_init;
+        bridge_out : out full_bridge_out_record
     );
 end entity full_bridge;
 
@@ -44,14 +41,41 @@ architecture rtl of full_bridge is
     signal gates        : dhb_gates;
     signal deadtimes    : dhb_count_array;
 
+    -- dhb_deadtime's ports (u_deadtime)
+    signal deadtime_in  : dhb_deadtime_in_record := dhb_deadtime_in_init;
+    signal deadtime_out : dhb_deadtime_out_record;
+
+    -- full_bridge_modulator's ports (u_modulator)
+    signal modulator_in  : full_bridge_modulator_in_record := full_bridge_modulator_in_init;
+    signal modulator_out : full_bridge_modulator_out_record;
+
+    -- the ports' records by the names used here
+    signal enable : boolean;
+    signal period : dhb_count;
+    signal duty : fixed_number;
+    signal deadtime : dhb_count;
+    signal leg1 : dhb_leg_gates;
+    signal leg2 : dhb_leg_gates;
+    signal period_start : boolean;
+    signal sample : boolean;
+
 begin
+
+    enable <= bridge_in.enable;
+    period <= bridge_in.period;
+    duty <= bridge_in.duty;
+    deadtime <= bridge_in.deadtime;
+    bridge_out <= (leg1 => leg1, leg2 => leg2, period_start => period_start, sample => sample);
 
     leg1      <= gates(0);
     leg2      <= gates(1);
     deadtimes <= (deadtime, deadtime);
 
+    modulator_in <= (modulation_requested => modulation_requested, period => period, duty => duty);
     u_modulator : entity work.full_bridge_modulator
-    port map(clock, modulation_requested, period, duty, modulation_ready, switch_times);
+    port map(clock, modulator_in, modulator_out);
+    modulation_ready <= modulator_out.modulation_ready;
+    switch_times <= modulator_out.switch_times;
 
     -- the shared carrier, the output bridge's times as two legs' (to_carrier_times); its modulator computes with a
     -- fixed_dsp: asked 8 clocks before a period ends
@@ -64,7 +88,9 @@ begin
     sample               <= carrier_out.sample;
     state                <= carrier_out.bridge_state;
 
+    deadtime_in <= (enable => enable, leg_enable => "11", bridge_state => state, deadtime => deadtimes);
     u_deadtime : entity work.dhb_deadtime
-    port map(clock, enable, "11", state, deadtimes, gates);
+    port map(clock, deadtime_in, deadtime_out);
+    gates <= deadtime_out.gates;
 
 end architecture rtl;

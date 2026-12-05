@@ -8,6 +8,7 @@ context vunit_lib.vunit_context;
     use work.fixed_format_pkg.all;
     use work.dhb_modulator_pkg.all;
     use work.full_bridge_modulator_pkg.all;
+    use work.full_bridge_pkg.all;
 
 -- full_bridge (its modulator, carrier and dead time joined) at 125 MHz, 22 kHz (5682 counts),
 -- 13 counts (104 ns) of dead time; and the modulator alone against get_switch_times:
@@ -39,16 +40,32 @@ architecture vunit_simulation of full_bridge_tb is
         return t / clock_period;
     end function;
 
+    -- full_bridge_modulator's ports (u_modulator)
+    signal modulator_in  : full_bridge_modulator_in_record := full_bridge_modulator_in_init;
+    signal modulator_out : full_bridge_modulator_out_record;
+
+    -- full_bridge's ports (dut)
+    signal dut_in  : full_bridge_in_record := full_bridge_in_init;
+    signal dut_out : full_bridge_out_record;
+
 begin
 
     clock <= not clock after clock_period / 2;
 
+    dut_in <= (enable => enable, period => period, duty => duty, deadtime => deadtime);
     dut : entity work.full_bridge
-    port map(clock, enable, period, duty, deadtime, leg1, leg2, period_start, sample);
+    port map(clock, dut_in, dut_out);
+    leg1 <= dut_out.leg1;
+    leg2 <= dut_out.leg2;
+    period_start <= dut_out.period_start;
+    sample <= dut_out.sample;
 
     -- the modulator alone, for its function
+    modulator_in <= (modulation_requested => modulation_requested, period => period, duty => modulator_duty);
     u_modulator : entity work.full_bridge_modulator
-    port map(clock, modulation_requested, period, modulator_duty, modulation_ready, switch_times);
+    port map(clock, modulator_in, modulator_out);
+    modulation_ready <= modulator_out.modulation_ready;
+    switch_times <= modulator_out.switch_times;
 
     shoot_through : process(clock)
     begin

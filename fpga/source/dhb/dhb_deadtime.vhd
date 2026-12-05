@@ -2,6 +2,7 @@ library ieee;
     use ieee.std_logic_1164.all;
 
     use work.dhb_modulator_pkg.all;
+    use work.dhb_deadtime_pkg.all;
 
 -- Dead time for the two legs of a DHB. Each leg follows its bridge state bit: when the state
 -- changes, the switch that conducts turns off at once and the switch of the new state turns on
@@ -18,11 +19,9 @@ library ieee;
 entity dhb_deadtime is
     port(
         clock        : in std_logic;
-        enable       : in boolean;
-        leg_enable   : in std_logic_vector(0 to 1);
-        bridge_state : in dhb_bridge_state;
-        deadtime     : in dhb_count_array;
-        gates        : out dhb_gates
+        -- dhb_deadtime_pkg's records
+        deadtime_in : in dhb_deadtime_in_record := dhb_deadtime_in_init;
+        deadtime_out : out dhb_deadtime_out_record
     );
 end entity dhb_deadtime;
 
@@ -33,7 +32,20 @@ architecture rtl of dhb_deadtime is
     signal state           : std_logic_vector(0 to 1) := "00";   -- the state being timed
     signal since_change    : count_array := (others => 0);       -- clocks since it began
 
+    -- the ports' records by the names used here
+    signal enable : boolean;
+    signal leg_enable : std_logic_vector(0 to 1);
+    signal bridge_state : dhb_bridge_state;
+    signal deadtime : dhb_count_array;
+    signal gates : dhb_gates;
+
 begin
+
+    enable <= deadtime_in.enable;
+    leg_enable <= deadtime_in.leg_enable;
+    bridge_state <= deadtime_in.bridge_state;
+    deadtime <= deadtime_in.deadtime;
+    deadtime_out <= (gates => gates);
 
     gates <= (primary   => (high => high_on(primary),   low => low_on(primary)),
               secondary => (high => high_on(secondary), low => low_on(secondary)));
