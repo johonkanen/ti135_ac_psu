@@ -24,6 +24,7 @@ library ieee;
     use work.touch_reader_pkg.all;
     use work.output_control_processor_pkg.all;
     use work.input_boost_control_pkg.all;
+    use work.psu_core_pkg.all;
 
 -- The AC in/out power supply's logic, as ti60_ac_inout_psu's tsemac_soc_top.vhd has it, without the Ti60's SoC,
 -- HyperRAM and Ethernet: on the Tz100 card the hard RISC-V runs Linux and the
@@ -46,58 +47,18 @@ library ieee;
 -- holds the translators off (10 k pull-up on OE#) until the FPGA is configured.
 entity psu_core is
     port (
-        clock     : in std_logic
-        ;clock_200 : in std_logic
-
-        -- the register bus, APB, in clock's domain
-        ;psel      : in std_logic
-        ;penable   : in std_logic
-        ;pwrite    : in std_logic
-        ;paddr     : in std_logic_vector(15 downto 0)
-        ;pwdata    : in std_logic_vector(31 downto 0)
-        ;prdata    : out std_logic_vector(31 downto 0)
-        ;pready    : out std_logic
-        ;pslverror : out std_logic
-
-        -- the scope's records, to its DMA
-        ;scope_tvalid : out std_logic
+        clock        : in std_logic
+        ;clock_200   : in std_logic
+        -- psu_core_pkg's records: the register bus (an APB slave in clock's domain), the pins
+        ;apb_in      : in psu_apb_in_record
+        ;apb_out     : out psu_apb_out_record
+        ;pins_in     : in psu_pins_in_record
+        ;pins_out    : out psu_pins_out_record
+        -- the scope's records for its DMA (scope_subsystem_pkg), the DMA's ready
+        ;scope_stream_out : out scope_stream_record
         ;scope_tready : in std_logic
-        ;scope_tdata  : out std_logic_vector(63 downto 0)
-        ;scope_tkeep  : out std_logic_vector(7 downto 0)
-        ;scope_tlast  : out std_logic
-        -- digital probes of the scope (its status lane)
-        ;status_in    : in std_logic_vector(15 downto 0)
-
-        -- the two ADS7056 and their input muxes: sec (on the card) and pri (the power board's, isolated)
-        ;adc_sclk, adc_cs_n : out std_logic
-        ;adc_sdo  : in std_logic
-        ;adc_mux  : out std_logic_vector(2 downto 0)
-        ;adc_pri_sclk, adc_pri_cs_n : out std_logic
-        ;adc_pri_sdo : in std_logic
-        ;adc_pri_mux : out std_logic_vector(2 downto 0)
-
-        -- the power stage
-        ;dab_primary_hi, dab_primary_low, dab_secondary_hi, dab_secondary_low : out std_logic
-        ;output_inu_leg1_hi, output_inu_leg1_low, output_inu_leg2_hi, output_inu_leg2_low : out std_logic
-        ;grid_inu_leg1_hi, grid_inu_leg1_low, grid_inu_leg2_hi, grid_inu_leg2_low : out std_logic
-        ;primary_bypass_relay, secondary_bypass_relay : out std_logic
-        ;gate_power_pwm : out std_logic_vector(1 to 6)
-        -- the isolated sigma-delta current modulators: a common clock, their data
-        ;sdm_clock : out std_logic
-        ;grid_inu_sdm_data, output_inu_sdm_data, dab_sdm_data : in std_logic
-        -- the face panel's LCD (ILI9488 over SPI, written only) and its touch controller (XPT2046, polled)
-        ;lcd_cs, lcd_reset, lcd_dc, lcd_sck, lcd_mosi, lcd_led : out std_logic
-        ;touch_cs, touch_clk, touch_din : out std_logic
-        ;touch_dout : in std_logic
-
-        -- the J3 translators may be enabled
-        ;outputs_enable : out std_logic
-
-        -- the FPGA's internal reconfiguration (remote update): levels, steady long before they matter
-        ;cfg_CBSEL  : out std_logic_vector(1 downto 0)
-        ;cfg_ENA    : out std_logic
-        ;cfg_CONFIG : out std_logic
-        ;cfg_ERROR  : in std_logic
+        -- for the scope's status source
+        ;status_in   : in std_logic_vector(15 downto 0)
     );
 end entity psu_core;
 
@@ -209,7 +170,58 @@ architecture rtl of psu_core is
     signal input_boost_in  : input_boost_control_in_record := input_boost_control_in_init;
     signal input_boost_out : input_boost_control_out_record;
 
+    -- the ports' records by the names used here (the Ti60 design's)
+    signal psel, penable, pwrite, pready, pslverror : std_logic;
+    signal paddr : std_logic_vector(15 downto 0);
+    signal pwdata, prdata : std_logic_vector(31 downto 0);
+    signal scope_tvalid, scope_tlast : std_logic;
+    signal scope_tdata : std_logic_vector(63 downto 0);
+    signal scope_tkeep : std_logic_vector(7 downto 0);
+    signal adc_sclk, adc_cs_n, adc_sdo, adc_pri_sclk, adc_pri_cs_n, adc_pri_sdo : std_logic;
+    signal adc_mux, adc_pri_mux : std_logic_vector(2 downto 0);
+    signal dab_primary_hi, dab_primary_low, dab_secondary_hi, dab_secondary_low : std_logic;
+    signal output_inu_leg1_hi, output_inu_leg1_low, output_inu_leg2_hi, output_inu_leg2_low : std_logic;
+    signal grid_inu_leg1_hi, grid_inu_leg1_low, grid_inu_leg2_hi, grid_inu_leg2_low : std_logic;
+    signal primary_bypass_relay, secondary_bypass_relay : std_logic;
+    signal gate_power_pwm : std_logic_vector(1 to 6);
+    signal sdm_clock, grid_inu_sdm_data, output_inu_sdm_data, dab_sdm_data : std_logic;
+    signal lcd_cs, lcd_reset, lcd_dc, lcd_sck, lcd_mosi, lcd_led : std_logic;
+    signal touch_cs, touch_clk, touch_din, touch_dout : std_logic;
+    signal outputs_enable : std_logic;
+    signal cfg_CBSEL : std_logic_vector(1 downto 0);
+    signal cfg_ENA, cfg_CONFIG, cfg_ERROR : std_logic;
+
 begin
+
+    psel    <= apb_in.psel;
+    penable <= apb_in.penable;
+    pwrite  <= apb_in.pwrite;
+    paddr   <= apb_in.paddr;
+    pwdata  <= apb_in.pwdata;
+    apb_out <= (prdata => prdata, pready => pready, pslverror => pslverror);
+    scope_stream_out <= (tvalid => scope_tvalid, tdata => scope_tdata, tkeep => scope_tkeep, tlast => scope_tlast);
+    adc_sdo             <= pins_in.adc.sec_sdo;
+    adc_pri_sdo         <= pins_in.adc.pri_sdo;
+    grid_inu_sdm_data   <= pins_in.adc.sdm_data(0);
+    output_inu_sdm_data <= pins_in.adc.sdm_data(1);
+    dab_sdm_data        <= pins_in.adc.sdm_data(2);
+    touch_dout          <= pins_in.touch_dout;
+    cfg_ERROR           <= pins_in.cfg_error;
+    pins_out <= (
+        adc => (sec => (sclk => adc_sclk, cs_n => adc_cs_n, mux => adc_mux),
+                pri => (sclk => adc_pri_sclk, cs_n => adc_pri_cs_n, mux => adc_pri_mux), sdm_clock => sdm_clock),
+        dhb_primary   => (high => dab_primary_hi, low => dab_primary_low),
+        dhb_secondary => (high => dab_secondary_hi, low => dab_secondary_low),
+        output_leg1   => (high => output_inu_leg1_hi, low => output_inu_leg1_low),
+        output_leg2   => (high => output_inu_leg2_hi, low => output_inu_leg2_low),
+        input_leg1    => (high => grid_inu_leg1_hi, low => grid_inu_leg1_low),
+        input_leg2    => (high => grid_inu_leg2_hi, low => grid_inu_leg2_low),
+        primary_bypass_relay => primary_bypass_relay, secondary_bypass_relay => secondary_bypass_relay,
+        gate_power_pwm => gate_power_pwm,
+        lcd => (cs => lcd_cs, reset => lcd_reset, dc => lcd_dc, sck => lcd_sck, mosi => lcd_mosi, led => lcd_led),
+        touch_cs => touch_cs, touch_clk => touch_clk, touch_din => touch_din,
+        outputs_enable => outputs_enable,
+        cfg_cbsel => cfg_CBSEL, cfg_ena => cfg_ENA, cfg_config => cfg_CONFIG);
 
     dhb_in <= (phase => dhb_phase_command, trip => dhb_trip,
                primary_voltage => adc_scope.pri_positions(1),     -- vdc_in

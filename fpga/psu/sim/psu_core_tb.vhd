@@ -4,6 +4,8 @@ LIBRARY ieee  ;
 
 library vunit_lib;
 context vunit_lib.vunit_context;
+    use work.psu_core_pkg.all;
+    use work.scope_subsystem_pkg.all;
 
 -- The PSU logic as the daemon reaches it on the card: APB accesses at 200 MHz (the SoC's APB slave 0) through
 -- apb_cdc into psu_core at 125 MHz, register r at byte 4 r. Writes and reads back registers of several blocks,
@@ -33,6 +35,12 @@ architecture vunit_simulation of psu_core_tb is
     signal outputs_enable : std_logic;
     signal cfg_CBSEL : std_logic_vector(1 downto 0);
     signal cfg_ENA, cfg_CONFIG : std_logic;
+
+    signal apb_in   : psu_apb_in_record;
+    signal apb_out  : psu_apb_out_record;
+    signal pins_in  : psu_pins_in_record;
+    signal pins_out : psu_pins_out_record;
+    signal scope_stream : scope_stream_record;
 
 begin
 
@@ -128,26 +136,22 @@ begin
 
     dut : entity work.psu_core
     port map(
-        clock => clock, clock_200 => clock_200,
-        psel => m_psel, penable => m_penable, pwrite => m_pwrite, paddr => m_paddr, pwdata => m_pwdata,
-        prdata => m_prdata, pready => m_pready, pslverror => m_pslverror,
-        scope_tvalid => scope_tvalid, scope_tready => '1', scope_tdata => scope_tdata,
-        scope_tkeep => scope_tkeep, scope_tlast => scope_tlast, status_in => (others => '0'),
-        adc_sclk => open, adc_cs_n => open, adc_sdo => '0', adc_mux => open,
-        adc_pri_sclk => open, adc_pri_cs_n => open, adc_pri_sdo => '0', adc_pri_mux => open,
-        dab_primary_hi => gates(0), dab_primary_low => gates(1),
-        dab_secondary_hi => gates(2), dab_secondary_low => gates(3),
-        output_inu_leg1_hi => gates(4), output_inu_leg1_low => gates(5),
-        output_inu_leg2_hi => gates(6), output_inu_leg2_low => gates(7),
-        grid_inu_leg1_hi => gates(8), grid_inu_leg1_low => gates(9),
-        grid_inu_leg2_hi => gates(10), grid_inu_leg2_low => gates(11),
-        primary_bypass_relay => open, secondary_bypass_relay => open,
-        gate_power_pwm => gate_power_pwm,
-        sdm_clock => open, grid_inu_sdm_data => '0', output_inu_sdm_data => '0', dab_sdm_data => '0',
-        lcd_cs => open, lcd_reset => open, lcd_dc => open, lcd_sck => open, lcd_mosi => open, lcd_led => open,
-        touch_cs => open, touch_clk => open, touch_din => open, touch_dout => '0',
-        outputs_enable => outputs_enable,
-        cfg_CBSEL => cfg_CBSEL, cfg_ENA => cfg_ENA, cfg_CONFIG => cfg_CONFIG, cfg_ERROR => '0'
-    );
+        clock => clock, clock_200 => clock_200, apb_in => apb_in, apb_out => apb_out,
+        pins_in => pins_in, pins_out => pins_out, scope_stream_out => scope_stream, scope_tready => '1',
+        status_in => (others => '0'));
+    apb_in <= (psel => m_psel, penable => m_penable, pwrite => m_pwrite, paddr => m_paddr, pwdata => m_pwdata);
+    m_prdata <= apb_out.prdata;  m_pready <= apb_out.pready;  m_pslverror <= apb_out.pslverror;
+    scope_tvalid <= scope_stream.tvalid;  scope_tdata <= scope_stream.tdata;
+    scope_tkeep <= scope_stream.tkeep;  scope_tlast <= scope_stream.tlast;
+    pins_in <= (adc => (sec_sdo => '0', pri_sdo => '0', sdm_data => "000"), touch_dout => '0', cfg_error => '0');
+    gates(0) <= pins_out.dhb_primary.high;    gates(1) <= pins_out.dhb_primary.low;
+    gates(2) <= pins_out.dhb_secondary.high;  gates(3) <= pins_out.dhb_secondary.low;
+    gates(4) <= pins_out.output_leg1.high;    gates(5) <= pins_out.output_leg1.low;
+    gates(6) <= pins_out.output_leg2.high;    gates(7) <= pins_out.output_leg2.low;
+    gates(8) <= pins_out.input_leg1.high;     gates(9) <= pins_out.input_leg1.low;
+    gates(10) <= pins_out.input_leg2.high;    gates(11) <= pins_out.input_leg2.low;
+    gate_power_pwm <= pins_out.gate_power_pwm;
+    outputs_enable <= pins_out.outputs_enable;
+    cfg_CBSEL <= pins_out.cfg_cbsel;  cfg_ENA <= pins_out.cfg_ena;  cfg_CONFIG <= pins_out.cfg_config;
 
 end vunit_simulation;

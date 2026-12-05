@@ -118,7 +118,7 @@ overrides["dma_scope"] = {
 }
 
 # name in the design -> its parameters in ip_settings.py. The Efinix sources (fpga/efinix_ess) instantiate the
-# IPs by these names: tseCore.v gTSE and gTSE_1to2_switch, tz100_soc_top.v gDMA and gAXIS_1to8_switch.
+# IPs by these names: tseCore.v gTSE and gTSE_1to2_switch, tz100_soc_platform.v gDMA and gAXIS_1to8_switch.
 ips = {
     "hard_soc": "EfxSapphireHpSoc_slb",
     "gTSE": "gTSE",

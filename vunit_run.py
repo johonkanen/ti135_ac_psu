@@ -92,6 +92,7 @@ build_info.write_text("package build_info_pkg is\n    constant build_git_hash : 
 lib.add_source_files(build_info)
 lib.add_source_files(root / "source" / "lcd" / "lcd_font_pkg.vhd", allow_empty=True)
 lib.add_source_files(psu / "apb_cdc.vhd")
+lib.add_source_files(psu / "psu_core_pkg.vhd")
 lib.add_source_files(psu / "psu_core.vhd")
 # work.fpga_registers_pkg.<name> written as a selected name is not seen by VUnit's dependency scan
 registers_pkg = lib.get_source_file(str(psu / "fpga_registers_pkg.vhd"))

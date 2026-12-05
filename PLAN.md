@@ -592,10 +592,15 @@ Done:
 - How: the old port names stay as signals inside each module, connected to the records' fields at the top of its
   architecture, so each step was mechanical. To do, module by module: the bodies using the fields themselves.
 
+A VHDL top level (2026-12-05): `tz100_soc_top.vhd` has the card's pins, the SoC platform (`tz100_soc_platform.v`,
+the former top level without the PSU logic: Efinix's modules, 200 ports passed through as they are), the register
+bus's clock crossing and psu_core, whose ports are now records (psu_core_pkg: the APB slave, the pins by what they
+are); the pins' nets and the card ADC's mux order are in the top level. Checked as the other steps.
+
 Not done:
-- psu_core, apb_cdc, tx_checksum_inserter, tx_tso_segmenter: instantiated from the Verilog top level
-  (tz100_soc_top.v), where records cannot go. A VHDL top level, or wrappers, first; the top level's own logic (the
-  frame gap, the ADC mux's order) into a module with it.
+- tx_checksum_inserter and tx_tso_segmenter, and the frame gap between them and the MAC: still in the Verilog
+  platform next to Efinix's MAC and DMA. An Ethernet transmit path module in VHDL would take them.
+- apb_cdc: plain ports, now between two VHDL files.
 - remote_update: left as it is until the reload's problem (issues.md 11) is understood.
 - The overlaps that change how the power stage is driven, for the bench and the user's review: the bridges'
   drivers apart from their tests (dhb_test, output_bridge_test), with the sequencer using the drivers' records

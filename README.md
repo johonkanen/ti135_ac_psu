@@ -15,7 +15,7 @@ card's state and **[PLAN.md](PLAN.md)** for the plans and their results.
 |---|---|
 | `fpga/source/` | VHDL shared with ti60_ac_inout_psu: modulators (`dhb/`, `inverter/`), measurements, control, ADCs, LCD; the hVHDL libraries and `fpga_scope` are submodules |
 | `fpga/psu/` | the PSU logic around the SoC: register map, ADC subsystem, gate supplies, sequencer, tests, scope, remote update |
-| `fpga/tz100_soc/` | the card's SoC design: hard RISC-V, LPDDR4, UART, flash, Ethernet, eMMC (`./build.sh`) |
+| `fpga/tz100_soc/` | the card's design (`./build.sh`): the top level `tz100_soc_top.vhd` (the PSU logic on the card's pins) and the SoC platform `tz100_soc_platform.v` (hard RISC-V, LPDDR4, UART, flash, Ethernet, eMMC: Efinix's modules) |
 | `fpga/efinix_ess/` | Efinix's unified hardware design (submodule): the Ethernet and eMMC sources the SoC design uses |
 | `web/` | the web pages (oscilloscope, data collection, waveform, system with the updates) |
 | `linux/` | Linux: `build.sh`, Buildroot 2025.02.7 (`buildroot/`), Efinix's external tree (`br2-efinix/`) and the card's (`br2-tz100/`) |

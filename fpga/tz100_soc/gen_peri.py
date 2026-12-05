@@ -243,7 +243,7 @@ PSU_PINS = [
     ("adc_cs_n",                 "GPIOB_P_04",  "out"),     # adc_cs_n (the card's ADS7056, sec)
     ("adc_sclk",                 "GPIOT_P_24",  "out"),     # adc_sclk
     ("adc_sdo",                  "GPIOT_N_39",  "in"),      # adc_sdo
-    ("adbsel0",                  "GPIOT_P_22",  "out"),     # adc_mux(0) (the card's SN74LV4051A, mapped in tz100_soc_top.v)
+    ("adbsel0",                  "GPIOT_P_22",  "out"),     # adc_mux(0) (the card's SN74LV4051A, mapped in tz100_soc_top.vhd)
     ("adbsel1",                  "GPIOT_P_21",  "out"),     # adc_mux(1)
     ("adbsel2",                  "GPIOT_N_21",  "out"),     # adc_mux(2)
     ("lcd_cs_n",                 "GPIOR_84",    "out"),     # lcd_cs

@@ -1,4 +1,6 @@
-// The Tz100 card's SoC design: the hard quad-core RISC-V for Linux and what it needs in the fabric.
+// The Tz100 card's SoC platform: the hard quad-core RISC-V for Linux and what it needs in the fabric. The card's
+// top level is tz100_soc_top.vhd, which instantiates this and the power supply's logic (fpga/psu/psu_core.vhd);
+// this file is the part made of Efinix's modules, which are Verilog.
 //
 // Made from Efinix's unified hardware design for the Ti375C529 kit (fpga/efinix_ess/source/top_soc.v), which
 // br2-efinix's Linux targets, keeping its bus layout so its device tree and drivers fit unchanged:
@@ -10,8 +12,8 @@
 //     slot 4  0x1300000  eMMC host controller
 //     slot 5  0x1400000  eMMC control (system_reg: device and controller resets)
 //     slots 1, 3, 6, 7   (the unified design's SD host, accelerator, SDIO): not here, never accessed
-//   APB slave 0 (0xe8100000, 64 kB): 0x0000..0x7fff the PSU logic's register bus (psu_core, through apb_cdc
-//               into its 125 MHz domain), 0x8000.. the scope's DMA (dma_scope), the daemon's UIO "psu" maps
+//   APB slave 0 (0xe8100000, 64 kB): 0x0000..0x7fff the PSU logic's register bus (out to the top level, which
+//               takes it into the PSU logic's 125 MHz domain), 0x8000.. the scope's DMA (dma_scope), the daemon's UIO "psu" maps
 //   Ethernet DMA (gDMA), eMMC host ADMA and the scope's DMA -> axi_interconnect_v1_1 -> the SoC's DDR master port
 //   interrupts: A UART0, B SPI0, C/D GPIO0, E watchdog (hard_soc), Q/R Ethernet DMA (PLIC 17, 18),
 //               U eMMC (PLIC 21), as the unified design
@@ -19,9 +21,10 @@
 // Card specifics (PLAN.md): RGMII receive clocked straight from the PHY's RX_CLK pin (no receive PLL, every
 // link speed), the PHY adding the transmit delay (rgmii-txid); Ethernet clock from PLL_BL2, eMMC clocks from PLL_BR1; LEDs; J3
 // translators held off.
-// The ports are the Interface Designer project's (gen_peri.py, gen_ips.py, fix_peri.py).
+// The ports are the Interface Designer project's (gen_peri.py, gen_ips.py, fix_peri.py) but the PSU logic's pins,
+// and the register bus and the scope's records to and from the top level.
 
-module tz100_soc_top (
+module tz100_soc_platform (
     // clocks and resets: PLL_BL0 (system, memory, DDR), PLL_BL1 (peripheral, DDR master), PLL_BL2 (Ethernet),
     // PLL_BR1 (eMMC, from the peripheral clock)
     input           io_systemClk,
@@ -35,7 +38,6 @@ module tz100_soc_top (
     input           clk_200m_cal,
     input           clk_200m_shift,
     input           tse_emmc_fbClk,
-    input           psu_clk_200,
     input           pll_system_locked,
     input           pll_peripheral_locked,
     input           pll_tse_locked,
@@ -50,7 +52,6 @@ module tz100_soc_top (
     output [2:0]    pll_SHIFT,
     output [4:0]    pll_SHIFT_SEL,
     output          pll_SHIFT_ENA,
-
     // the FPGA JTAG TAP (USER1) to the SoC's debug module
     input           jtagCtrl_tck,
     input           ut_jtagCtrl_capture,
@@ -67,7 +68,6 @@ module tz100_soc_top (
     output          jtagCtrl_shift,
     output          jtagCtrl_tdi,
     output          jtagCtrl_update,
-
     // DDR controller configuration (the soft logic block runs it) and status
     input           cfg_done,
     output          cfg_reset,
@@ -81,7 +81,6 @@ module tz100_soc_top (
     input           ddr_inst1_CTRL_MEM_RST_VALID,
     input  [1:0]    ddr_inst1_CTRL_PORT_BUSY,
     input           ddr_inst1_CTRL_REFRESH,
-
     // the SoC's AXI master to the fabric
     input  [31:0]   axiA_awaddr,
     input  [7:0]    axiA_awlen,
@@ -119,7 +118,6 @@ module tz100_soc_top (
     output          axiA_rvalid,
     input           axiA_rready,
     output          axiAInterrupt,
-
     // the fabric's AXI master into the SoC's memory port, 128 bit
     output          io_ddrMasters_0_aw_valid,
     input           io_ddrMasters_0_aw_ready,
@@ -161,15 +159,31 @@ module tz100_soc_top (
     input  [3:0]    io_ddrMasters_0_r_payload_id,
     input  [1:0]    io_ddrMasters_0_r_payload_resp,
     input           io_ddrMasters_0_r_payload_last,
-
     // interrupts into the SoC's PLIC (user interrupt A = PLIC 1 ... X = 24)
-    output          userInterruptA, output userInterruptB, output userInterruptC, output userInterruptD,
-    output          userInterruptE, output userInterruptF, output userInterruptG, output userInterruptH,
-    output          userInterruptI, output userInterruptJ, output userInterruptK, output userInterruptL,
-    output          userInterruptM, output userInterruptN, output userInterruptO, output userInterruptP,
-    output          userInterruptQ, output userInterruptR, output userInterruptS, output userInterruptT,
-    output          userInterruptU, output userInterruptV, output userInterruptW, output userInterruptX,
-
+    output          userInterruptA,
+    output          userInterruptB,
+    output          userInterruptC,
+    output          userInterruptD,
+    output          userInterruptE,
+    output          userInterruptF,
+    output          userInterruptG,
+    output          userInterruptH,
+    output          userInterruptI,
+    output          userInterruptJ,
+    output          userInterruptK,
+    output          userInterruptL,
+    output          userInterruptM,
+    output          userInterruptN,
+    output          userInterruptO,
+    output          userInterruptP,
+    output          userInterruptQ,
+    output          userInterruptR,
+    output          userInterruptS,
+    output          userInterruptT,
+    output          userInterruptU,
+    output          userInterruptV,
+    output          userInterruptW,
+    output          userInterruptX,
     // console, configuration flash, LEDs, J3 translator enable
     input           system_uart_0_io_rxd,
     output          system_uart_0_io_txd,
@@ -189,8 +203,6 @@ module tz100_soc_top (
     output          system_spi_0_io_data_3_writeEnable,
     output          led0_n,
     output          led1_n,
-    output          j3_oe_n,
-
     // Ethernet: RGMII, MDIO and reset of the RTL8211FDI
     input           rgmii_rxc,
     input  [3:0]    rgmii_rxd_HI,
@@ -209,7 +221,6 @@ module tz100_soc_top (
     output          phy_mdo_en,
     output          eth_rst_n,
     input           eth_int_n,
-
     // eMMC
     output          emmc_rstn,
     output          emmc_clk_HI,
@@ -224,32 +235,22 @@ module tz100_soc_top (
     output [7:0]    emmc_dat_OUT_HI,
     output [7:0]    emmc_dat_OUT_LO,
     output [7:0]    emmc_dat_OE,
-
-    // the PSU logic's pins (fpga/psu/psu_core.vhd), by the card's net names = the power board's J11 signals;
-    // outputs to J3 through the translators (j3_oe_n)
-    output          pwm_g1_iso, pwm_g2_iso, pwm_g3_iso, pwm_g4_iso,
-    output          pwm_q5, pwm_q6, pwm_q7, pwm_q8,
-    output          dab_pwm_pri_hi_iso, dab_pwm_pri_lo_iso, dab_pwm_hi_sec, dab_pwm_lo_sec,
-    output          pwm_trans1_iso, pwm_trans2_iso, pwm_trans3_iso, pwm_trans4, pwm_trans5, pwm_trans6,
-    output          gpio_bypass_rly_iso, gpio_bypass_rly_isolated,
-    output          adclk_iso, inu_adclk, adclk_dab,
-    input           mdata_iso, mdata_inu, mdata_dab,
-    output          cs1_iso, clk1_iso,
-    input           sdata1_iso,
-    output          adasel0_iso, adasel1_iso, adasel2_iso,
-    output          adc_cs_n, adc_sclk,
-    input           adc_sdo,
-    output          adbsel0, adbsel1, adbsel2,
-    output          lcd_cs_n, lcd_reset_n, lcd_dc, lcd_sck, lcd_mosi, lcd_led,
-    output          t_cs_n, t_clk, t_din,
-    input           t_do,
-
-    // internal reconfiguration (remote update, in psu_core); its clock is the oscillator's, enabled here
-    output          osc_ena,
-    output [1:0]    cfg_CBSEL,
-    output          cfg_ENA,
-    output          cfg_CONFIG,
-    input           cfg_ERROR
+    // to the PSU logic (the VHDL top level, tz100_soc_top.vhd): the SoC's APB slave 0 below 0x8000, the register
+    // bus, in io_peripheralClk's domain
+    output          regs_PSEL,
+    output          regs_PENABLE,
+    output          regs_PWRITE,
+    output [15:0]   regs_PADDR,
+    output [31:0]   regs_PWDATA,
+    input  [31:0]   regs_PRDATA,
+    input           regs_PREADY,
+    input           regs_PSLVERROR,
+    // the scope's records for its DMA, in io_tseClk's domain
+    input           scope_tvalid,
+    output          scope_tready,
+    input  [63:0]   scope_tdata,
+    input  [7:0]    scope_tkeep,
+    input           scope_tlast
 );
 
 localparam FAMILY = "TITANIUM";   // Topaz has Titanium's fabric (the FIFO and RAM primitives)
@@ -1108,147 +1109,20 @@ assign userInterruptV = 1'b0;
 assign userInterruptW = 1'b0;
 assign userInterruptX = 1'b0;
 
-// ---------------------------------------------------------------------------------------------- board
 // ---------------------------------------------------------------------------------------------- the PSU logic
-// APB slave 0 split on address bit 15: the register bus (through the clock domain crossing) or the scope's DMA
+// APB slave 0 split on address bit 15: the register bus (the VHDL top level takes it across to the PSU logic's
+// clock) or the scope's DMA
 wire        to_dma = psu_apb_PADDR[15];
-wire [31:0] regs_PRDATA, scope_dma_PRDATA;
-wire        regs_PREADY, regs_PSLVERROR, scope_dma_PREADY, scope_dma_PSLVERROR;
+wire [31:0] scope_dma_PRDATA;
+wire        scope_dma_PREADY, scope_dma_PSLVERROR;
 assign psu_apb_PRDATA    = to_dma ? scope_dma_PRDATA : regs_PRDATA;
 assign psu_apb_PREADY    = to_dma ? scope_dma_PREADY : regs_PREADY;
 assign psu_apb_PSLVERROR = to_dma ? scope_dma_PSLVERROR : regs_PSLVERROR;
-
-wire        bus_psel, bus_penable, bus_pwrite, bus_pready, bus_pslverror;
-wire [15:0] bus_paddr;
-wire [31:0] bus_pwdata, bus_prdata;
-
-apb_cdc #(
-    .g_addr_width ( 16 )
-) u_apb_cdc (
-    .s_clock     ( io_peripheralClk ),
-    .s_reset     ( io_peripheralReset ),
-    .s_psel      ( psu_apb_PSEL & ~to_dma ),
-    .s_penable   ( psu_apb_PENABLE ),
-    .s_pwrite    ( psu_apb_PWRITE ),
-    .s_paddr     ( {1'b0, psu_apb_PADDR[14:0]} ),
-    .s_pwdata    ( psu_apb_PWDATA ),
-    .s_prdata    ( regs_PRDATA ),
-    .s_pready    ( regs_PREADY ),
-    .s_pslverror ( regs_PSLVERROR ),
-    .m_clock     ( io_tseClk ),
-    .m_psel      ( bus_psel ),
-    .m_penable   ( bus_penable ),
-    .m_pwrite    ( bus_pwrite ),
-    .m_paddr     ( bus_paddr ),
-    .m_pwdata    ( bus_pwdata ),
-    .m_prdata    ( bus_prdata ),
-    .m_pready    ( bus_pready ),
-    .m_pslverror ( bus_pslverror )
-);
-
-wire        scope_tvalid, scope_tready, scope_tlast;
-wire [63:0] scope_tdata;
-wire [7:0]  scope_tkeep;
-wire [5:0]  gate_power_pwm;
-wire [2:0]  adc_mux, adc_pri_mux;
-wire        sdm_clock, outputs_enable;
-wire        primary_bypass_relay, secondary_bypass_relay;
-
-// the functions of the Ti60 design (psu_core's ports) on the card's nets, as the Ti60 card's schematic has them
-// (gen_peri.py PSU_PINS, checked against the ordered card by check_card_pins.py)
-psu_core u_psu_core (
-    .clock                  ( io_tseClk ),
-    .clock_200              ( psu_clk_200 ),
-    .psel                   ( bus_psel ),
-    .penable                ( bus_penable ),
-    .pwrite                 ( bus_pwrite ),
-    .paddr                  ( bus_paddr ),
-    .pwdata                 ( bus_pwdata ),
-    .prdata                 ( bus_prdata ),
-    .pready                 ( bus_pready ),
-    .pslverror              ( bus_pslverror ),
-    .scope_tvalid           ( scope_tvalid ),
-    .scope_tready           ( scope_tready ),
-    .scope_tdata            ( scope_tdata ),
-    .scope_tkeep            ( scope_tkeep ),
-    .scope_tlast            ( scope_tlast ),
-    .status_in              ( {12'h000, pll_tse_locked, emmc_pll_locked, eth_rst_n, 1'b0} ),
-    .adc_sclk               ( adc_sclk ),
-    .adc_cs_n               ( adc_cs_n ),
-    .adc_sdo                ( adc_sdo ),
-    .adc_mux                ( adc_mux ),
-    .adc_pri_sclk           ( clk1_iso ),
-    .adc_pri_cs_n           ( cs1_iso ),
-    .adc_pri_sdo            ( sdata1_iso ),
-    .adc_pri_mux            ( adc_pri_mux ),
-    .dab_primary_hi         ( dab_pwm_pri_hi_iso ),
-    .dab_primary_low        ( dab_pwm_pri_lo_iso ),
-    .dab_secondary_hi       ( dab_pwm_hi_sec ),
-    .dab_secondary_low      ( dab_pwm_lo_sec ),
-    .output_inu_leg1_hi     ( pwm_q5 ),
-    .output_inu_leg1_low    ( pwm_q6 ),
-    .output_inu_leg2_hi     ( pwm_q7 ),
-    .output_inu_leg2_low    ( pwm_q8 ),
-    .grid_inu_leg1_hi       ( pwm_g1_iso ),
-    .grid_inu_leg1_low      ( pwm_g2_iso ),
-    .grid_inu_leg2_hi       ( pwm_g3_iso ),
-    .grid_inu_leg2_low      ( pwm_g4_iso ),
-    .primary_bypass_relay   ( primary_bypass_relay ),
-    .secondary_bypass_relay ( secondary_bypass_relay ),
-    .gate_power_pwm         ( gate_power_pwm ),
-    .sdm_clock              ( sdm_clock ),
-    .grid_inu_sdm_data      ( mdata_iso ),
-    .output_inu_sdm_data    ( mdata_inu ),
-    .dab_sdm_data           ( mdata_dab ),
-    .lcd_cs                 ( lcd_cs_n ),
-    .lcd_reset              ( lcd_reset_n ),
-    .lcd_dc                 ( lcd_dc ),
-    .lcd_sck                ( lcd_sck ),
-    .lcd_mosi               ( lcd_mosi ),
-    .lcd_led                ( lcd_led ),
-    .touch_cs               ( t_cs_n ),
-    .touch_clk              ( t_clk ),
-    .touch_din              ( t_din ),
-    .touch_dout             ( t_do ),
-    .outputs_enable         ( outputs_enable ),
-    .cfg_CBSEL              ( cfg_CBSEL ),
-    .cfg_ENA                ( cfg_ENA ),
-    .cfg_CONFIG             ( cfg_CONFIG ),
-    .cfg_ERROR              ( cfg_ERROR )
-);
-assign osc_ena = 1'b1;
-// gate_power_pwm is (1 to 6) in VHDL: bit 5 here is supply 1
-assign {pwm_trans1_iso, pwm_trans2_iso, pwm_trans3_iso, pwm_trans4, pwm_trans5, pwm_trans6} = gate_power_pwm;
-assign gpio_bypass_rly_iso      = primary_bypass_relay;
-assign gpio_bypass_rly_isolated = secondary_bypass_relay;
-assign {adasel2_iso, adasel1_iso, adasel0_iso} = adc_pri_mux;
-// The card ADC's mux (SN74LV4051A, efinix_soc_board sheet 13) has the Ti60 card's signals on other inputs: the PSU
-// logic's positions (ad_subsystem: 0 vdc_out, 1 vac_out, 2 vfilt_out, as the Ti60 design and its scaler) map to
-// the mux inputs here. The power board's J11 (baseboard netlist): ISOADA3 = DC link (ISODC+ - ISOPGND),
-// ISOADA2 = output contacts (AC_OUT_1 - AC_OUT_2), ISOADA1 = filter (INDUCTOR_OUTPUT - INU_FILTER_INPUT).
-//   position  0 vdc_out   -> X6 isoada3      4 -> X1 (rail monitor, not fitted: floats)
-//             1 vac_out   -> X4 isoada2      5 -> X2 (not fitted)
-//             2 vfilt_out -> X7 isoada1      6 -> X3 (not fitted)
-//             3           -> X0 GND          7 -> X5 (not fitted)
-reg [2:0] adc_mux_input;
-always @(*)
-    case (adc_mux)
-        3'd0: adc_mux_input = 3'd6;
-        3'd1: adc_mux_input = 3'd4;
-        3'd2: adc_mux_input = 3'd7;
-        3'd3: adc_mux_input = 3'd0;
-        3'd4: adc_mux_input = 3'd1;
-        3'd5: adc_mux_input = 3'd2;
-        3'd6: adc_mux_input = 3'd3;
-        default: adc_mux_input = 3'd5;
-    endcase
-assign {adbsel2, adbsel1, adbsel0} = adc_mux_input;
-assign adclk_iso = sdm_clock;
-assign inu_adclk = sdm_clock;
-assign adclk_dab = sdm_clock;
-
-// the J3 translators on once the PSU logic has driven its outputs for 10 ms (off while unconfigured: pull-up)
-assign j3_oe_n = ~outputs_enable;
+assign regs_PSEL    = psu_apb_PSEL & ~to_dma;
+assign regs_PENABLE = psu_apb_PENABLE;
+assign regs_PWRITE  = psu_apb_PWRITE;
+assign regs_PADDR   = {1'b0, psu_apb_PADDR[14:0]};
+assign regs_PWDATA  = psu_apb_PWDATA;
 
 // the scope's DMA: its records into the capture ring in DDR, the ring a linked list of descriptors it reads from
 // the memory (its channel 1 is never used: gen_ips.py)

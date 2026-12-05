@@ -25,7 +25,7 @@ TOP = "tz100_soc_top"
 # sources, relative to this directory: the top level, then Efinix's Ethernet, eMMC and common modules from the
 # unified hardware design (fpga/efinix_ess, by its own file lists: Efinix's licence, not copied here)
 SOURCES = [
-    "tz100_soc_top.v",
+    "tz100_soc_platform.v",
     # the PSU logic (fpga/psu/psu_core.vhd), in ti60_ac_inout_psu's tsemac_soc.xml order
     "../source/fpga_communication/hVHDL_fpga_interconnect/fpga_interconnect_generic_pkg.vhd",
     "../source/fpga_communication/fpga_interconnect_16bit_pkg.vhd",
@@ -119,7 +119,9 @@ SOURCES = [
     "../source/lcd/touch_reader.vhd",
     "../psu/remote_update/remote_update.vhd",
     "../psu/apb_cdc.vhd",
+    "../psu/psu_core_pkg.vhd",
     "../psu/psu_core.vhd",
+    "tz100_soc_top.vhd",
     # the Ethernet transmit checksums (the Ti60 card's inserter; Efinix's own in tseCore drops ~4 % of frames)
     "../source/ethernet/tx_checksum_inserter.vhd",
     "../source/ethernet/tx_tso_segmenter.vhd",
