@@ -6,8 +6,8 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
 
 ## What runs on the card
 
-- **Flash:** golden FPGA image at 0 (build b0289b1 since 2026-12-05, written over the network; not yet started
-  from: needs a power cycle), application image at 0x800000 (the same build, confirmed),
+- **Flash:** golden FPGA image at 0 (build fda392d, written over the network on 2026-12-05; the one before it,
+  b0289b1, was started from at a power cycle), application image at 0x800000 (the same build, confirmed),
   OpenSBI and U-Boot at 0x600000, U-Boot's environment at 0x780000 with a redundant copy at 0x790000.
 - **eMMC:** RAUC slots A and B (each a whole Linux with its kernel and FPGA image), data partition on /data.
 - The card cold-boots from flash into Linux on the eMMC, no JTAG; everything since has gone over the network.
@@ -59,22 +59,16 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    also the transmit side stuck). Not a fault of the golden build: the same image booted without psud answers
    20 of 20 pings, and a card that configured itself from the flash reloads as it should. For work on a
    JTAG-loaded card load the application image (`load.sh .../application.bit`), which asks for no reload.
-11. **A reload to the application image came back to the golden image** (2026-12-05, 16:44 on): psud wrote
-   application image 22 (build 0406976a, the first after the records' refactoring) and asked for the reload; about
-   2 s later the golden image ran, without the FPGA's error flag. So did two more reloads asked for from the golden
-   image, one of them to a known good image of 2026-12-04. The flash holds the image right (its checksum), and
-   the same build loaded over JTAG runs as it should. Not understood. What the evidence says so far: the error
-   flag stayed 0 and each reload took the time of one configuration, so the FPGA did not try the application image
-   and fail; it loaded the golden image as if image 0 had been asked for. The reloads that failed were asked for
-   by the application image of build 044183bc (once) and by the golden image of b0289b1 (three times); those that
-   worked earlier the same day by the application images of other builds, the last at 15:10 by b0289b1's, with
-   the same golden image in the flash. So the select lines (cfg_CBSEL) as these two images drive them are the
-   first thing to look at (remote_update.vhd, the interface's settings per image). Either image 22 could not be loaded and the
-   FPGA then takes no other image until its power cycle (as after a failed load, but that sets the error flag),
-   or the reload itself no longer selects the application image. The card runs the build loaded over JTAG; the
-   next power cycle shows which: the golden image asks for image 25 once. psud no longer asks twice (a marker
-   on the data partition: a reload that comes back to the golden image marks the image failed), since with a
-   confirmed image it would have reloaded at every start.
+11. (found and fixed 2026-12-05) **A reload to the application image came back to the golden image**, or loaded it
+   with a processor that never started (the console silent until the image's own 180 s fallback). Which image
+   was asked for did not matter; which build asked did: the reloads asked for by the application image of build
+   044183bc and by the golden image of b0289b1 failed (five of six), those asked for by other builds worked,
+   with the same images in the flash. remote_update decoded cfg_ENA and cfg_CONFIG from its state's bits;
+   cfg_CONFIG is asynchronous to the FPGA's reconfiguration block, and a glitch on it as the state changed
+   reloaded the FPGA without the image select, as each build's routing fell. Both lines now come from
+   flip-flops (fda392d). Since then: the fixed application image loaded at the first try, three reloads asked
+   for by it in a row went to the application image, and the golden image is the fixed build's. To see: a power
+   cycle (the fixed golden image asking). psud's guard against asking twice stays.
 10. **DDR at 800 Mbps (DDR_FREQ 200) does not run**: U-Boot crashed in a TFTP download. Not looked into.
 
 ## Bench setup (differs from the board repo's notes)

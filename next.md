@@ -23,8 +23,9 @@ Done on 2026-12-05 (each in PLAN.md with its measurements):
 
 ## Waiting for the user
 
-1. **A power cycle**: the golden image in the flash (build b0289b1) was written over the network and has not been
-   started from yet. If the card does not come up: JTAG (`bringup/flash.sh`).
+1. **A power cycle**: the golden image in the flash is build fda392d, the first with the reload's fix
+   (issues.md 11): it should start and reload to the application image by itself. If the card does not come
+   up: JTAG (`bringup/flash.sh`).
 2. The corrupted application image test (BRINGUP.md step 8, last case): needs a power cycle after it.
 3. The face panel: its LCD is not connected.
 
