@@ -3,6 +3,27 @@
 Written 2026-12-05 (evening) for the next session. `issues.md` has the card's state, `PLAN.md` the plans and what
 came of them, in the order they were made.
 
+## Where the FPGA module work stopped (2026-12-05, late)
+
+MODULES_PLAN.md's tasks, each in PLAN.md's "The FPGA's structure" with its numbers:
+- Done and checked on the card: task 1 (blocks in the memory access, 38981a5), task 2 (the measurement log,
+  abb2bc2 + psud 5575510; the ring holds only 0.17 s at 25 MB/s, a longer history is the user's choice: a bigger
+  ring or fewer records), task 3 (axi_stream_pkg, 7e307dc after the failed build 521d5a0; see the Efinity note
+  in PLAN.md).
+- Task 4 (the module bodies on their records): all committed (82ba67d .. 6c7d255), the 195 testbenches pass,
+  build 6c7d255 met timing (+0.710 ns). Its bundle was being uploaded when the session ended: **not yet checked
+  on the card.** Next: `IP=$(bringup/find_card.sh)`, `curl -s http://$IP/update` (fpga version 06c7d255,
+  confirmed; if it fell back to the golden image, install the bundle again and poll find_card's address), then
+  the checks of MODULES_PLAN.md (/system's measurements, the stream, a capture, the end-to-end test,
+  measurement_log_check.py, bringup/memory_access_test.sh), a dated paragraph in PLAN.md, push.
+  Left with their glue on purpose: async_fifo (records with an unconstrained element, assigned whole), the outputs
+  of input_boost_control and ad_subsystem's scope and pins outputs (read inside or assigned in parts).
+- Task 5: the proposal is in PLAN.md ("The overlaps in driving the power stage"), waiting for the user's review;
+  nothing built. Its step 3 needs a decision on the precharge margin's register (counts or volts).
+- Lessons kept in PLAN.md: Efinity mishandles out port reads and 'range of unconstrained out parameters (nvc
+  does not), so a passing testbench is not enough; psud puts the root filesystem's FPGA image back over one
+  uploaded alone; the card's DHCP address changes (it was .103 last), so always poll find_card.sh.
+
 ## Where it stands
 
 The first card (Ti135N484C4) runs this repository's images and is worked with over the network only: the pages
