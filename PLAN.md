@@ -573,3 +573,32 @@ TFTP, and in that Linux the eMMC image is fetched and written by hand. One step 
   2026-12-04 (it would make the initramfs detour unnecessary); the first trial on the bench card is safe as long
   as it starts from a card with a good slot B and the console at hand (the image writes slot A only).
 
+## The FPGA's structure (2026-12-05, asked for by the user)
+
+Aim: every module with a package and its ports as in/out records, and the overlaps the conversion from the Ti60
+design left taken out.
+
+Done:
+- The dead leftovers removed (the Ti60's top level kept for reference, the HyperRAM's register names, the
+  transmit path's diagnostic counters, comments naming the Ti60's files).
+- One carrier for both bridges (`bridge_carrier`).
+- Packages and record ports for: ad_subsystem, scope_subsystem, supply_sequencer, dhb_test, output_bridge_test,
+  output_control_processor, input_boost_control (and its steps on the processor, boost_step_pkg),
+  dhb_voltage_controller, dhb_protection, measurement_scaler's output, waveform_player, gate_power, lcd_display,
+  touch_reader, bridge_carrier, dhb_modulator, dhb_deadtime, dhb_precharge, full_bridge, full_bridge_modulator,
+  voltage_modulator, ads7056, board_adc, sdm_adc (dhb_bridge and pi_controller had them).
+  Each step: the 173 testbenches, an Efinity build with its timing met, and the build loaded over JTAG on the card
+  (the measurements as before, the stream and a capture with every record checked, the end-to-end test).
+- How: the old port names stay as signals inside each module, connected to the records' fields at the top of its
+  architecture, so each step was mechanical. To do, module by module: the bodies using the fields themselves.
+
+Not done:
+- psu_core, apb_cdc, tx_checksum_inserter, tx_tso_segmenter: instantiated from the Verilog top level
+  (tz100_soc_top.v), where records cannot go. A VHDL top level, or wrappers, first; the top level's own logic (the
+  frame gap, the ADC mux's order) into a module with it.
+- remote_update: left as it is until the reload's problem (issues.md 11) is understood.
+- The overlaps that change how the power stage is driven, for the bench and the user's review: the bridges'
+  drivers apart from their tests (dhb_test, output_bridge_test), with the sequencer using the drivers' records
+  instead of their registers' meaning; the DHB's voltage loop onto the processor, and one filtering of the DC
+  links instead of three; one module for the trips, the watchdogs and why the supply stopped.
+
