@@ -24,6 +24,7 @@ use crate::capture::{CLOCK_HZ, Capture, NotYet};
 use crate::config::{CHANNELS, MAX_LENGTH, Mode, ScopeConfig};
 use crate::fpga::{self, ADCS, Fpga, WAVEFORM_POINTS};
 use crate::panel::Touch;
+use crate::scaling::Scaling;
 
 /// a page redraws at most this often anyway
 const DISPLAY_INTERVAL: Duration = Duration::from_millis(33);
@@ -94,6 +95,8 @@ pub struct Scope {
     tx: broadcast::Sender<Out>,
     last_capture: Mutex<Option<Bytes>>,
     settings_file: PathBuf,
+    /// the measurements' scaling: the FPGA's scaler has it, the pages get it (/scaling)
+    pub scaling: Scaling,
 }
 
 impl Scope {
@@ -146,9 +149,10 @@ impl Scope {
             names,
             tx,
             last_capture: Mutex::new(None),
+            scaling: Scaling::load(settings_file.with_file_name("scaling.json")),
             settings_file,
         };
-        scope.fpga.scaler_init();
+        scope.scaling.apply(&scope.fpga);
         {
             let s = scope.state.lock().unwrap();
             scope.apply_hardware(&s.config);

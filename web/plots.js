@@ -3,7 +3,7 @@
 // as chosen, each with its title row (channel names that hide or show a channel on a click, the
 // y range of each unit, auto or fixed, and on the collection page the band or the instantaneous
 // value), a handle under it that sets its height, and a values panel on its right. The layout is
-// this viewer's, kept in the browser; the scaling is the board's (scaling.json), for everyone.
+// this viewer's, kept in the browser; the scaling is the board's (/scaling), for everyone.
 // The channel clicked last is drawn over the others: a click on its curve (the one nearest the
 // click), or showing it again by its name.
 'use strict';
@@ -14,43 +14,8 @@ const MAX_PLOTS = 4;
 const VALUES_WIDTH = 180;     // the values panel: fixed, so changing values move nothing
 
 // ------------------------------------------------------------------ units
-// the calibration of the power supply design (ac_in_ac_out_lab_power_supply, test_hw.py and
-// meas_pkg): value = (counts - zero) / perUnit
-const DEFAULT_SCALING = {
-  'pri 0 vac_in': {unit: 'V', zero: 8137.909, perUnit: 16.763636},
-  'pri 1 vdc_in': {unit: 'V', zero: -15.197, perUnit: 16.857480},
-  // the secondary DC link: the same divider and scaling as the primary's
-  'sec 0 vdc_out': {unit: 'V', zero: -15.197, perUnit: 16.857480},
-  'pri 3 vfilt_in': {unit: 'V', zero: 8153.273, perUnit: -16.327273},
-  // the output side's AC voltages: the same dividers and scaling as the input side's. vac_out is
-  // at the output contact, behind the output relay: with the relay open it does not follow vfilt_out
-  'sec 1 vac_out': {unit: 'V', zero: 8137.909, perUnit: 16.763636},
-  'sec 2 vfilt_out': {unit: 'V', zero: 8153.273, perUnit: -16.327273},
-  // the currents: ADuM7702 isolated sigma-delta modulators (+-64 mV full scale, +-32768 out
-  // of sdm_adc) across 0.5 mOhm shunts (the schematic says 2 mOhm, but the output bridge's
-  // ripple and LC ringing measured 4x the current that gives): 32768 * 0.0005 / 0.064 counts
-  // per A, +-128 A at full scale. The zeros are the offsets measured on the board with no current,
-  // 2026-10-09
-  'sdm iac_in': {unit: 'A', zero: -160.2, perUnit: -256},   // sign turned like i_dab's
-  'sdm iac_out': {unit: 'A', zero: -331.6, perUnit: -256},  // positive: into the output filter
-  'sdm i_dab': {unit: 'A', zero: -197.4, perUnit: -256},   // positive: charging the secondary
-  // the same over exactly one switching period (sdm_adc's window, 25 us)
-  'sdm iac_in mean': {unit: 'A', zero: -160.2, perUnit: -256},
-  'sdm iac_out mean': {unit: 'A', zero: -331.6, perUnit: -256},
-  'sdm i_dab mean': {unit: 'A', zero: -197.4, perUnit: -256},
-  // that of iac_out taken at the output bridge's period start and middle
-  'iac_out sampled': {unit: 'A', zero: -331.6, perUnit: -256},
-  // the same at the middles of its rise and fall (sdm_adc's adaptive sampler)
-  'iac_out midpoint': {unit: 'A', zero: -331.6, perUnit: -256},
-  // the output observer's estimates (output_observer.vhd): 256 counts an ampere, 64 a volt
-  'observer i': {unit: 'A', zero: 0, perUnit: 256},
-  'observer v': {unit: 'V', zero: 0, perUnit: 64},
-  'observer du': {unit: 'V', zero: 0, perUnit: 64},
-  'observer iload': {unit: 'A', zero: 0, perUnit: 256},
-  // the output voltage's control (output_voltage_control.vhd)
-  'control i_ref': {unit: 'A', zero: 0, perUnit: 256},
-  'control u_ref': {unit: 'V', zero: 0, perUnit: 64},
-};
+// value = (counts - zero) / perUnit, per source: the board's table (psud's scaling.rs, /scaling), which its
+// control works from too
 const COUNTS = {unit: 'counts', zero: 0, perUnit: 1};
 
 // a source's plain name (signals.js, where the page has it), else the board's
@@ -59,23 +24,26 @@ function plainName(name) {
 }
 
 const units = {
-  scaling: {},    // by source name, as saved on the board
+  scaling: {},    // by source name, the board's table
+  edited: {},     // the entries changed here and not yet saved
 
   async load() {
     try {
-      const r = await fetch('scaling.json', {cache: 'no-store'});
+      const r = await fetch('/scaling', {cache: 'no-store'});
       this.scaling = r.ok ? await r.json() : {};
     } catch {
       this.scaling = {};
     }
+    this.edited = {};
   },
 
+  // the entries changed here to the board, which keeps them and writes them to its measurement scaler
   async save() {
-    const body = new Blob([JSON.stringify(this.scaling, null, 1)]).stream().pipeThrough(new CompressionStream('gzip'));
     try {
-      const r = await fetch('/files/scaling.json.gz', {method: 'POST', body: await new Response(body).arrayBuffer(),
-                                                       headers: {'Content-Type': 'application/octet-stream'}});
+      const r = await fetch('/scaling', {method: 'POST', body: JSON.stringify(this.edited),
+                                         headers: {'Content-Type': 'application/json'}});
       const result = await r.json();
+      if (result.ok) this.edited = {};
       return result.ok ? 'saved on the board' : `not saved: ${result.message || r.status}`;
     } catch (e) {
       return `not saved: ${e.message}`;
@@ -83,7 +51,7 @@ const units = {
   },
 
   of(name) {
-    return this.scaling[name] || DEFAULT_SCALING[name] || COUNTS;
+    return this.scaling[name] || COUNTS;
   },
 
   // counts to the source's unit
@@ -116,7 +84,7 @@ const units = {
       for (const input of row.querySelectorAll('input')) {
         input.addEventListener('change', () => {
           const per = +row.querySelector('.per').value;
-          this.scaling[row.dataset.name] = {
+          this.scaling[row.dataset.name] = this.edited[row.dataset.name] = {
             unit: row.querySelector('.unit').value.trim() || 'counts',
             zero: +row.querySelector('.zero').value || 0,
             perUnit: per !== 0 && Number.isFinite(per) ? per : 1,

@@ -403,7 +403,13 @@ Linux: measured on the card, an FPGA upload is back with the network in about 30
 
 1. **Check without the power stage**: the stream on 5004 and its rate (phase 8: 62.5 MB/s at the Ti60's maximum),
    collect and waveform pages, panel LCD and touch, settings kept over a reboot and an update. Rename the pages.
-2. **Scaling owned by psud**, a system page.
+   Done 2026-12-05 but for the panel (its LCD is not connected): the pages in headless Edge
+   (`daemon/tests/browser_page.py`), the collect page at 7.35 MS/s (117.0 MB/s, 12 s), settings and a stored file
+   kept over an update.
+2. **Scaling owned by psud**, a system page. Done 2026-12-05: `daemon/src/scaling.rs` (the defaults, the changes
+   kept in /data/psud/scaling.json, written to the FPGA's scaler, GET and POST /scaling; the pages have no copy),
+   `system.html` (psud's /system: versions, clock, memory, network, the scaler's readings, psud's log; the updates
+   are on it, update.html leads there).
 3. **Loadable microprograms** (FPGA: program RAM write port; psud: load at start and on request; the program files
    from an nvc run in the build), then the larger waveform table.
 4. **Power stage bring-up on the new card**, in the Ti60's order with the user at the bench: gate supplies, DHB

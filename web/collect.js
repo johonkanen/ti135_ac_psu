@@ -2,7 +2,7 @@
 // channels) as a chart recorder. Every millisecond of samples becomes one point per channel,
 // its minimum, maximum and mean in ADC counts, and its first sample (the value at that instant),
 // kept for MAX_POINTS (5 minutes); what is shown
-// and written is in each source's unit (the scaling, kept on the board in scaling.json).
+// and written is in each source's unit (the scaling, the board's: /scaling).
 //
 // The plots, one to four with the channels put in them as chosen (voltages in one, currents
 // in another), or one per channel, follow the newest data over the chosen window

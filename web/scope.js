@@ -8,7 +8,7 @@
 // raw. The link takes about 62 MB/s, 3.9 MS/s: above that the board ends the stream.
 //
 // The plots, their units and their layout are plots.js's, as on the data collection page: what
-// is shown, measured and exported is in each source's unit (scaling.json on the board).
+// is shown, measured and exported is in each source's unit (the board's scaling, /scaling).
 'use strict';
 
 const DIVIDERS = [0, 1, 4, 9, 24, 31, 49, 124, 249, 624, 1249, 2499, 6249, 12499, 24999, 62499, 124999];

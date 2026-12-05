@@ -21,8 +21,10 @@ mod config;
 mod fpga;
 mod panel;
 mod rauc;
+mod scaling;
 mod scope;
 mod stream;
+mod system;
 mod update;
 mod web;
 

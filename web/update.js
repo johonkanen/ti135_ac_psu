@@ -1,6 +1,6 @@
-// Ti135 update page: Linux (RAUC bundles), the FPGA's application image and the web pages over the network, so
-// the card needs no JTAG (which cannot be used safely while the power supply runs). psud's /update
-// (daemon/src/update.rs, daemon/src/rauc.rs).
+// Ti135 updates (on the system page, system.html): Linux (RAUC bundles), the FPGA's application image and the web
+// pages over the network, so the card needs no JTAG (which cannot be used safely while the power supply runs).
+// psud's /update (daemon/src/update.rs, daemon/src/rauc.rs).
 //   GET /update            the FPGA's images and Linux's slots, JSON
 //   POST /update           update.raucb (the card installs it into the other slot and reboots into it) or
 //                          images/application_update.bin (the FPGA reloads from it and the card restarts)

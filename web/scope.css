@@ -183,3 +183,10 @@ label.inline input { display: inline-block; width: 5.5em; margin: 0; }
 .views .buttons { gap: 4px; }
 .views button.forget { padding: 1px 5px; margin-left: -4px; color: var(--muted); }
 #channels select { max-width: 100%; }
+
+/* the system page: the card's state, the measurements, psud's log */
+table.info th, table.info td { text-align: left; }
+table.info th { color: var(--muted, inherit); font-weight: normal; white-space: nowrap; }
+table.info td.number { text-align: right; font-variant-numeric: tabular-nums; }
+pre.log { max-height: 24em; overflow: auto; margin: 4px 0 0; padding: 8px; font-size: 12px; white-space: pre-wrap;
+          border: 1px solid var(--border); border-radius: 4px; }

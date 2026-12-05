@@ -166,24 +166,6 @@ impl Fpga {
         self.write(SCALER + 32 + channel, fixed(-zero * slope, 20));
     }
 
-    /// the scope pages' default scaling (web/plots.js), as the Ti60 card's firmware sets it at start
-    pub fn scaler_init(&self) {
-        const CALIBRATIONS: [(u32, f64, f64); 9] = [
-            (SCALER_SEC_VDC_OUT, -15.197, 16.857480),
-            (SCALER_SEC_VFILT_OUT, 8153.273, -16.327273),
-            (SCALER_PRI_VDC_IN, -15.197, 16.857480),
-            (SCALER_SDM_IAC_OUT, -331.6, -256.0),
-            (SCALER_SDM_I_DAB, -197.4, -256.0),
-            (SCALER_IAC_OUT_SAMPLED, -331.6, -256.0),
-            (SCALER_IAC_IN_MEAN, -160.4, 256.0),
-            (SCALER_PRI_VFILT_IN, 8153.273, -16.327273),
-            (SCALER_PRI_VAC_IN, 8137.909, 16.763636),
-        ];
-        for (channel, zero, per_unit) in CALIBRATIONS {
-            self.set_scaling(channel, zero, per_unit);
-        }
-    }
-
     pub fn scaled(&self, channel: u32) -> f64 {
         from_fixed(self.read(SCALER + 64 + channel), 20)
     }

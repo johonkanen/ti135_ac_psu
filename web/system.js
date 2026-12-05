@@ -1,0 +1,64 @@
+// Ti135 system page: the card's state from psud's /system (daemon/src/system.rs), read every 2 s. The updates on
+// this page are update.js's.
+'use strict';
+
+(() => {
+  const $ = id => document.getElementById(id);
+  const escape = text => String(text).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+  const megabytes = bytes => `${(bytes / 1048576).toFixed(0)} MB`;
+
+  function duration(seconds) {
+    const s = Math.floor(seconds);
+    const parts = [[Math.floor(s / 86400), 'd'], [Math.floor(s / 3600) % 24, 'h'], [Math.floor(s / 60) % 60, 'min'],
+                   [s % 60, 's']];
+    const first = parts.findIndex(p => p[0] > 0);
+    return parts.slice(first < 0 ? 3 : first).slice(0, 2).map(p => `${p[0]} ${p[1]}`).join(' ');
+  }
+
+  function show(s) {
+    const memory = s.memory || {};
+    const rows = [
+      ['Name', s.hostname],
+      ['Supply', s.supply],
+      ['FPGA version', s.fpga_version],
+      ['PSU daemon', s.psud],
+      ['Linux', s.kernel && `${s.kernel} (${s.kernel_build})`],
+      ['Clock', s.time && `${new Date(s.time * 1000).toISOString().replace('T', ' ').slice(0, 19)} UTC ` +
+                         `(${Math.round(s.time - Date.now() / 1000)} s from this computer's)`],
+      ['Running for', s.uptime != null && duration(s.uptime)],
+      ['Load', s.load],
+      ['Memory', memory.MemTotal && `${megabytes(memory.MemAvailable * 1024)} free of ` +
+                                    `${megabytes(memory.MemTotal * 1024)}`],
+      ['Data partition', s.storage && `${megabytes(s.storage.free)} free of ${megabytes(s.storage.total)}`],
+      ...(s.network || []).map(n => [`Network ${n.name}`,
+        `${(n.ipv4 || []).join(', ') || 'no address'} \u00b7 ${n.mac || ''}` +
+        `${n.speed > 0 ? ` \u00b7 ${n.speed} Mb/s` : ''} \u00b7 received ${megabytes(n.rx_bytes || 0)}, ` +
+        `sent ${megabytes(n.tx_bytes || 0)}`]),
+    ];
+    $('card').querySelector('tbody').innerHTML = rows.filter(r => r[1])
+      .map(r => `<tr><th>${escape(r[0])}</th><td>${escape(r[1])}</td></tr>`).join('');
+    $('measurements').querySelector('tbody').innerHTML = (s.measurements || [])
+      .map(m => `<tr><td>${escape(m.source)}</td><td class="number">${Number(m.value).toFixed(2)}</td>` +
+                `<td>${escape(m.unit)}</td></tr>`).join('');
+    // the log follows its end unless it has been scrolled up
+    const log = $('log');
+    const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+    log.textContent = (s.log || []).join('\n');
+    if (atEnd) log.scrollTop = log.scrollHeight;
+  }
+
+  async function refresh() {
+    try {
+      const r = await fetch('/system', {cache: 'no-store'});
+      show(await r.json());
+      $('system_status').textContent = '';
+      $('system_status').classList.remove('error');
+    } catch (e) {
+      $('system_status').textContent = `the card does not answer (${e.message})`;
+      $('system_status').classList.add('error');
+    }
+  }
+
+  refresh();
+  setInterval(refresh, 2000);
+})();

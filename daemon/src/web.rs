@@ -46,6 +46,8 @@ pub fn router(web: Web) -> Router {
         .route("/files/", get(list_files))
         .route("/files/{name}", get(get_file).post(put_file).delete(delete_file))
         .route("/update", get(update_state).post(update_upload))
+        .route("/scaling", get(scaling).post(set_scaling))
+        .route("/system", get(system))
         .fallback(get(page))
         .layer(middleware::from_fn_with_state(web.clone(), network_works))
         .with_state(web)
@@ -181,6 +183,47 @@ async fn delete_file(State(web): State<Web>, UrlPath(name): UrlPath<String>) -> 
     match tokio::fs::remove_file(web.files_dir.join(&name)).await {
         Ok(()) => reply(StatusCode::OK, json!({"ok": true, "name": name})),
         Err(_) => failed(StatusCode::NOT_FOUND, "no such file"),
+    }
+}
+
+// ------------------------------------------------------------------------------------------------- /system
+
+/// The card's state for the system page (system.rs).
+async fn system(State(web): State<Web>) -> Response {
+    let (scope, files_dir) = (web.scope.clone(), web.files_dir.clone());
+    match tokio::task::spawn_blocking(move || crate::system::state(&scope, &files_dir)).await {
+        Ok(state) => reply(StatusCode::OK, state),
+        Err(e) => failed(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+// ------------------------------------------------------------------------------------------------- /scaling
+
+/// The measurements' scaling (scaling.rs), by source name.
+async fn scaling(State(web): State<Web>) -> Response {
+    reply(StatusCode::OK, web.scope.scaling.table())
+}
+
+/// Entries of the scaling table changed by a page: kept, and written to the FPGA's scaler. Not with the gate
+/// drivers powered: the supply's control and trips work from the scaler.
+async fn set_scaling(State(web): State<Web>, body: Bytes) -> Response {
+    let Ok(table) = serde_json::from_slice::<serde_json::Value>(&body) else {
+        return reply(StatusCode::BAD_REQUEST, json!({"ok": false, "message": "not JSON"}));
+    };
+    let scope = web.scope.clone();
+    let result = tokio::task::spawn_blocking(move || {
+        if scope.fpga.gate_power_on() != 0 {
+            return Err((StatusCode::CONFLICT, "the gate drivers are powered: power the supply off first".to_string()));
+        }
+        let changed = scope.scaling.set(&table).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+        scope.scaling.apply(&scope.fpga);
+        Ok(changed)
+    })
+    .await;
+    match result {
+        Ok(Ok(changed)) => reply(StatusCode::OK, json!({"ok": true, "changed": changed})),
+        Ok(Err((status, message))) => reply(status, json!({"ok": false, "message": message})),
+        Err(e) => reply(StatusCode::INTERNAL_SERVER_ERROR, json!({"ok": false, "message": e.to_string()})),
     }
 }
 
