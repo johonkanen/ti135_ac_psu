@@ -132,7 +132,7 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    driver's on this baseboard) and read the flywire's pin as the touch data: Q7 was left floating, and the first
    output bridge test (100 ms, 0 V then 10 V open loop) switched leg 2's low side alone. Fixed: Q7 out on
    GPIOL_26, J3 pin 37 held low, the touch data in on GPIOR_129 (gen_peri.py, tz100_soc_top.vhd,
-   check_card_pins.py).
+   check_card_pins.py); installed 2026-12-06 (e0718c4), the output bridge not yet run on it.
 
 ## Bench setup (differs from the board repo's notes)
 
