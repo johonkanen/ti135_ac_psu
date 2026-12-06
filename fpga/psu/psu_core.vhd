@@ -197,8 +197,8 @@ begin
     dhb_in <= (phase => dhb_phase_command, trip => dhb_trip,
                primary_voltage => adc_scope.pri_positions(1),     -- vdc_in
                secondary_voltage => adc_scope.sec_positions(0),   -- vdc_out, the same scaling
-               hold => sequencer_out.dhb_hold or output_active, stop => panel_stop_dhb,
-               start => sequencer_out.dhb_start);
+               hold => sequencer_out.dhb.hold or output_active, stop => panel_stop_dhb,
+               start => sequencer_out.dhb.start);
     dhb_probe           <= dhb_out.probe;
     dhb_running         <= dhb_out.bridge_running;
     dhb_primary_gates   <= dhb_out.primary_gates;
@@ -206,8 +206,8 @@ begin
 
     output_in <= (allowed => dhb_running, trip => dhb_trip, dc_voltage => dhb_secondary_filtered,
                   control_u => control_u, control_ready => control_ready, waveform_ref => waveform_ref,
-                  waveform_finished => waveform_finished, stop => panel_stop or sequencer_out.output_stop,
-                  arm => sequencer_out.output_arm);
+                  waveform_finished => waveform_finished, stop => panel_stop or sequencer_out.output.stop,
+                  arm => sequencer_out.output.arm);
     output_leg1         <= output_out.leg1;
     output_leg2         <= output_out.leg2;
     output_sample       <= output_out.sample;
@@ -222,9 +222,10 @@ begin
     output_probe        <= output_out.probe;
 
     -- the sequencer's and the scope's ports (their packages' records)
-    sequencer_in <= (trip => dhb_trip, gates_all_on => gates_all_on, boost_running => boost_running,
-                     boost_at_reference => boost_at_reference, dhb_running => dhb_running,
-                     output_running => output_running, output_active => output_active, stop => touch_stop);
+    sequencer_in <= (trip => dhb_trip, gates_all_on => gates_all_on,
+                     boost => (running => boost_running, at_reference => boost_at_reference),
+                     dhb => (running => dhb_running),
+                     output => (running => output_running, active => output_active), stop => touch_stop);
     scope_probes <= (status => status_in, adc => adc_scope, observer_probes => observer_probes,
                      control_probes => control_probes, dhb_probe => dhb_probe, output_probe => output_probe,
                      input_probe => input_probe);
@@ -384,7 +385,7 @@ u_gate_power : entity work.gate_power
         ,test_out => output_out
     );
 
-    input_boost_in <= (trip => dhb_trip, inhibit => boost_inhibit, start => sequencer_out.boost_start);
+    input_boost_in <= (trip => dhb_trip, inhibit => boost_inhibit, start => sequencer_out.boost.start);
     boost_running <= input_boost_out.running;
     boost_at_reference <= input_boost_out.at_reference;
     boost_leg1 <= input_boost_out.leg1;

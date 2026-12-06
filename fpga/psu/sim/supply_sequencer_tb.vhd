@@ -54,13 +54,14 @@ begin
     dut : entity work.supply_sequencer
     generic map(g_base_address => base, g_clocks_a_ms => 100)
     port map(clock, bus_in, bus_out, sequencer_in, sequencer_out);
-    sequencer_in <= (trip => trip, gates_all_on => gates_all_on, boost_running => boost_running,
-                     boost_at_reference => boost_at_reference, dhb_running => dhb_running,
-                     output_running => output_running, output_active => output_active, stop => stop_in);
+    sequencer_in <= (trip => trip, gates_all_on => gates_all_on,
+                     boost => (running => boost_running, at_reference => boost_at_reference),
+                     dhb => (running => dhb_running),
+                     output => (running => output_running, active => output_active), stop => stop_in);
     gates_on    <= sequencer_out.gates_on;     clear_trip  <= sequencer_out.clear_trip;
-    boost_start <= sequencer_out.boost_start;  dhb_start   <= sequencer_out.dhb_start;
-    dhb_hold    <= sequencer_out.dhb_hold;     output_arm  <= sequencer_out.output_arm;
-    output_stop <= sequencer_out.output_stop;  stop_out    <= sequencer_out.stop;
+    boost_start <= sequencer_out.boost.start;  dhb_start   <= sequencer_out.dhb.start;
+    dhb_hold    <= sequencer_out.dhb.hold;     output_arm  <= sequencer_out.output.arm;
+    output_stop <= sequencer_out.output.stop;  stop_out    <= sequencer_out.stop;
 
     capture_bus_reads : process(clock)
     begin

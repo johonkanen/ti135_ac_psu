@@ -8,9 +8,10 @@ library ieee;
     use work.dhb_modulator_pkg.all;
     use work.output_bridge_pkg.all;
     use work.output_bridge_test_pkg.all;
-    use work.voltage_modulator_pkg.all;
-    use work.full_bridge_pkg.all;
+    use work.output_bridge_driver_pkg.all;
 
+-- The output bridge's test, through its driver (output_bridge_driver: the modulation, the arming, the stops and the
+-- closed loop's ramp down); here the registers, the watchdog, the step, the square wave and the waveform choice.
 -- An open loop test of the output bridge (output_inu, a full bridge): complementary modulation
 -- (full_bridge) at 40 kHz from a duty, which steps once, to record the current's and
 -- voltage's response to the step. A start arms it, and it starts once the DHB runs (at the sample
@@ -88,53 +89,6 @@ architecture rtl of output_bridge_test is
         return std_logic_vector(to_unsigned(n, 32));
     end function;
 
-    signal before_r   : std_logic_vector(31 downto 0) := std_logic_vector(to_fixed(0.5));
-    signal after_r    : std_logic_vector(31 downto 0) := std_logic_vector(to_fixed(0.5));
-    signal step_r     : std_logic_vector(31 downto 0) := to_slv(2000);
-    signal total_r    : std_logic_vector(31 downto 0) := to_slv(4000);
-    signal deadtime_r : std_logic_vector(31 downto 0) := to_slv(13);
-    signal mode_r     : std_logic_vector(31 downto 0) := (others => '0');
-    signal vbefore_r  : std_logic_vector(31 downto 0) := (others => '0');
-    signal vafter_r   : std_logic_vector(31 downto 0) := (others => '0');
-
-    signal voltage_mode : boolean := false;
-    signal waveform     : boolean := false;
-    signal reference    : fixed_number := fixed_zero;
-    signal vm_request   : boolean := false;
-    signal vm_duty      : fixed_number;
-    signal vm_limited   : boolean;
-    signal vm_ready     : boolean;
-    signal applied_r    : fixed_number := fixed_zero;
-    signal modulator_sample, timer_sample : boolean := false;
-    signal timer_count  : natural range 0 to period - 1 := 0;
-    signal amplitude_r  : std_logic_vector(31 downto 0) := std_logic_vector(to_fixed(20.0));
-    signal half_r       : std_logic_vector(31 downto 0) := to_slv(200);
-    signal watchdog_r   : std_logic_vector(31 downto 0) := to_slv(1000);
-    -- the periods since the last kick, armed or running
-    signal watchdog_count   : natural range 0 to 2**26 := 0;
-    signal watchdog_expired : boolean := false;
-    signal watchdog_stopped : boolean := false;
-    signal closed_loop  : boolean := false;
-    signal square_count : natural range 0 to max_periods := 0;
-    signal half_cycle   : natural range 1 to max_periods := 200;
-    signal v_ref_r      : fixed_number := fixed_zero;
-    -- closed loop: the output brought to 0 V before the bridge stops
-    constant ramp_down_periods : natural := 200;
-    signal ramping_down : boolean := false;
-    signal ramp_count   : natural range 0 to ramp_down_periods := 0;
-
-    signal running      : boolean := false;
-    signal armed        : boolean := false;
-    signal stepped      : boolean := false;
-    signal enable       : boolean;
-    signal duty         : fixed_number := to_fixed(0.5);
-    signal periods_run  : natural range 0 to max_total := 0;
-    signal step_at      : natural range 0 to max_periods := 0;
-    signal total        : natural range 0 to max_total := 0;    -- 0: until stopped
-    signal period_start : boolean;
-    signal leg1_r, leg2_r : dhb_leg_gates;
-    signal deadtime       : dhb_count;
-
     function limit(v : std_logic_vector; low, high : natural) return natural is
     begin
         if unsigned(v) > high then
@@ -151,74 +105,89 @@ architecture rtl of output_bridge_test is
         return '0';
     end function;
 
-    -- voltage_modulator's ports (u_voltage_modulator)
-    signal voltage_modulator_in  : voltage_modulator_in_record := voltage_modulator_in_init;
-    signal voltage_modulator_out : voltage_modulator_out_record;
+    signal before_r   : std_logic_vector(31 downto 0) := std_logic_vector(to_fixed(0.5));
+    signal after_r    : std_logic_vector(31 downto 0) := std_logic_vector(to_fixed(0.5));
+    signal step_r     : std_logic_vector(31 downto 0) := to_slv(2000);
+    signal total_r    : std_logic_vector(31 downto 0) := to_slv(4000);
+    signal deadtime_r : std_logic_vector(31 downto 0) := to_slv(13);
+    signal mode_r     : std_logic_vector(31 downto 0) := (others => '0');
+    signal vbefore_r  : std_logic_vector(31 downto 0) := (others => '0');
+    signal vafter_r   : std_logic_vector(31 downto 0) := (others => '0');
+    signal amplitude_r : std_logic_vector(31 downto 0) := std_logic_vector(to_fixed(20.0));
+    signal half_r      : std_logic_vector(31 downto 0) := to_slv(200);
+    signal watchdog_r  : std_logic_vector(31 downto 0) := to_slv(1000);
 
-    -- full_bridge's ports (u_bridge)
-    signal bridge_in  : full_bridge_in_record := full_bridge_in_init;
-    signal bridge_out : full_bridge_out_record;
+    -- the periods since the last kick, armed or running
+    signal watchdog_count   : natural range 0 to 2**26 := 0;
+    signal watchdog_expired : boolean := false;
+    signal watchdog_stopped : boolean := false;
+    signal waveform     : boolean := false;
+    signal square_count : natural range 0 to max_periods := 0;
+    signal half_cycle   : natural range 1 to max_periods := 200;
+    signal v_ref_r      : fixed_number := fixed_zero;
+    signal stepped      : boolean := false;
+    signal periods_run  : natural range 0 to max_total := 0;
+    signal step_at      : natural range 0 to max_periods := 0;
+    signal total        : natural range 0 to max_total := 0;    -- 0: until stopped
+    signal finish       : boolean;
+
+    signal driver_in  : output_bridge_driver_in_record := output_bridge_driver_in_init;
+    signal driver_out : output_bridge_driver_out_record;
 
 begin
 
-    -- off at once without the DHB or on a trip, whatever the test's state
-    enable <= running and test_in.allowed and not test_in.trip;
-    test_out.leg1   <= leg1_r;
-    test_out.leg2   <= leg2_r;
+    u_driver : entity work.output_bridge_driver
+    port map(clock => clock, driver_in => driver_in, driver_out => driver_out);
 
-    bridge_in <= (enable => enable, period => period, duty => duty, deadtime => deadtime);
-    u_bridge : entity work.full_bridge
-    port map(clock, bridge_in, bridge_out);
-    leg1_r <= bridge_out.leg1;
-    leg2_r <= bridge_out.leg2;
-    period_start <= bridge_out.period_start;
-    modulator_sample <= bridge_out.sample;
+    test_out.leg1              <= driver_out.leg1;
+    test_out.leg2              <= driver_out.leg2;
+    test_out.sample            <= driver_out.sample;
+    test_out.running           <= output_is_running(driver_out);
+    test_out.active            <= output_is_active(driver_out);
+    test_out.applied_reference <= driver_out.applied_reference;
+    test_out.closed_loop       <= output_is_running(driver_out) and driver_out.closed_loop;
+    test_out.voltage_reference <= v_ref_r;
+    test_out.period_start      <= driver_out.period_start;
 
-    -- the samples: the modulator's while it runs, else a timer's
-    test_out.sample <= modulator_sample when enable else timer_sample;
+    -- the run's end: its periods done, or in closed loop the waveform's
+    finish <= (total /= 0 and periods_run + 1 >= total)
+              or (driver_out.closed_loop and waveform and test_in.waveform_finished);
 
-    sample_timer : process(clock)
+    -- the driver's inputs: a stop from the bus, the watchdog (once: not again while the output is brought down)
+    -- or stop; an arm from the bus or arm; the settings as the registers have them
+    commands : process(all)
     begin
-        if rising_edge(clock) then
-            timer_sample <= false;
-            if timer_count < period - 1 then
-                timer_count <= timer_count + 1;
-            else
-                timer_count <= 0;
-            end if;
-            if timer_count = 0 or timer_count = period / 2 then
-                timer_sample <= true;
-            end if;
+        driver_in <= (arm => false, stop => false, allowed => test_in.allowed, trip => test_in.trip,
+                      dc_voltage => test_in.dc_voltage, control_u => test_in.control_u,
+                      control_ready => test_in.control_ready, deadtime => limit(deadtime_r, 1, 255),
+                      settings => (voltage_mode => mode_r(0) = '1' or mode_r(1) = '1',
+                                   closed_loop => mode_r(1) = '1', start_duty => signed(before_r),
+                                   start_reference => signed(vbefore_r)),
+                      finish => finish, step => periods_run + 1 >= step_at and not stepped,
+                      step_duty => signed(after_r), step_reference => signed(vafter_r));
+        if mode_r(1) = '1' then
+            -- closed loop: the first period at 0 V, then the control's references
+            driver_in.settings.start_reference <= fixed_zero;
+        end if;
+        if (write_is_requested_to_address(bus_in, g_base_address) and get_slv_data(bus_in)(1) = '1')
+            or (watchdog_expired and not driver_out.ramping_down) or test_in.stop
+        then
+            stop_output(driver_in);
+        end if;
+        if (write_is_requested_to_address(bus_in, g_base_address) and get_slv_data(bus_in)(0) = '1') or test_in.arm then
+            arm_output(driver_in);
         end if;
     end process;
 
-    deadtime <= limit(deadtime_r, 1, 255);
-    test_out.running       <= enable;
-    test_out.active        <= armed or running;
-    test_out.applied_reference <= applied_r;
-    test_out.closed_loop   <= enable and closed_loop;
-    test_out.voltage_reference <= v_ref_r;
-    test_out.period_start  <= period_start;
-
-    voltage_modulator_in <= (request => vm_request, voltage_reference => reference, dc_voltage => test_in.dc_voltage);
-    u_voltage_modulator : entity work.voltage_modulator
-    port map(clock, voltage_modulator_in, voltage_modulator_out);
-    vm_duty <= voltage_modulator_out.duty;
-    vm_limited <= voltage_modulator_out.limited;
-    vm_ready <= voltage_modulator_out.ready;
-
     process(clock)
-        variable next_reference : fixed_number;
-        variable stop : boolean;
     begin
         if rising_edge(clock) then
-            vm_request <= false;
             init_bus(bus_out);
             test_out.waveform_start <= false;
             test_out.waveform_step  <= false;
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 0,
-                (31 downto 4 => '0') & bit_of(watchdog_stopped) & bit_of(armed) & bit_of(stepped) &
-                bit_of(running));
+                (31 downto 4 => '0') & bit_of(watchdog_stopped) & bit_of(driver_out.armed) & bit_of(stepped) &
+                bit_of(driver_out.run_state));
             connect_data_to_address(bus_in, bus_out, g_base_address + 1, before_r);
             connect_data_to_address(bus_in, bus_out, g_base_address + 2, after_r);
             connect_data_to_address(bus_in, bus_out, g_base_address + 3, step_r);
@@ -232,96 +201,51 @@ begin
             connect_data_to_address(bus_in, bus_out, g_base_address + 11, half_r);
             connect_data_to_address(bus_in, bus_out, g_base_address + 13, watchdog_r);
 
-            -- the watchdog, counting the timer's periods since the last kick while armed or
-            -- running
-            if write_is_requested_to_address(bus_in, g_base_address + 12) or not (armed or running) then
+            -- the watchdog, counting the timer's periods since the last kick while armed or running
+            if write_is_requested_to_address(bus_in, g_base_address + 12) or not output_is_active(driver_out) then
                 watchdog_count <= 0;
-            elsif timer_count = period - 1 and watchdog_count < 2**26 then
+            elsif driver_out.timer_period_end and watchdog_count < 2**26 then
                 watchdog_count <= watchdog_count + 1;
             end if;
-            watchdog_expired <= unsigned(watchdog_r) /= 0 and (armed or running)
+            watchdog_expired <= unsigned(watchdog_r) /= 0 and output_is_active(driver_out)
                 and watchdog_count >= to_integer(unsigned(watchdog_r(15 downto 0))) * periods_a_ms;
-
-            -- (the watchdog's once: not again while the output is brought down)
-            stop := (write_is_requested_to_address(bus_in, g_base_address) and get_slv_data(bus_in)(1) = '1')
-                    or (watchdog_expired and not ramping_down) or test_in.stop;
             if watchdog_expired then
                 watchdog_stopped <= true;
             end if;
-            if test_in.trip or (running and not test_in.allowed) or (stop and not (running and closed_loop)) then
-                running <= false;
-                armed   <= false;
-                ramping_down <= false;
-            elsif stop then
-                -- stop in closed loop: the output brought down first
-                armed        <= false;
-                ramping_down <= true;
-                v_ref_r      <= fixed_zero;
-                stepped      <= false;
-            elsif ((write_is_requested_to_address(bus_in, g_base_address) and get_slv_data(bus_in)(0) = '1') or test_in.arm)
-                  and not running then
-                armed <= true;
+
+            -- the references and counts alongside the driver's steps
+            if driver_out.events.bringing_down then
+                v_ref_r <= fixed_zero;
+                stepped <= false;
+            elsif driver_out.events.arming then
                 watchdog_stopped <= false;
-            elsif armed and test_in.allowed and timer_count = period - 1 then
-                -- the start on the sample timer's period: the carrier always in the same place
-                -- against the sigma-delta modulators' bits (the timer and their clock run from
-                -- the same PLL since power up), so the switching edges' effect on their readings
-                -- is the same every run
-                armed       <= false;
-                running     <= true;
-                stepped     <= false;
-                voltage_mode <= mode_r(0) = '1' or mode_r(1) = '1';
-                closed_loop  <= mode_r(1) = '1';
-                waveform     <= mode_r(1) = '1' and mode_r(2) = '1';
+            elsif driver_out.events.starting then
+                stepped  <= false;
+                waveform <= mode_r(1) = '1' and mode_r(2) = '1';
                 if mode_r(1) = '1' and mode_r(2) = '1' then
-                    v_ref_r        <= test_in.waveform_ref;   -- the first point, read ahead
+                    v_ref_r <= test_in.waveform_ref;   -- the first point, read ahead
                     test_out.waveform_start <= true;
                 else
                     v_ref_r <= -signed(amplitude_r);
                 end if;
                 square_count <= 0;
-                ramping_down <= false;
-                ramp_count   <= 0;
                 half_cycle   <= limit(half_r, 1, max_periods);
-                if mode_r(1) = '1' then
-                    -- closed loop: the first period at 0 V, then the control's references
-                    duty       <= to_fixed(0.5);
-                    reference  <= fixed_zero;
-                    vm_request <= true;
-                elsif mode_r(0) = '1' then
-                    duty       <= to_fixed(0.5);
-                    reference  <= signed(vbefore_r);
-                    vm_request <= true;
-                else
-                    duty <= signed(before_r);
-                end if;
-                step_at     <= limit(step_r, 0, max_periods);
-                total       <= limit(total_r, 0, max_total);
-                periods_run <= 0;
-            elsif running and period_start and closed_loop then
-                -- the period starting now runs on the control's reference of the period before;
-                -- the square wave's half cycles
-                applied_r <= reference;
-                if ramping_down then
-                    -- the reference at 0 V for ramp_down_periods, then the bridge off
+                step_at      <= limit(step_r, 0, max_periods);
+                total        <= limit(total_r, 0, max_total);
+                periods_run  <= 0;
+            elsif driver_out.events.closed_period then
+                -- the square wave's half cycles, the waveform's points
+                if driver_out.ramping_down then
                     v_ref_r <= fixed_zero;
-                    if ramp_count + 1 >= ramp_down_periods then
-                        running      <= false;
-                        ramping_down <= false;
-                    else
-                        ramp_count <= ramp_count + 1;
-                    end if;
-                elsif (total /= 0 and periods_run + 1 >= total) or (waveform and test_in.waveform_finished) then
+                elsif finish then
                     -- the run's periods done or the waveform's: the output brought down
-                    ramping_down <= true;
-                    ramp_count   <= 0;
-                    v_ref_r      <= fixed_zero;
-                    stepped      <= false;
+                    v_ref_r <= fixed_zero;
+                    stepped <= false;
                 elsif waveform then
                     -- the player's point for this period, then its step to the next period
-                    v_ref_r       <= test_in.waveform_ref;
+                    v_ref_r <= test_in.waveform_ref;
                     test_out.waveform_step <= true;
-                    stepped       <= test_in.waveform_ref > 0;   -- lane 1: the reference positive
+                    stepped <= test_in.waveform_ref > 0;   -- lane 1: the reference positive
                 elsif square_count + 1 >= half_cycle then
                     square_count <= 0;
                     v_ref_r <= -v_ref_r;
@@ -330,52 +254,20 @@ begin
                     square_count <= square_count + 1;
                 end if;
                 -- the run's periods (the ramp down after them)
-                if not ramping_down and periods_run < max_total then
+                if not driver_out.ramping_down and periods_run < max_total then
                     periods_run <= periods_run + 1;
                 end if;
-            elsif running and period_start then
-                -- the period starting now runs on the duty from the reference before this update
-                if voltage_mode then
-                    applied_r <= reference;
-                end if;
-                next_reference := reference;
-                if total /= 0 and periods_run + 1 >= total then
-                    running <= false;
-                end if;
+            elsif driver_out.events.open_period then
                 if periods_run + 1 >= step_at and not stepped then
-                    if voltage_mode then
-                        next_reference := signed(vafter_r);
-                    else
-                        duty <= signed(after_r);
-                    end if;
                     stepped <= true;
                 end if;
                 if periods_run < max_total then
                     periods_run <= periods_run + 1;
                 end if;
-                -- voltage mode: the next period's duty from the reference and the DC link now
-                reference <= next_reference;
-                if voltage_mode then
-                    vm_request <= true;
-                end if;
             end if;
 
-            if not enable then
-                applied_r <= fixed_zero;
-            end if;
-
-            -- closed loop: the control's reference, a microsecond or so into the period
-            if running and closed_loop and test_in.control_ready then
-                reference  <= test_in.control_u;
-                vm_request <= true;
-            end if;
-
-            -- the duty comes 16 clocks after the request, long before the modulator takes it
-            if running and voltage_mode and vm_ready then
-                duty <= vm_duty;
-            end if;
-
-            test_out.probe <= x"000" & leg2_r.high & leg1_r.high & bit_of(stepped and running) & bit_of(running);
+            test_out.probe <= x"000" & driver_out.leg2.high & driver_out.leg1.high
+                              & bit_of(stepped and driver_out.run_state) & bit_of(driver_out.run_state);
         end if;
     end process;
 
