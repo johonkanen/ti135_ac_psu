@@ -40,8 +40,12 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    (psud: "power cycle"); a reload into it asked for by hand came back to the golden image within about 10 s,
    without retries: after a failed load the FPGA takes only the golden image until a power cycle, as psud
    assumes. After the power cycle the golden image switched to the restored image (83) and it was confirmed.
-2. **ISOADA inputs read 0 V**: the power board's isolated amplifiers are not powered (or J3 not connected).
-   Expected about mid-scale when they are.
+2. (resolved 2026-12-06) **ISOADA inputs read 0 V** without the baseboard. With it (its aux supply fed from the
+   primary DC link): the face panel shows the title, link 1000 Mb/s and the address; with 91 V on the input, one
+   second's means: vac_in 90.9 V, vfilt_in 87.5 V, vdc_in 85.0 V (the link is the input less two SiC diode drops
+   and the precharge resistor's: about right, the user), vdc_out 1.6 V and vfilt_out 2.5 V with the secondary at
+   0 V (the DHB off: the output side's offsets, within a few ADC steps of the amplifiers' zero). The currents
+   read 126-127 A without noise: their modulators are unpowered until the gate supplies are on.
 3. **No rail monitors**: R1301-R1305 are not fitted on this board (no footprints), mux X1/X2/X3/X5 float.
 4. **What still needs JTAG or the console** (2026-12-05): JTAG a blank card and a card that does not start (a
    broken golden image or boot code; both are now written over the network, PLAN.md); the console the first
