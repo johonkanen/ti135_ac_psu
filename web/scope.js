@@ -1020,6 +1020,12 @@ function connect() {
       // the board's settings after any client changed them (this page, another, a script)
       const sourcesBefore = config && JSON.stringify(config.sources);
       config = message.config;
+      // a capture taken with other sources is not drawn under these: its channels would get the new names
+      // and scaling
+      if (capture && capture.header.sources &&
+          capture.header.sources.some((source, c) => source !== config.sources[c])) {
+        capture = null;
+      }
       if (built) {
         showConfig(config);
         if (JSON.stringify(config.sources) !== sourcesBefore) replot();
