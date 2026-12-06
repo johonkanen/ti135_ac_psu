@@ -108,16 +108,16 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    from dhb_test's old default. Not inverted, a run's first period at phase 0 drew -50 A (the current reading's
    3.2 us average; the trip latched at -17.8 A); inverted, runs of 2 to 15,000 periods stayed at a few amperes.
    Inverted is now the default in dhb_test (register 7 reads 1 after a reload) and in psud's dhb_test message;
-   the supply start and the pages already asked for it. Fixed in the commit after 0a57640; until a bundle with it
-   is installed, a reload puts register 787 back to 0: write 1 before any run.
+   the supply start and the pages already asked for it. Fixed in 096f7aa, installed on the card 2026-12-06
+   (register 787 reads 1 after the reload).
 16. **The precharge's stop compares against the sagging primary** (2026-12-06): the primary DC link is fed through
    the precharge resistor and sags 5 to 15 V while the DHB draws, so "charged" (within the margin of the primary,
    both averaged) comes with the secondary well under the primary at rest: 97 V against 110 V after a 500 ms
    burst. With the 5 V default margin a 500 ms burst at 500 ns did not reach it (it ended on its burst length,
    not charged); 15 V (252 counts) did. To settle in task 5 step 3 (the margin in volts).
-17. **A page file override on the card** (2026-12-06): `/var/lib/psud/scope.js` (psud serves /var/lib/psud before
-   its built-in pages) carries 0a57640's fix before a bundle does. Delete it once a bundle with 0a57640 is
-   installed, or it shadows later versions of the page.
+17. **A page file override on the card** (2026-12-06, resolved): `/var/lib/psud/scope.js` (psud serves
+   /var/lib/psud before its built-in pages) carried 0a57640's fix until 096f7aa's bundle; deleted after its
+   install. The way to try a page change without a bundle; delete the override afterwards.
 18. **A /ws client must read what psud sends** (2026-12-06): psud sends a new client the last capture before it
    reads the client's messages; a script that sends a config and hangs up without reading a capture of megabytes
    (1,000,000 samples: 16 MB) is never heard. The pages read everything; scripts must too.
