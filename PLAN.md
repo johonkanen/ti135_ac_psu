@@ -29,19 +29,9 @@ run time and the waveform table played. The face panel's LCD is not connected ye
 Each step alters how the gates are driven, so each is built and tried at the bench with the user before the next,
 the previous image kept in the other RAUC slot.
 
-**Step 1: the drivers apart from their tests (behaviour unchanged).**
-- `fpga/source/dhb/dhb_driver`: dhb_bridge, the trip's cut-off of the four gates, the crossings to dhb_clock, the
-  precharge's averaging, the run and hold logic. In: start, stop, hold, trip, phase, the DC links, a settings record.
-  Out: running, charged, failed, period_start, the gates, the burst counts. Calls: start_dhb, stop_dhb, hold_dhb,
-  dhb_is_running, dhb_is_charged, dhb_failed.
-- `fpga/source/inverter/output_bridge_driver`: full_bridge, voltage_modulator, the arming at the sample timer, the
-  stops and the closed loop's ramp down. Calls: arm_output, stop_output, output_is_running, output_is_active.
-- dhb_test and output_bridge_test keep their register maps (unchanged for psud) and drive the drivers. The
-  sequencer gets the drivers' records instead of pulses meaning "as the test's registers have it"; psu_core joins
-  the test's, the sequencer's and the panel STOP's commands in one place before each driver.
-- Proof: the existing testbenches unchanged, and an equivalence testbench per bridge: the current module (kept under
-  sim/ as the reference) and the new pair side by side on the same random writes, starts, stops, trips and
-  measurements, every gate compared clock by clock.
+**Step 1: the drivers apart from their tests.** Built 2026-12-06 (bd1186c): dhb_driver and output_bridge_driver,
+proven the same as before clock by clock in simulation, and checked on the card without the power stage. Left: its
+bench check with the user (the bench steps below, against captures of the image before it, 20737c1).
 
 **Step 2: one module for the trips, the watchdogs and why the supply stopped.**
 - `fpga/psu/supply_protection`: dhb_protection's trips, the boost's overvoltage stop, one watchdog with one kick

@@ -2,14 +2,15 @@
 
 Written 2026-12-05, brought up to date 2026-12-06. `issues.md` has the card's state, `PLAN.md` what is left to do.
 
-## Where the work stands (2026-12-06, morning)
+## Where the work stands (2026-12-06)
 
-- MODULES_PLAN.md's tasks 1 to 4 are done and checked on the card, which runs build 20737c1 (Linux slot B). Task 5
-  is a proposal (PLAN.md, section 2) waiting for the user's review; the precharge margin is to be in volts
-  (decided 2026-12-06).
-- PLAN.md now holds only what is left; what was done is in `git show 222ef6f:PLAN.md` and the commit messages.
-- 2026-12-06: the card was unreachable from the PC for about two minutes after a stream check (no restart, no
-  link-down in its kernel log; 47 TCP retransmissions then, none in the three streams after). Watch for it again.
+- MODULES_PLAN.md's tasks 1 to 4 are done and checked on the card. Task 5 (PLAN.md, section 2): step 1 (the
+  bridges' drivers apart from their tests, bd1186c) is built, proven equivalent in simulation and running on the
+  card (Linux slot A), checked without the power stage; its bench check with the user comes before step 2. The
+  precharge margin is to be in volts (decided 2026-12-06, part of step 3).
+- PLAN.md holds only what is left; what was done is in `git show 222ef6f:PLAN.md` and the commit messages.
+- The reload into bd1186c hung once without a fallback and needed a power cycle (issues.md 12); the card was off
+  the network for two minutes once on 20737c1 (issues.md 13).
 
 ## Where it stands
 

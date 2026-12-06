@@ -71,6 +71,14 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    the same evening: the fixed golden image started, asked once, and the application image loaded. psud's guard
    against asking twice stays.
 10. **DDR at 800 Mbps (DDR_FREQ 200) does not run**: U-Boot crashed in a TFTP download. Not looked into.
+12. **A reload to the application image hung without a fallback** (2026-12-06, build bd1186c, asked for by the
+   golden image fda392d after a bundle's install): nothing ran after it, no fallback to the golden image in 27
+   minutes, the card silent on the network until a power cycle. After the power cycle the same image started and
+   was confirmed. So the FPGA stopped in the reconfiguration itself or before the new image's logic (and its
+   fallback timer) ran; issue 11's fix did not cover it. Once in about thirty reloads since 2026-12-05. A card
+   nobody can power-cycle would stay down: worth knowing before cards leave the bench.
+13. **The card off the network for about two minutes** (2026-12-06, build 20737c1, right after a stream check): no
+   restart, no link-down in the kernel's log, 47 TCP retransmissions; it came back by itself.
 
 ## Bench setup (differs from the board repo's notes)
 
