@@ -49,6 +49,7 @@ architecture rtl of ad_subsystem is
     signal sec_result, pri_result : unsigned(13 downto 0);
     signal sec_pos, pri_pos       : scope_sample_array(0 to 7);
     signal sdm_res, sdm_mean      : scope_sample_array(0 to 2);
+    signal sdm_strm               : scope_sample_array(0 to 2);
     signal sdm_samp               : scope_sample_array(0 to 2);
     signal sdm_sampled_ready      : boolean;
     signal sdm_mid                : scope_sample;
@@ -80,7 +81,7 @@ begin
     pins_out <= (sec => (sclk => sec_sclk, cs_n => sec_cs_n, mux => sec_mux),
                  pri => (sclk => pri_sclk, cs_n => pri_cs_n, mux => pri_mux), sdm_clock => sdm_clock);
     scope <= (sec_latest => sec_latest, sec_positions => sec_positions, pri_latest => pri_latest,
-              pri_positions => pri_positions, sdm_results => sdm_results, sdm_means => sdm_means,
+              pri_positions => pri_positions, sdm_results => sdm_results, sdm_stream => sdm_strm, sdm_means => sdm_means,
               sdm_sampled => sdm_sampled, sdm_raw_bits => sdm_raw_bits, sdm_midpoint => sdm_midpoint);
 
     sec_adc_in <= (sdo => pins_in.sec_sdo);
@@ -133,6 +134,7 @@ begin
         ,adc_out   => sdm_adc_out
     );
     sdm_res <= sdm_adc_out.results;
+    sdm_strm <= sdm_adc_out.stream;
     sdm_mean <= sdm_adc_out.means;
     sdm_new <= sdm_adc_out.is_new;
     sdm_samp <= sdm_adc_out.sampled;

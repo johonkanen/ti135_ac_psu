@@ -15,6 +15,7 @@ context vunit_lib.vunit_context;
 -- input (and a switching ripple, a triangle of a period's bits, when ripple is set), their data
 -- output_delay_ns after the modulator clock's rising edge as the isolated modulators of the
 -- board. For 4 ns either side of a change the data is random, as a bit read near its edge.
+-- streams_every_bit: the filtered values at every bit (adc_out.stream, 20 MS/s).
 entity sdm_adc_tb is
   generic (runner_cfg : string; output_delay_ns : real := 20.0);
 end;
@@ -227,6 +228,28 @@ begin
                 wait for 32 us;
                 bus_read(base + 3, v);
                 check(v - first_count >= 9 and v - first_count <= 11, "a result every 3.2 us");
+
+            elsif run("streams_every_bit") then
+                -- the filtered values at every bit: about 200 changes in 10 us (a bit is 50 ns; a
+                -- value the same as the last bit's now and then), never more, at the inputs
+                wait for 20 us;
+                for c in 0 to channels-1 loop
+                    v := 0;
+                    first_count := to_integer(signed(adc_out.stream(c)));
+                    started := now;
+                    while now - started < 10 us loop
+                        wait until rising_edge(clock);
+                        if to_integer(signed(adc_out.stream(c))) /= first_count then
+                            v := v + 1;
+                            first_count := to_integer(signed(adc_out.stream(c)));
+                        end if;
+                    end loop;
+                    info("channel " & integer'image(c) & ": " & integer'image(v) & " changes in 10 us, now " &
+                         integer'image(to_integer(signed(adc_out.stream(c)))));
+                    check(v >= 150 and v <= 201, "the stream changes at the bit rate");
+                    check(abs(to_integer(signed(adc_out.stream(c))) - integer(inputs(c) * 32768.0)) < 400,
+                          "the stream at the input");
+                end loop;
 
             elsif run("converts_at_every_decimation") then
                 for log2 in 5 to 8 loop

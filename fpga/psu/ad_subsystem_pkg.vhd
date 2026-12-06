@@ -44,6 +44,7 @@ package ad_subsystem_pkg is
         pri_latest    : scope_sample;
         pri_positions : scope_sample_array(0 to 7);
         sdm_results   : scope_sample_array(0 to 2);
+        sdm_stream    : scope_sample_array(0 to 2);   -- the same at every bit, 20 MS/s
         sdm_means     : scope_sample_array(0 to 2);
         sdm_sampled   : scope_sample_array(0 to 2);   -- the period means taken at sdm_sample's pulses
         sdm_raw_bits  : scope_sample;                 -- the output current modulator's raw bits with the marker

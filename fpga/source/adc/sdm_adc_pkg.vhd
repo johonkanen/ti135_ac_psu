@@ -22,6 +22,7 @@ package sdm_adc_pkg is
 
     type sdm_adc_out_record is record
         results        : scope_sample_array(0 to sdm_channels - 1);   -- filtered at the modulators' clock
+        stream         : scope_sample_array(0 to sdm_channels - 1);   -- the same filtered value at every bit (20 MS/s)
         means          : scope_sample_array(0 to sdm_channels - 1);   -- over a switching period
         is_new         : boolean;
         sampled        : scope_sample_array(0 to sdm_channels - 1);   -- the period means at sample's pulses

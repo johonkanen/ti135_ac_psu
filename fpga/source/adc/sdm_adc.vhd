@@ -37,7 +37,10 @@ library ieee;
 --
 -- results (the filtered values) and means (the period means) are sampled every R = 2^log2 bits
 -- (64: 312.5 kS/s at 20 MHz), the main clock domain's is_new; both scaled to 16 bits: full
--- scale +-32768, saturated to 32767.
+-- scale +-32768, saturated to 32767. stream is the filtered value too, scaled the same, at every
+-- bit (20 MS/s, for the scope: the switching ripple's shape): latched an adc_clock after the
+-- sections update, with a toggle that takes it into the main clock domain, where it is taken
+-- some 3 clocks later and stays until the next bit's (a bit is 6.25 main clocks).
 --
 -- sample (a clock's pulse, e.g. the modulator's at each period start and middle) takes the
 -- period means at that bit as well: sampled, with sampled_ready a pulse ~0.1 us later. The
@@ -123,6 +126,8 @@ architecture rtl of sdm_adc is
     signal settings_toggle : std_logic := '0';
     signal conversions     : unsigned(31 downto 0) := (others => '0');
     signal results_r, means_r : scope_sample_array(0 to g_channels-1) := (others => (others => '0'));
+    signal stream_r        : scope_sample_array(0 to g_channels-1) := (others => (others => '0'));
+    signal stream_sync     : std_logic_vector(2 downto 0) := "000";
     signal result_sync     : std_logic_vector(2 downto 0) := "000";
 
     -- the mean: the window's reciprocal (a division when the window is written), the products
@@ -176,6 +181,9 @@ architecture rtl of sdm_adc is
     signal step        : natural range 0 to 4 := 0;
     signal output_due  : boolean := false;
     signal output_filtered : filter_array(0 to g_channels-1) := (others => (others => '0'));
+    -- every bit's filtered values, 16 bits, for stream
+    signal stream_hold   : scope_sample_array(0 to g_channels-1) := (others => (others => '0'));
+    signal stream_toggle : std_logic := '0';
     signal output_sums     : sum_array(0 to g_channels-1) := (others => (others => '0'));
     signal result_toggle : std_logic := '0';
     signal write_address : unsigned(9 downto 0) := (others => '0');
@@ -221,7 +229,7 @@ architecture rtl of sdm_adc is
 
     attribute async_reg : boolean;
     attribute async_reg of toggle_sync, result_sync, data_sync1, data_sync2, sample_sync, sampled_sync,
-        raw_sync, marker_sync1, marker_sync2, start_sync, mid_sync : signal is true;
+        raw_sync, marker_sync1, marker_sync2, start_sync, mid_sync, stream_sync : signal is true;
 
     -- 16 bit full scale, saturated
     function to_probe_saturated(v : signed) return scope_sample is
@@ -240,6 +248,7 @@ begin
 
 
     adc_out.results   <= results_r;
+    adc_out.stream    <= stream_r;
     adc_out.means     <= means_r;
     adc_out.sampled   <= sampled_r;
     adc_out.raw_bits  <= raw_bits_r;
@@ -366,6 +375,12 @@ begin
                     adc_out.sampled_ready <= true;
                     sample_stage  <= 0;
             end case;
+
+            -- every bit's filtered values: stable for a bit (10 adc_clocks) from the toggle
+            stream_sync <= stream_sync(1 downto 0) & stream_toggle;
+            if stream_sync(2) /= stream_sync(1) then
+                stream_r <= stream_hold;
+            end if;
 
             -- a result from the adc clock domain: its values are stable until the next one, at
             -- least 32 modulator periods later
@@ -582,8 +597,13 @@ begin
                 step <= 1;
             end if;
 
-            -- the running sum with the new filtered value into the RAM, the one a window ago out
+            -- the running sum with the new filtered value into the RAM, the one a window ago out;
+            -- the new filtered values to stream
             if step = 1 then
+                for c in 0 to g_channels-1 loop
+                    stream_hold(c) <= to_probe_saturated(shift_right(stage2(c), fraction));
+                end loop;
+                stream_toggle <= not stream_toggle;
                 for c in 0 to g_channels-1 loop
                     sum := running_sum(c) + resize(shift_right(stage2(c), sum_shift), sum_width);
                     running_sum(c) <= sum;
