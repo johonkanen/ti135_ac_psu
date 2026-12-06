@@ -90,6 +90,12 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    its ring as refused at a reset, the top level resets the ring writers with any reset of the SoC; six reboots
    with the log running all came back in 40 to 42 s. Lesson: a fabric master writing the SoC's memory must stop
    when the SoC resets.
+14. (noted 2026-12-06) **The card's ADCs are ADS7046, 12 bit, not ADS7056** (the user): pin compatible, and the
+   same serial frame and offset calibration (the two datasheets, SBAS785 and the ADS7056's, word for word but
+   for the bit count), so ads7056.vhd reads them unchanged: the 14 bit result is the 12 bit code times 4 (the
+   card's raw readings are all multiples of 4), the scaling unchanged. The step is 4 counts: about 0.24 V on the
+   DC links and the AC voltages (16.9 and 16.8 counts a volt) instead of 0.06 V. Enough for the trips and the
+   precharge (averaged); the voltage loops see a coarser measurement: watch their noise at the bench.
 13. **The card off the network for about two minutes** (2026-12-06, build 20737c1, right after a stream check): no
    restart, no link-down in the kernel's log, 47 TCP retransmissions; it came back by itself.
 

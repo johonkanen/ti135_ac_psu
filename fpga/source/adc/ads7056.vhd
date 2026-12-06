@@ -21,6 +21,11 @@ library ieee;
 --
 -- After power up the ADC needs a dummy frame of at least 24 SCLKs and an offset calibration
 -- frame of at least 64 SCLKs; calibrate repeats both.
+--
+-- The Tz100 card carries the ADS7046 (12 bit, 3 MS/s, pin compatible) in its place: the same frame (a leading 0
+-- on the CS edge, the MSB after the first SCLK falling edge, zeros after the LSB, at least 15 SCLKs) and the same
+-- offset calibration (SBAS785, 8.4.2 and 8.4.3), so this frame reads its 12 bits as the top of the 14 bit result:
+-- the code times 4, the full scale the same, the two lowest bits always 0.
 entity ads7056 is
     generic(
         g_startup_clocks : positive := 2000    -- power up time of the ADC

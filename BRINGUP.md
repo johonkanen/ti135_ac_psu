@@ -193,7 +193,8 @@ With the PSU logic in the design (PLAN.md phase 6), before the power stage is co
   Skipped (the user, 2026-12-06): the gate driver supplies are fed through series capacitors, so a PWM_TRANS held
   high does not power the gate drivers, and without their supplies the gate drives cannot switch anything.
 - psud's scope shows source names and takes captures (the generator sources); the ADCs' conversion rates in the
-  status (adc_rates, sdm_rate).
+  status (adc_rates, sdm_rate). The card's muxed ADCs are ADS7046 (12 bit) in the ADS7056's place: read
+  unchanged, the code times 4 (issues.md 14).
 - The face panel (J5): the LCD shows the title, link, address, state, psud's and the FPGA's commits. Touching
   shows "touch raw x y" until calibrated: send `{"type": "touch_calibrate"}` on /ws (the browser console on the
   scope page: `send({type: 'touch_calibrate'})`), touch and hold each "+", the result in
