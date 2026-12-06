@@ -104,6 +104,11 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    precharge (averaged); the voltage loops see a coarser measurement: watch their noise at the bench.
 13. **The card off the network for about two minutes** (2026-12-06, build 20737c1, right after a stream check): no
    restart, no link-down in the kernel's log, 47 TCP retransmissions; it came back by itself.
+   Again 2026-12-06 ~20:47 on 01581c4: about 10 minutes unreachable ("no route to host", so no ARP answer),
+   no restart (uptime went on), psud's log quiet; it came back by itself. A script's commands in flight
+   then partly applied (the gate supplies 4..6 switched off, 1..3 left on; the unpowered current
+   modulators' readings tripped the overcurrent latch, harmless with the bridges idle).
+
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
    from dhb_test's old default. Not inverted, a run's first period at phase 0 drew -50 A (the current reading's
    3.2 us average; the trip latched at -17.8 A); inverted, runs of 2 to 15,000 periods stayed at a few amperes.
