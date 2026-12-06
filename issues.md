@@ -131,11 +131,9 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    pin 37 (not the gate driver's on this baseboard) and read the flywire's pin as the touch data: Q7 floated, and
    the first output bridge test (100 ms, 0 V then 10 V open loop) switched leg 2's low side alone. e0718c4 and
    the commit after d54ab80: Q7 out on GPIOL_26, J3 pin 37 held low, the touch data read on J5 pin 1 (t_irq,
-   GPIOR_129) as on the Ti60 (d54ab80 had the two swapped, wrongly). **Open: the touch.** J5 pin 1 reads as the
-   panel's pen interrupt (all ones at rest, low when touched), not its data out, so the panel's data out was
-   not moved to pin 1 here; if it still lands on pin 2 with the flywire, the touch controller and Q7's drive
-   share a wire (each touch poll would toggle Q7's gate input). The panel's wiring to be checked before the
-   output bridge runs with the gate supplies on.
+   GPIOR_129) as on the Ti60 (d54ab80 had the two swapped, wrongly). The touch first read J5 pin 1 as the
+   panel's pen interrupt: one of the moved wires was unconnected; with it connected (the user, 2026-12-06,
+   80d4db7) the touch reads (Z1 about 750 touched, X and Y following) and Q7 has pin 2 to itself.
 
 ## Bench setup (differs from the board repo's notes)
 
