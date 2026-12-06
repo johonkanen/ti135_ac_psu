@@ -209,4 +209,5 @@ With the PSU logic in the design (PLAN.md phase 6), before the power stage is co
   (the lanes read 0 idle: level 0 never fires). The output bridge's Q7 is on the Ti60 baseboard's flywire, on the
   face panel header's T_DO pin (issues.md 20). The touch calibrated (error 3.3 px, the axes swapped and
   mirrored as on the Ti60) and STOP counted with the supply off (9 presses, "stopped by the face panel's STOP
-  button"); STOP during a DHB run not yet tried.
+  button"); STOP during a controlled 10 s DHB run (120 V input, no load) ended it at once after 2.8 s, no
+  trip, the links held at 108.4 V.

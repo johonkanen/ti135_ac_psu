@@ -26,7 +26,7 @@ RISC-V. What has been done, with its measurements, is in this file's history: `g
 
 Before connecting: the pin check passes (check_card_pins.py, 49 pins); the J3 static check is skipped (the gate
 supplies' series capacitors, BRINGUP.md step 9). The face panel is connected, its touch calibrated, STOP counted
-(2026-12-06; STOP during a run still to try). To settle with the user: the protection limits and the scaling (the Ti60 baseboard's defaults; the baseboard's
+(2026-12-06; STOP ends a DHB run at once). To settle with the user: the protection limits and the scaling (the Ti60 baseboard's defaults; the baseboard's
 revision), and the reference image for task 5 step 1's comparison (20737c1's code with the ring writer's fix).
 
 Done 2026-12-06 (issues.md, Proven): gate supplies; DHB precharge, run and voltage control at no load, the
