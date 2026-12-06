@@ -186,6 +186,12 @@ architecture rtl of psu_core is
     signal input_boost_in  : input_boost_control_in_record := input_boost_control_in_init;
     signal input_boost_out : input_boost_control_out_record;
 
+    -- outputs of instances that go to the ports: signals of their own, the ports assigned from them (Efinity
+    -- mishandles a port's field as an instance's actual: build 6c7d255 could not stop its fallback timer)
+    signal apb_prdata : std_logic_vector(31 downto 0);
+    signal apb_pready, apb_pslverror : std_logic;
+    signal cfg_out : reconfiguration_out_record;
+
 begin
 
     dhb_in <= (phase => dhb_phase_command, trip => dhb_trip,
@@ -232,9 +238,9 @@ begin
         ,pwrite    => apb_in.pwrite
         ,paddr     => apb_in.paddr
         ,pwdata    => apb_in.pwdata
-        ,prdata    => apb_out.prdata
-        ,pready    => apb_out.pready
-        ,pslverror => apb_out.pslverror
+        ,prdata    => apb_prdata
+        ,pready    => apb_pready
+        ,pslverror => apb_pslverror
         ,bus_out   => bus_to_slaves
         ,bus_in    => bus_from_slaves
     );
@@ -531,6 +537,8 @@ u_output_control : entity work.output_control_processor
             end if;
         end if;
     end process;
+    apb_out <= (prdata => apb_prdata, pready => apb_pready, pslverror => apb_pslverror);
+    pins_out.cfg <= cfg_out;
     pins_out.outputs_enable <= '1' when enable_count = enable_delay else '0';
 ------------------------------------------------------------------------
     -- the golden or application image (build_info_pkg, written by fpga/tz100_soc/build.sh), and switching between
@@ -543,7 +551,7 @@ u_output_control : entity work.output_control_processor
         clock       => clock
         ,bus_in     => bus_to_slaves
         ,bus_out    => bus_from_update
-        ,cfg_out    => pins_out.cfg
+        ,cfg_out    => cfg_out
         ,cfg_in     => pins_in.cfg
     );
 ------------------------------------------------------------------------
