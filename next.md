@@ -17,7 +17,12 @@ Written 2026-12-05, brought up to date 2026-12-06. `issues.md` has the card's st
   default since 096f7aa, which the card runs (installed and confirmed 2026-12-06; register 787 reads 1). Next
   with the user: the DHB's wider limits and a load (PLAN.md, section 1). The bench was left with the gate
   supplies off and the secondary DC link still charged (78 V, draining slowly).
-- Stopped 2026-12-06 evening. Built and on the card (92aa8b1, installing at the stop; check it confirmed):
+- **The card did not come back after 92aa8b1's install** (installed 22:08, not on the network 15 minutes later,
+  no address 192.168.1.100..115 answering, the name not resolving; the gate supplies were off). First thing
+  next time: is the LCD showing an address; else a power cycle, then /update and /system (the earlier starts'
+  kept messages) for which image runs and why. The golden FPGA image and RAUC's fallback should bring a bad
+  image back by themselves; issue 13's network drop is the other candidate.
+- Stopped 2026-12-06 evening. Built and installed (92aa8b1, not confirmed, see above):
   the 20 MS/s current stream (scope sources 34..36), vfilt_out converted 8 us after the output bridge's edge
   (source 37, the scaler's vfilt_out), the currents at the middle of the longer part (sources 38..40, the
   scaler's output current), the output bridge center aligned, the observer once a period at the mid sample
