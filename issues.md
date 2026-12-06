@@ -71,13 +71,18 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    the same evening: the fixed golden image started, asked once, and the application image loaded. psud's guard
    against asking twice stays.
 10. **DDR at 800 Mbps (DDR_FREQ 200) does not run**: U-Boot crashed in a TFTP download. Not looked into.
-12. **A reload to the application image hung without a fallback** (2026-12-06, build bd1186c, asked for by the
-   golden image fda392d after a bundle's install): nothing ran after it, no fallback to the golden image in 27
-   minutes, the card silent on the network until a power cycle. After the power cycle the same image started and
-   was confirmed. So the FPGA stopped in the reconfiguration itself or before the new image's logic (and its
-   fallback timer) ran; issue 11's fix did not cover it. psud's log on /data has 33 reloads asked for (4 of them
-   came back to the golden image, three of those the broken build 521d5a0), this the only one that hung. A card
-   nobody can power-cycle would stay down: worth knowing before cards leave the bench.
+12. (found and fixed 2026-12-06) **The card hung after a reboot on the application image**, until a power cycle:
+   no start logged, no fallback. Cause: the measurement log's ring writer (since abb2bc2) kept writing its 4 MB
+   ring at 0x3f400000 through the SoC's reset, into memory that U-Boot takes for itself at the next start (it
+   relocates to the top of the memory); the scope's ring writer could do the same during a capture. Every hang
+   followed a reboot on the application image (the bundles' installs reboot: 6c7d255, bd1186c, 3c79c70); a
+   plain `reboot` reproduced it, and the same reboot with the log stopped came back in 46 s. Not the cause:
+   the bench supply (the card's 5 V input never below 4.925 V on 38 recorded reloads, the ADP3450 skill), the
+   reloads themselves (about 60 without a hang, 22 of them right after writing a new image), the flash's deep
+   power-down (spi_low_power_mode, switched off in 3c79c70 anyway; harmless). Fix (5173227): ring_writer drops
+   its ring as refused at a reset, the top level resets the ring writers with any reset of the SoC; six reboots
+   with the log running all came back in 40 to 42 s. Lesson: a fabric master writing the SoC's memory must stop
+   when the SoC resets.
 13. **The card off the network for about two minutes** (2026-12-06, build 20737c1, right after a stream check): no
    restart, no link-down in the kernel's log, 47 TCP retransmissions; it came back by itself.
 

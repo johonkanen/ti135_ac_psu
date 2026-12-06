@@ -15,6 +15,8 @@ RISC-V. What has been done, with its measurements, is in this file's history: `g
 - **Efinity is narrower than nvc**, and a testbench does not show it. In synthesised VHDL: no reads of out ports,
   no out port field as an instance's actual, no attributes ('range) of unconstrained out parameters. Each of these
   passed every testbench and failed on the card (builds 521d5a0, 6c7d255).
+- **A fabric master that writes the SoC's memory stops when the SoC resets** (ring_writer drops its ring): a
+  reboot hands the memory back to the boot code (issues.md 12).
 - Commit before building; an image carries its commit's hash.
 
 ## 1. The power stage at the bench (with the user)

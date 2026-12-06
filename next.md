@@ -5,12 +5,15 @@ Written 2026-12-05, brought up to date 2026-12-06. `issues.md` has the card's st
 ## Where the work stands (2026-12-06)
 
 - MODULES_PLAN.md's tasks 1 to 4 are done and checked on the card. Task 5 (PLAN.md, section 2): step 1 (the
-  bridges' drivers apart from their tests, bd1186c) is built, proven equivalent in simulation and running on the
-  card (Linux slot A), checked without the power stage; its bench check with the user comes before step 2. The
+  bridges' drivers apart from their tests, bd1186c) is built, proven equivalent in simulation and checked on the
+  card without the power stage (the card now runs 5173227, which includes it); its bench check with the user comes before step 2. The
   precharge margin is to be in volts (decided 2026-12-06, part of step 3).
 - PLAN.md holds only what is left; what was done is in `git show 222ef6f:PLAN.md` and the commit messages.
-- The reload into bd1186c hung once without a fallback and needed a power cycle (issues.md 12); the card was off
-  the network for two minutes once on 20737c1 (issues.md 13).
+- The hangs after installs (issues.md 12) were reboots on the application image with the measurement log still
+  writing into the memory U-Boot uses; fixed in 5173227 (the card runs it, confirmed). The card was off the
+  network for two minutes once on 20737c1 (issues.md 13).
+- The bench has the ADP3450 scope on USB (attached to WSL with `usbipd bind --force` and `attach`); CH1 is on the
+  card's 5 V input; the skill `adp3450-scope` drives it.
 
 ## Where it stands
 
