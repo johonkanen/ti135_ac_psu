@@ -292,9 +292,10 @@ entity tz100_soc_top is
         t_cs_n                             : out std_logic;
         t_clk                              : out std_logic;
         t_din                              : out std_logic;
-        t_do                               : in  std_logic;
-        -- the baseboard's flywire (gen_peri.py): Q7 out on the face panel header's T_IRQ pin
+        -- the baseboard's flywire (gen_peri.py): Q7 out on the face panel header's T_DO pin, the touch data
+        -- in on its T_IRQ pin
         pwm_q7_flywire                     : out std_logic;
+        t_irq                              : in  std_logic;
         -- internal reconfiguration (remote update, in psu_core); its clock is the oscillator's, enabled here
         osc_ena                            : out std_logic;
         cfg_CBSEL                          : out std_logic_vector(1 downto 0);
@@ -1104,7 +1105,7 @@ begin
     t_cs_n      <= pins_out.touch_cs;
     t_clk       <= pins_out.touch_clk;
     t_din       <= pins_out.touch_din;
-    pins_in.touch_dout <= t_do;
+    pins_in.touch_dout <= t_irq;   -- the touch data on the header's T_IRQ pin (gen_peri.py)
 
     -- the SoC's reset requests and its system reset across to the memory port's clock, with that port's reset
     io_asyncReset <= soc_reset_request;

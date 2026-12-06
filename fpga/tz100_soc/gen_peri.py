@@ -255,14 +255,15 @@ PSU_PINS = [
     ("t_cs_n",                   "GPIOL_34",    "out"),     # touch_cs
     ("t_clk",                    "GPIOR_131",   "out"),     # touch_clk
     ("t_din",                    "GPIOR_132",   "out"),     # touch_din
-    # the baseboard's fix, carried over from the Ti60 card wire for wire: Q7 (output_inu_leg2_hi) on a flywire
-    # from the face panel header's interrupt pin (T_IRQ, the touch's pen interrupt, not used) to the gate driver;
-    # the touch data stays on T_DO. (ti60_ac_inout_psu's gen_peri.py names the two the other way round; on this
-    # card T_IRQ read 4095, all ones, with the panel touched: no touch data there, 2026-12-06.) The pad on J3
-    # pin 37 is held low: on the Ti60 it was left undriven, its translator holding J11 pin 37 high, and Q7 worked
-    # through the flywire, so that trace does not reach the gate driver (low keeps Q7 off if it ever did).
-    ("pwm_q7_flywire",           "GPIOR_129",   "out"),     # output_inu_leg2_hi (the card's t_irq net, J5 pin 1)
-    ("t_do",                     "GPIOL_26",    "in"),      # touch_dout (J5 pin 2)
+    # the baseboard's fix, carried over from the Ti60 card: Q7 (output_inu_leg2_hi) on a flywire from the face
+    # panel header's T_DO pin (J5 pin 2, the user checked 2026-12-06) to the gate driver; the touch data is read
+    # on the header's T_IRQ pin (J5 pin 1), where the Ti60 moved the panel's data out (ti60_ac_inout_psu's
+    # gen_peri.py: GPIOR_21 and GPIOR_22 there). On this card J5 pin 1 read as the panel's pen interrupt (high,
+    # low when touched), not its data: the panel's wiring to be checked (issues.md 20). The pad on J3 pin 37 is
+    # held low: on the Ti60 it was left undriven, its translator holding J11 pin 37 high, and Q7 worked through
+    # the flywire, so that trace does not reach the gate driver (low keeps Q7 off if it ever did).
+    ("pwm_q7_flywire",           "GPIOL_26",    "out"),     # output_inu_leg2_hi (the card's t_do net, J5 pin 2)
+    ("t_irq",                    "GPIOR_129",   "in"),      # touch_dout (J5 pin 1)
 ]
 for name, pad, direction in PSU_PINS:
     standard = HVIO if pad.startswith(("GPIOL", "GPIOR")) else HSIO

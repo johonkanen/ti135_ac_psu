@@ -126,14 +126,16 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    40 bursts and runs. The aux supply is fed from the DC link, which sags under the DHB through the precharge
    resistor.
 20. **Q7 is on a flywire** (2026-12-06): the baseboard's fix from the Ti60 card, its wires moved to this card's
-   connectors the same way: the output bridge's leg 2 high side (Q7) comes from the face panel header's interrupt
-   pin (the card's t_irq net, J5 pin 1, GPIOR_129); the touch data stays on T_DO (J5 pin 2, GPIOL_26). Builds up
-   to 096f7aa's drove Q7 on J3 pin 37 (not the gate driver's on this baseboard) and left T_IRQ unassigned: Q7
-   floated, and the first output bridge test (100 ms, 0 V then 10 V open loop) switched leg 2's low side alone.
-   e0718c4 followed ti60_ac_inout_psu's note (the flywire on T_DO, the touch data on T_IRQ): the touch then read
-   4095 even touched, no data on T_IRQ, so the note has the two the other way round. Fixed in the commit after
-   1cde98c: Q7 out on GPIOR_129, J3 pin 37 held low, the touch data on GPIOL_26 (gen_peri.py, tz100_soc_top.vhd,
-   check_card_pins.py).
+   connectors the same way: the output bridge's leg 2 high side (Q7) comes from the face panel header's T_DO pin
+   (the card's t_do net, J5 pin 2, GPIOL_26; the user checked the pin). Builds up to 096f7aa's drove Q7 on J3
+   pin 37 (not the gate driver's on this baseboard) and read the flywire's pin as the touch data: Q7 floated, and
+   the first output bridge test (100 ms, 0 V then 10 V open loop) switched leg 2's low side alone. e0718c4 and
+   the commit after d54ab80: Q7 out on GPIOL_26, J3 pin 37 held low, the touch data read on J5 pin 1 (t_irq,
+   GPIOR_129) as on the Ti60 (d54ab80 had the two swapped, wrongly). **Open: the touch.** J5 pin 1 reads as the
+   panel's pen interrupt (all ones at rest, low when touched), not its data out, so the panel's data out was
+   not moved to pin 1 here; if it still lands on pin 2 with the flywire, the touch controller and Q7's drive
+   share a wire (each touch poll would toggle Q7's gate input). The panel's wiring to be checked before the
+   output bridge runs with the gate supplies on.
 
 ## Bench setup (differs from the board repo's notes)
 

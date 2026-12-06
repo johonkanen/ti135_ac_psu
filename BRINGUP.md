@@ -207,4 +207,4 @@ With the PSU logic in the design (PLAN.md phase 6), before the power stage is co
   supplies; the DHB's precharge (500 ns pulses), its run and its voltage control at no load. The DHB needs its
   secondary inverted (issues.md 15), now the default. The web scope triggers on `dhb test` rising through level 1
   (the lanes read 0 idle: level 0 never fires). The output bridge's Q7 is on the Ti60 baseboard's flywire, on the
-  face panel header's T_IRQ pin (issues.md 20).
+  face panel header's T_DO pin (issues.md 20).
