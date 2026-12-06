@@ -17,6 +17,19 @@ Written 2026-12-05, brought up to date 2026-12-06. `issues.md` has the card's st
   default since 096f7aa, which the card runs (installed and confirmed 2026-12-06; register 787 reads 1). Next
   with the user: the DHB's wider limits and a load (PLAN.md, section 1). The bench was left with the gate
   supplies off and the secondary DC link still charged (78 V, draining slowly).
+- Stopped 2026-12-06 evening. Built and on the card (92aa8b1, installing at the stop; check it confirmed):
+  the 20 MS/s current stream (scope sources 34..36), vfilt_out converted 8 us after the output bridge's edge
+  (source 37, the scaler's vfilt_out), the currents at the middle of the longer part (sources 38..40, the
+  scaler's output current), the output bridge center aligned, the observer once a period at the mid sample
+  (simulation: overshoot 2 %, settled 462 us). None of these four tried with the bridges switching yet:
+  first a 0 -> 30 V open loop step with the user, then the closed loop.
+- Next, agreed with the user: the DAB at 160 kHz (1250 counts, 4x the output bridge, exact at 200 MHz), the
+  phase split +-phi/2 between the legs (the carrier's 0 and middle between their edges), locked to the output
+  bridge's timer (a sync pulse each 25 us; the carrier corrects its next period's length by the error, a few
+  counts a period, free running without sync so dhb_test_equivalence_tb stays valid). To change: one shared
+  period constant (dhb_bridge_pkg; dhb_driver, the reference copy, the voltage controller's scale 312.5),
+  get_switch_times and get_segments (five pieces from count 0), bridge_carrier's sync, dhb_driver/dhb_test/
+  psu_core plumbing, psud's and the pages' 150 periods a ms -> 160, the DHB testbenches' 1333s.
 - The bench has the ADP3450 scope on USB (attached to WSL with `usbipd bind --force` and `attach`); CH1 is on the
   card's 5 V input; the skill `adp3450-scope` drives it.
 
