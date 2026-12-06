@@ -11,8 +11,9 @@ MODULES_PLAN.md's tasks, each in PLAN.md's "The FPGA's structure" with its numbe
   ring or fewer records), task 3 (axi_stream_pkg, 7e307dc after the failed build 521d5a0; see the Efinity note
   in PLAN.md).
 - Task 4 (the module bodies on their records): all committed (82ba67d .. 6c7d255), the 195 testbenches pass,
-  build 6c7d255 met timing (+0.710 ns). Its bundle was being uploaded when the session ended: **not yet checked
-  on the card.** Next: `IP=$(bringup/find_card.sh)`, `curl -s http://$IP/update` (fpga version 06c7d255,
+  build 6c7d255 met timing (+0.710 ns). Its bundle was installed (23:43; RAUC succeeded, the card rebooting) but
+  the card was not seen again before the session ended (find_card.sh found nothing hours later: powered off or
+  off the network?): **whether 6c7d255 came up is not known, nothing checked on the card.** Next: `IP=$(bringup/find_card.sh)`, `curl -s http://$IP/update` (fpga version 06c7d255,
   confirmed; if it fell back to the golden image, install the bundle again and poll find_card's address), then
   the checks of MODULES_PLAN.md (/system's measurements, the stream, a capture, the end-to-end test,
   measurement_log_check.py, bringup/memory_access_test.sh), a dated paragraph in PLAN.md, push.
