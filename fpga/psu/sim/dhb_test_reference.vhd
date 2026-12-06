@@ -88,7 +88,7 @@ architecture rtl of dhb_test_reference is
     signal ramp_r         : std_logic_vector(31 downto 0) := to_slv(0);
     signal margin_r       : std_logic_vector(31 downto 0) := to_slv(84);
     signal run_r          : std_logic_vector(31 downto 0) := to_slv(0);
-    signal invert_r       : std_logic_vector(31 downto 0) := to_slv(0);
+    signal invert_r       : std_logic_vector(31 downto 0) := to_slv(1);   -- dhb_test's default since 2026-12-06
     signal run_count_sync : std_logic_vector(31 downto 0) := (others => '0');
     signal phase_count    : natural range 0 to 15 := 0;
     signal phase_toggle   : std_logic := '0';

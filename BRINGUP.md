@@ -203,3 +203,7 @@ With the PSU logic in the design (PLAN.md phase 6), before the power stage is co
 - The supply's tests one at a time on a current-limited source, as on the Ti60 card (ti60_ac_inout_psu's
   OPEN_ITEMS.md): gate supplies, DHB precharge, boost, output. The leg mapping follows the Ti60 card's schematic;
   check the output's polarity against the measured current before closing the loop.
+  Done 2026-12-06 at 120 V input (91 V is too little for the aux supply under load, issues.md 19): the gate
+  supplies; the DHB's precharge (500 ns pulses), its run and its voltage control at no load. The DHB needs its
+  secondary inverted (issues.md 15), now the default. The web scope triggers on `dhb test` rising through level 1
+  (the lanes read 0 idle: level 0 never fires).

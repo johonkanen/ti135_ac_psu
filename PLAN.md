@@ -26,6 +26,10 @@ supplies' series capacitors, BRINGUP.md step 9). To settle with the user: the st
 panel is not connected, the protection limits and the scaling (the Ti60 baseboard's defaults; the baseboard's
 revision), and the reference image for task 5 step 1's comparison (20737c1's code with the ring writer's fix).
 
+Done 2026-12-06 (issues.md, Proven): gate supplies; DHB precharge, run and voltage control at no load, the
+secondary inverted (issues.md 15). Next for the DHB: wider command limits (+-0.1, +-0.2: the switch-on transient
+grows with them), a 500 ms run, a load on the secondary.
+
 In the Ti60's order: gate supplies, DHB precharge and run, input boost, output bridge open loop, observer, closed
 loop, sequencer start and stop, trips. Recalibrate the measurements for this card's chain (the baseboard revision
 to be confirmed; the scaling is psud's: the scope page's table or /scaling). Try a changed control law loaded at

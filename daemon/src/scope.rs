@@ -477,7 +477,7 @@ impl Scope {
             "force" => s.force = true,
             "dhb_test" => f.dhb_test(number("periods", 3000.0) as u32, number("pulse", 40.0) as u32,
                                      number("ramp", 0.0) as u32, number("run", 0.0) as u32,
-                                     number("invert", 0.0) != 0.0),
+                                     number("invert", 1.0) != 0.0), // inverted unless told: this transformer's winding
             "waveform_load" => {
                 let passes = number("passes", 1.0).max(0.0) as u32;
                 let (mut volts, mut periods) = (Vec::new(), Vec::new());

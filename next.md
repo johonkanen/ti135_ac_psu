@@ -12,6 +12,11 @@ Written 2026-12-05, brought up to date 2026-12-06. `issues.md` has the card's st
 - The hangs after installs (issues.md 12) were reboots on the application image with the measurement log still
   writing into the memory U-Boot uses; fixed in 5173227 (the card runs it, confirmed). The card was off the
   network for two minutes once on 20737c1 (issues.md 13).
+- At the bench (2026-12-06, the baseboard connected, 120 V input): the gate supplies, the DHB's precharge, run and
+  voltage control at no load work (issues.md, Proven). The DHB needs its secondary inverted (issues.md 15): the
+  default in the commit after 0a57640, not yet in a bundle on the card; until it is, write 1 to register 787
+  after any reload. Next with the user: the DHB's wider limits and a load (PLAN.md, section 1). After the next
+  bundle install, delete `/var/lib/psud/scope.js` (issues.md 17).
 - The bench has the ADP3450 scope on USB (attached to WSL with `usbipd bind --force` and `attach`); CH1 is on the
   card's 5 V input; the skill `adp3450-scope` drives it.
 

@@ -276,6 +276,7 @@ begin
                 bus_write(base + 1, 75000);
                 bus_write(base + 4, 124);
                 bus_write(base + 6, 3000);
+                bus_write(base + 7, 0);   -- not inverted (the default is): the gates' timing as the phase gives it
                 bus_write(base, 1);
                 wait until probe(3) = '1' for 100 ms;
                 check(probe(3) = '1', "running after the precharge");

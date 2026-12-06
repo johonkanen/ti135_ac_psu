@@ -13,9 +13,10 @@ library ieee;
 -- stops from the bus or from start and stop (the supply sequencer's, the face panel's), whichever comes; the bus's
 -- first. A burst of the primary leg alone stops itself after a set number of carrier periods, its pulses at a fixed
 -- width or widening on a ramp; with a run time the bridge runs after the precharge for that long, both legs, the
--- phase from the voltage controller, and on past it while hold is high. The transformer's winding direction is not
--- known, so the secondary leg's gates can be swapped (inverted), the same as half a period of phase. trip
--- (dhb_protection) turns all four gates off at once.
+-- phase from the voltage controller, and on past it while hold is high. The secondary leg's gates can be swapped
+-- (inverted), the same as half a period of phase: this transformer's winding needs it, so it is the default (on the
+-- bench 2026-12-06, not inverted a run's first period drew -50 A and tripped; inverted it ran at a few amperes).
+-- trip (dhb_protection) turns all four gates off at once.
 --
 -- register map, offsets from g_base_address
 --   0  W  bit0 start a burst (from off), bit1 stop
@@ -27,7 +28,7 @@ library ieee;
 --   4  RW periods a ramp step of one clock, 0 no ramp (the default), else 20..65535
 --   5  RW charged within this many ADC counts of the primary, 0..1000 (84: 5 V)
 --   6  RW run time after the precharge in carrier periods, 0..75000 (0: stop when charged)
---   7  RW bit0 the secondary leg inverted (its high and low side gates swapped)
+--   7  RW bit0 the secondary leg inverted (its high and low side gates swapped), 1 by default
 --   8  R  carrier periods run in the last burst (the held ones too)
 entity dhb_test is
     generic(
@@ -79,7 +80,7 @@ architecture rtl of dhb_test is
     signal ramp_r    : std_logic_vector(31 downto 0) := to_slv(0);
     signal margin_r  : std_logic_vector(31 downto 0) := to_slv(84);
     signal run_r     : std_logic_vector(31 downto 0) := to_slv(0);
-    signal invert_r  : std_logic_vector(31 downto 0) := to_slv(0);
+    signal invert_r  : std_logic_vector(31 downto 0) := to_slv(1);   -- inverted: this transformer's winding
     signal stop_in_d, start_in_d : boolean := false;
 
     signal driver_in  : dhb_driver_in_record := dhb_driver_in_init;

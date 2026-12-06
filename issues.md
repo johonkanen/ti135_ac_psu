@@ -28,6 +28,8 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
 | FPGA updates | from a power-up: golden switches to the application image; an upload reconfigures and is confirmed; with no request for 180 s the golden image comes back and stays |
 | Linux + FPGA together | one bundle: psud installs the FPGA image the root filesystem carries and reconfigures |
 | ADC (card ADS7056) | converts, SPI timing right; mux positions mapped to the card (fc3c351); every input at 0 V (the power board's isolated side off) |
+| Gate supplies | (2026-12-06, baseboard, 91 V and 120 V input) all six on one at a time; the current modulators wake with their supplies (iac_in on supply 2, i_dab on 4, iac_out on 6), zeros within 0.1 A; each supply loads the DC link by about 1 V through the precharge resistor |
+| DHB | (2026-12-06, 120 V input, no load) precharge bursts 50 to 500 ns: 500 ns for 500 ms charged the secondary from 40 to 97 V, peaks 1.5 A falling; a run needs the **secondary inverted** (not inverted: -50 A in the first period, tripped; inverted: a few amperes), the default since then; with the voltage controller (limits +-0.05) a 100 ms run closed a 14 V gap in 10 ms and held it at 0.0 to 0.2 V |
 | Scope | triggered captures through the DMA into the DDR ring (512 MB, a linked list of 64 MB descriptors), up to 32,000,000 samples; up to 1,000,000 over /ws, longer ones sent from the ring through the stream's port, every record checked (`daemon/tests/capture_check.py`) |
 
 ## Open issues
@@ -102,6 +104,27 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    precharge (averaged); the voltage loops see a coarser measurement: watch their noise at the bench.
 13. **The card off the network for about two minutes** (2026-12-06, build 20737c1, right after a stream check): no
    restart, no link-down in the kernel's log, 47 TCP retransmissions; it came back by itself.
+15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
+   from dhb_test's old default. Not inverted, a run's first period at phase 0 drew -50 A (the current reading's
+   3.2 us average; the trip latched at -17.8 A); inverted, runs of 2 to 15,000 periods stayed at a few amperes.
+   Inverted is now the default in dhb_test (register 7 reads 1 after a reload) and in psud's dhb_test message;
+   the supply start and the pages already asked for it. Fixed in the commit after 0a57640; until a bundle with it
+   is installed, a reload puts register 787 back to 0: write 1 before any run.
+16. **The precharge's stop compares against the sagging primary** (2026-12-06): the primary DC link is fed through
+   the precharge resistor and sags 5 to 15 V while the DHB draws, so "charged" (within the margin of the primary,
+   both averaged) comes with the secondary well under the primary at rest: 97 V against 110 V after a 500 ms
+   burst. With the 5 V default margin a 500 ms burst at 500 ns did not reach it (it ended on its burst length,
+   not charged); 15 V (252 counts) did. To settle in task 5 step 3 (the margin in volts).
+17. **A page file override on the card** (2026-12-06): `/var/lib/psud/scope.js` (psud serves /var/lib/psud before
+   its built-in pages) carries 0a57640's fix before a bundle does. Delete it once a bundle with 0a57640 is
+   installed, or it shadows later versions of the page.
+18. **A /ws client must read what psud sends** (2026-12-06): psud sends a new client the last capture before it
+   reads the client's messages; a script that sends a config and hangs up without reading a capture of megabytes
+   (1,000,000 samples: 16 MB) is never heard. The pages read everything; scripts must too.
+19. **The aux supply needs more than 91 V on the input** (2026-12-06): at 91 V a 200 ns burst left the card's
+   userspace stuck (pings answered, psud and SSH not) until a power cycle; at 120 V nothing of the kind in about
+   40 bursts and runs. The aux supply is fed from the DC link, which sags under the DHB through the precharge
+   resistor.
 
 ## Bench setup (differs from the board repo's notes)
 
