@@ -15,6 +15,8 @@ library ieee;
 -- is in the memory as soon as a full burst's, so nothing waits for more, and no padding is needed to push the
 -- last ones out. ring_out.written counts a burst's records when the memory has answered it.
 --
+-- axi_reset (the SoC's reset) drops the ring as a refused one: records dropped until the next restart.
+--
 -- A restart takes the ring's place (base, records) and starts at its first record: the burst under way finishes,
 -- what the FIFO still holds is dropped, then the ring is ready. The place must lie in g_first_address ..
 -- g_last_address and start at a 4 kB page (a burst then never crosses one); else the ring is refused: its
@@ -289,11 +291,16 @@ begin
                     end if;
             end CASE;
 
+            -- a reset drops the ring: nothing more is written until the user gives it again (the memory is the
+            -- SoC's, which a reset of the SoC hands back to its boot code: U-Boot relocates itself to the top of
+            -- the memory, where a ring may be; issues.md 12)
             if axi_reset = '1' then
                 state       <= idle;
                 axi.awvalid <= '0';
                 axi.wvalid  <= '0';
                 axi.bready  <= '0';
+                refused     <= '1';
+                restart_pending <= false;
             end if;
         end if;
     end process;

@@ -632,6 +632,13 @@ architecture rtl of tz100_soc_top is
 
     signal scope_axi_out : axi_master_out_record;   -- the scope's ring writer, in io_ddrMasters_0_clk's domain
     signal scope_axi_in  : axi_master_in_record;
+    -- any reset of the SoC (its own request, the watchdog's) and the memory port's, in io_ddrMasters_0_clk's
+    -- domain: the ring writers drop their rings with it (issues.md 12)
+    signal soc_reset_request : std_logic;
+    signal soc_reset_sync    : std_logic_vector(2 downto 0) := (others => '1');
+    signal ring_reset        : std_logic := '1';
+    attribute async_reg : boolean;
+    attribute async_reg of soc_reset_sync : signal is true;
     signal log_axi_out   : axi_master_out_record;   -- the measurement log's ring writer, in io_ddrMasters_0_clk's domain
     signal log_axi_in    : axi_master_in_record;
     signal status       : std_logic_vector(15 downto 0);
@@ -688,7 +695,7 @@ begin
             io_peripheralReset                 => io_peripheralReset,
             io_systemReset                     => io_systemReset,
             io_ddrMasters_0_reset              => io_ddrMasters_0_reset,
-            io_asyncReset                      => io_asyncReset,
+            io_asyncReset                      => soc_reset_request,
             pll_SHIFT                          => pll_SHIFT,
             pll_SHIFT_SEL                      => pll_SHIFT_SEL,
             pll_SHIFT_ENA                      => pll_SHIFT_ENA,
@@ -1032,7 +1039,7 @@ begin
             ,pins_in          => pins_in
             ,pins_out         => pins_out
             ,axi_clock        => io_ddrMasters_0_clk
-            ,axi_reset        => io_ddrMasters_0_reset
+            ,axi_reset        => ring_reset
             ,scope_axi_out    => scope_axi_out
             ,scope_axi_in     => scope_axi_in
             ,log_axi_out      => log_axi_out
@@ -1095,6 +1102,16 @@ begin
     t_clk       <= pins_out.touch_clk;
     t_din       <= pins_out.touch_din;
     pins_in.touch_dout <= t_do;
+
+    -- the SoC's reset requests and its system reset across to the memory port's clock, with that port's reset
+    io_asyncReset <= soc_reset_request;
+    process(io_ddrMasters_0_clk)
+    begin
+        if rising_edge(io_ddrMasters_0_clk) then
+            soc_reset_sync <= soc_reset_sync(1 downto 0) & (soc_reset_request or io_systemReset);
+            ring_reset     <= io_ddrMasters_0_reset or soc_reset_sync(2);
+        end if;
+    end process;
 
     -- the J3 translators on once the PSU logic has driven its outputs for 10 ms (off while unconfigured: pull-up)
     j3_oe_n <= not pins_out.outputs_enable;

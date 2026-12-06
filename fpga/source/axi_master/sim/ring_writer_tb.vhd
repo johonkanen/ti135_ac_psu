@@ -23,6 +23,8 @@ architecture sim of ring_writer_tb is
 
     signal clock, axi_clock : std_logic := '0';
     signal axi_reset : std_logic := '1';
+    signal start_reset : std_logic := '1';
+    signal soc_reset   : std_logic := '0';   -- the SoC's reset in the middle of a run
     signal ring_in   : ring_write_in_record := init_ring_write_in;
     signal ring_out  : ring_write_out_record;
     signal axi_out   : axi_master_out_record;
@@ -49,7 +51,8 @@ begin
 
     clock     <= not clock after 4 ns;
     axi_clock <= not axi_clock after 2.5 ns;
-    axi_reset <= '0' after 50 ns;
+    start_reset <= '0' after 50 ns;
+    axi_reset   <= start_reset or soc_reset;
 
     dut : entity work.ring_writer
     generic map(g_first_address => first_address, g_last_address => last_address, g_fifo_address_bits => 6)
@@ -196,6 +199,28 @@ begin
                 write_records(0, 300);
                 wait_written(300);
                 check_equal(memory(slots - 256 + 43), value_of(256 + 43), "its records");
+
+            elsif run("a_reset_drops_the_ring") then
+                -- the SoC reset while records stream in: the ring is dropped, nothing goes to the port after the
+                -- reset however many records come, until a restart gives the ring again
+                restart(first_address, 1000);
+                write_records(0, 200);
+                wait_written(200);
+                wait until rising_edge(axi_clock);
+                soc_reset <= '1';
+                wait for 200 ns;
+                soc_reset <= '0';
+                wait for 1 us;
+                check(ring_out.refused, "refused after the reset");
+                seen := bursts;
+                write_records(200, 500);
+                wait for 20 us;
+                check_equal(bursts, seen, "nothing to the port after the reset");
+                restart(first_address, 1000);
+                check(not ring_out.refused, "a ring again after a restart");
+                write_records(0, 300);
+                wait_written(300);
+                check_equal(memory(123), value_of(123), "the new ring's records");
 
             elsif run("error_responses_counted") then
                 restart(first_address, 256);
