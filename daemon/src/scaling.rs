@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 use crate::fpga::{self, Fpga};
 
 /// (source, unit, zero, per_unit)
-const DEFAULTS: [(&str, &str, f64, f64); 24] = [
+const DEFAULTS: [(&str, &str, f64, f64); 27] = [
     ("pri 0 vac_in", "V", 8137.909, 16.763636),
     ("pri 1 vdc_in", "V", -15.197, 16.857480),
     // the secondary DC link: the same divider and scaling as the primary's
@@ -44,6 +44,10 @@ const DEFAULTS: [(&str, &str, f64, f64); 24] = [
     ("sdm iac_in 20M", "A", -160.2, -256.0),
     ("sdm iac_out 20M", "A", -331.6, -256.0),
     ("sdm i_dab 20M", "A", -197.4, -256.0),
+    // the same at the middle of the output bridge's longer part (its period average, away from the spikes)
+    ("sdm iac_in mid", "A", -160.2, -256.0),
+    ("sdm iac_out mid", "A", -331.6, -256.0),
+    ("sdm i_dab mid", "A", -197.4, -256.0),
     // that of iac_out taken at the output bridge's period start and middle
     ("iac_out sampled", "A", -331.6, -256.0),
     // the same at the middles of its rise and fall (sdm_adc's adaptive sampler)

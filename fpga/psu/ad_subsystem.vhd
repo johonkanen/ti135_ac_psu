@@ -51,6 +51,8 @@ architecture rtl of ad_subsystem is
     signal sdm_res, sdm_mean      : scope_sample_array(0 to 2);
     signal sec_sync               : scope_sample;
     signal sec_sync_new           : boolean;
+    signal sdm_mid_samples        : scope_sample_array(0 to 2);
+    signal sdm_mids_ready         : boolean;
     signal sdm_strm               : scope_sample_array(0 to 2);
     signal sdm_samp               : scope_sample_array(0 to 2);
     signal sdm_sampled_ready      : boolean;
@@ -85,7 +87,7 @@ begin
     scope <= (sec_latest => sec_latest, sec_positions => sec_positions, pri_latest => pri_latest,
               pri_positions => pri_positions, sdm_results => sdm_results, sdm_stream => sdm_strm, sdm_means => sdm_means,
               sdm_sampled => sdm_sampled, sdm_raw_bits => sdm_raw_bits, sdm_midpoint => sdm_midpoint,
-              sec_sync => sec_sync);
+              sec_sync => sec_sync, sdm_mids => sdm_mid_samples);
 
     sec_adc_in <= (sdo => pins_in.sec_sdo, sync_request => sync.adc_request);
     u_sec_adc : entity work.board_adc
@@ -125,7 +127,8 @@ begin
     pri_cs_n <= pri_adc_out.cs_n;
     pri_new_position <= pri_adc_out.new_position;
 
-    sdm_adc_in <= (sample => sync.sdm_sample, marker => sync.sdm_marker, period_start => sync.sdm_period_start, sdm_data => pins_in.sdm_data);
+    sdm_adc_in <= (sample => sync.sdm_sample, marker => sync.sdm_marker, period_start => sync.sdm_period_start,
+                   mid_sample => sync.mid_request, sdm_data => pins_in.sdm_data);
     u_sdm_adc : entity work.sdm_adc
     generic map(g_base_address => g_sdm_address, g_channels => 3)
     port map(
@@ -140,6 +143,8 @@ begin
     sdm_strm <= sdm_adc_out.stream;
     sec_sync <= sec_adc_out.sync_result;
     sec_sync_new <= sec_adc_out.sync_is_new;
+    sdm_mid_samples <= sdm_adc_out.mids;
+    sdm_mids_ready  <= sdm_adc_out.mids_ready;
     sdm_mean <= sdm_adc_out.means;
     sdm_new <= sdm_adc_out.is_new;
     sdm_samp <= sdm_adc_out.sampled;
@@ -183,6 +188,9 @@ begin
         -- 22..24: the means at the sample pulses
         measurements.values(22 + c)       <= resize(signed(sdm_samp(c)), 32);
         measurements.ready(22 + c) <= '1' when sdm_sampled_ready else '0';
+        -- 27..29: the filtered values at the output bridge's mid sample
+        measurements.values(27 + c)       <= resize(signed(sdm_mid_samples(c)), 32);
+        measurements.ready(27 + c) <= '1' when sdm_mids_ready else '0';
     end generate;
 
 end architecture rtl;

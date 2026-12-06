@@ -34,10 +34,11 @@ package ad_subsystem_pkg is
         sdm_marker       : std_logic;   -- recorded with the output current modulator's raw bits
         sdm_period_start : boolean;     -- the modulator's period starts, for the midpoint sampler
         adc_request      : boolean;     -- the secondary board ADC's synchronous conversion (output_bridge_driver)
+        mid_request      : boolean;     -- the filtered currents' sample (output_bridge_driver)
     end record;
 
     constant ad_sync_init : ad_sync_record := (sdm_sample => false, sdm_marker => '0', sdm_period_start => false,
-                                               adc_request => false);
+                                               adc_request => false, mid_request => false);
 
     -- to the scope, synchronous to clock
     type ad_scope_record is record
@@ -52,14 +53,16 @@ package ad_subsystem_pkg is
         sdm_raw_bits  : scope_sample;                 -- the output current modulator's raw bits with the marker
         sdm_midpoint  : scope_sample;                 -- the output current's midpoint sampler
         sec_sync      : scope_sample;                 -- the secondary ADC's synchronous conversion (vfilt_out)
+        sdm_mids      : scope_sample_array(0 to 2);   -- the filtered currents at the output bridge's mid sample
     end record;
 
     -- Every measurement for the scaler, raw counts, synchronous to clock: 0..7 the sec mux positions, 8..15 the pri
     -- ones (0..16383), 16..18 the sigma-delta results (signed, filtered at 20 MHz), 19..21 their means over a
     -- switching period, 22..24 those means taken at sdm_sample's pulses, 25 the midpoint sampler's, 26 the sec
-    -- ADC's synchronous conversion (vfilt_out, 8 us after the output bridge's edge); each with a strobe the clock a
-    -- new value is there
-    constant ad_measurements : natural := 27;
+    -- ADC's synchronous conversion (vfilt_out, 8 us after the output bridge's edge), 27..29 the filtered currents at
+    -- the output bridge's mid sample (the middle of the period's longer part, its average); each with a strobe the
+    -- clock a new value is there
+    constant ad_measurements : natural := 30;
     type ad_measurements_record is record
         values : fixed_array(0 to ad_measurements - 1);
         ready  : std_logic_vector(0 to ad_measurements - 1);

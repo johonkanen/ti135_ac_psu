@@ -50,13 +50,14 @@ begin
                 control_ready => control_ready, waveform_ref => waveform_ref, waveform_finished => finished,
                 stop => stop, arm => arm);
 
-    -- the board ADC's request came after the reference was taken (it has none): left out of the comparison
+    -- the board ADC's and the currents' requests came after the reference was taken (it has none): left out
     compare : process(clock)
         variable new_out : output_bridge_test_out_record;
     begin
         if rising_edge(clock) and now > 100 ns then
             new_out := test_out_new;
             new_out.adc_request := test_out_reference.adc_request;
+            new_out.mid_request := test_out_reference.mid_request;
             if new_out /= test_out_reference or bus_out_new /= bus_out_reference then
                 mismatches <= mismatches + 1;
                 if mismatches < 5 then

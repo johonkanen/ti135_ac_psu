@@ -27,9 +27,14 @@ library ieee;
 --                       there to the end): at the start with a duty of 0.5 or more, else at
 --                       leg1_off. A measurement taken a set time after it sees no edge of this
 --                       bridge for at least a quarter period less that time.
+--   out  mid_request  - the middle of that longer part, g_mid_delay_counts on: the inductor
+--                       current there is the period's average (edge aligned, steady), and a
+--                       filtered current taken the filter's delay later sees it, a quarter period
+--                       at least from the edges.
 entity full_bridge is
     generic(
-        g_adc_request_counts : natural := 625   -- 5 us at 125 MHz
+        g_adc_request_counts : natural := 625;  -- 5 us at 125 MHz
+        g_mid_delay_counts   : natural := 300   -- 2.4 us at 125 MHz
     );
     port(
         clock        : in std_logic;
@@ -50,6 +55,8 @@ architecture rtl of full_bridge is
     signal deadtimes    : dhb_count_array;
     signal request_at   : dhb_count := 0;
     signal requesting   : boolean := false;
+    signal mid_at       : dhb_count := 0;
+    signal mid_requesting : boolean := false;
 
     -- dhb_deadtime's ports (u_deadtime)
     signal deadtime_in  : dhb_deadtime_in_record := dhb_deadtime_in_init;
@@ -80,27 +87,36 @@ begin
     modulation_requested <= carrier_out.modulation_requested;
     bridge_out.period_start         <= carrier_out.period_start;
     bridge_out.adc_request          <= requesting;
+    bridge_out.mid_request          <= mid_requesting;
 
     -- the request's count in each period, from the times the carrier took at its start (the modulator's next
     -- ones come only near its end)
     adc_request : process(clock)
-        variable at : natural;
+        variable at, mid : natural;
     begin
         if rising_edge(clock) then
-            requesting <= false;
+            requesting     <= false;
+            mid_requesting <= false;
             if carrier_out.period_start then
                 if switch_times.leg1_off >= switch_times.period / 2 then
-                    at := g_adc_request_counts;
+                    at  := g_adc_request_counts;
+                    mid := switch_times.leg1_off / 2 + g_mid_delay_counts;
                 else
-                    at := switch_times.leg1_off + g_adc_request_counts;
+                    at  := switch_times.leg1_off + g_adc_request_counts;
+                    mid := (switch_times.period + switch_times.leg1_off) / 2 + g_mid_delay_counts;
                 end if;
                 if at >= switch_times.period then
                     at := switch_times.period - 1;
                 end if;
+                if mid >= switch_times.period then
+                    mid := switch_times.period - 1;
+                end if;
                 request_at <= at;
-            elsif bridge_in.enable and carrier_out.counter + 1 = request_at then
-                -- registered: on at the count request_at
-                requesting <= true;
+                mid_at     <= mid;
+            elsif bridge_in.enable then
+                -- registered: on at the counts request_at and mid_at
+                requesting     <= carrier_out.counter + 1 = request_at;
+                mid_requesting <= carrier_out.counter + 1 = mid_at;
             end if;
         end if;
     end process;

@@ -15,7 +15,7 @@ context vunit_lib.vunit_context;
 -- input (and a switching ripple, a triangle of a period's bits, when ripple is set), their data
 -- output_delay_ns after the modulator clock's rising edge as the isolated modulators of the
 -- board. For 4 ns either side of a change the data is random, as a bit read near its edge.
--- streams_every_bit: the filtered values at every bit (adc_out.stream, 20 MS/s).
+-- streams_every_bit: the filtered values at every bit (adc_out.stream, 20 MS/s); and taken at mid_sample.
 entity sdm_adc_tb is
   generic (runner_cfg : string; output_delay_ns : real := 20.0);
 end;
@@ -59,6 +59,7 @@ architecture vunit_simulation of sdm_adc_tb is
     signal sdm_clock : std_logic;
     signal sdm_data  : std_logic_vector(0 to channels-1) := (others => '0');
 
+    signal mid_sample : boolean := false;
     signal adc_in  : sdm_adc_in_record := sdm_adc_in_init;
     signal adc_out : sdm_adc_out_record;
 
@@ -71,7 +72,8 @@ begin
     generic map(g_base_address => base, g_channels => channels)
     port map(clock => clock, bus_in => bus_in, bus_out => bus_out, adc_clock => adc_clock, adc_in => adc_in,
              adc_out => adc_out);
-    adc_in <= (sample => sample, marker => marker, period_start => period_start, sdm_data => sdm_data);
+    adc_in <= (sample => sample, marker => marker, period_start => period_start, mid_sample => mid_sample,
+               sdm_data => sdm_data);
     results <= adc_out.results;  means <= adc_out.means;  is_new <= adc_out.is_new;
     sampled <= adc_out.sampled;  sampled_ready <= adc_out.sampled_ready;  raw_bits <= adc_out.raw_bits;
     midpoint <= adc_out.midpoint;  midpoint_ready <= adc_out.midpoint_ready;  sdm_clock <= adc_out.sdm_clock;
@@ -249,6 +251,25 @@ begin
                     check(v >= 150 and v <= 201, "the stream changes at the bit rate");
                     check(abs(to_integer(signed(adc_out.stream(c))) - integer(inputs(c) * 32768.0)) < 400,
                           "the stream at the input");
+                end loop;
+
+            elsif run("takes_the_stream_at_mid_samples") then
+                -- mids: the stream's values at the pulse, ready the clock after
+                wait for 20 us;
+                for n in 1 to 5 loop
+                    wait for 3.3 us;
+                    wait until rising_edge(clock);
+                    mid_sample <= true;
+                    wait until rising_edge(clock);
+                    mid_sample <= false;
+                    for c in 0 to channels-1 loop
+                        values(c) := to_integer(signed(adc_out.stream(c)));
+                    end loop;
+                    wait until rising_edge(clock);
+                    check(adc_out.mids_ready, "mids ready the clock after the pulse");
+                    for c in 0 to channels-1 loop
+                        check_equal(to_integer(signed(adc_out.mids(c))), values(c), "the stream at the pulse");
+                    end loop;
                 end loop;
 
             elsif run("converts_at_every_decimation") then

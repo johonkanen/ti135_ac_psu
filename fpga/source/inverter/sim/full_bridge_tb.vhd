@@ -14,7 +14,8 @@ context vunit_lib.vunit_context;
 -- 13 counts (104 ns) of dead time; and the modulator alone against get_switch_times:
 -- leg 1's high side duty * period less the dead time, leg 2 its complement, the dead times, a
 -- duty change only at a period start, the duty's limits, disable, never both switches of a leg;
--- the ADC request 625 clocks after the edge that starts the period's longer part.
+-- the ADC request 625 clocks after the edge that starts the period's longer part, the mid request
+-- at that part's middle and 300 clocks.
 entity full_bridge_tb is
   generic (runner_cfg : string);
 end;
@@ -134,15 +135,24 @@ begin
                     for n in 1 to 3 loop
                         wait until rising_edge(clock) and period_start;
                         clks := 0;
-                        while not dut_out.adc_request loop
+                        width := -1;
+                        to_next := -1;
+                        while width < 0 or to_next < 0 loop
                             wait until rising_edge(clock);
                             clks := clks + 1;
+                            if dut_out.adc_request then width := clks; end if;
+                            if dut_out.mid_request then to_next := clks; end if;
+                            exit when clks > period;
                         end loop;
                         if d = 0 then
-                            check_equal(clks, 625, "0.7: the request 625 clocks after the period start");
+                            check_equal(width, 625, "0.7: the request 625 clocks after the period start");
+                            check_equal(to_next, integer(real(period) * 0.7 - 0.5) / 2 + 300,
+                                        "0.7: the mid request at the middle of leg 1's high and 300 clocks");
                         else
-                            check_equal(clks, integer(real(period) * 0.3 - 0.5) + 625,
+                            check_equal(width, integer(real(period) * 0.3 - 0.5) + 625,
                                         "0.3: the request 625 clocks after leg 1's off count");
+                            check_equal(to_next, (period + integer(real(period) * 0.3 - 0.5)) / 2 + 300,
+                                        "0.3: the mid request at the middle of leg 2's high and 300 clocks");
                         end if;
                     end loop;
                     enable <= false;

@@ -40,7 +40,9 @@ library ieee;
 -- scale +-32768, saturated to 32767. stream is the filtered value too, scaled the same, at every
 -- bit (20 MS/s, for the scope: the switching ripple's shape): latched an adc_clock after the
 -- sections update, with a toggle that takes it into the main clock domain, where it is taken
--- some 3 clocks later and stays until the next bit's (a bit is 6.25 main clocks).
+-- some 3 clocks later and stays until the next bit's (a bit is 6.25 main clocks). mids is stream
+-- taken at each mid_sample pulse (the output bridge's: the middle of its period's longer part and
+-- the filter's delay, away from the switching's spikes), with mids_ready the clock after.
 --
 -- sample (a clock's pulse, e.g. the modulator's at each period start and middle) takes the
 -- period means at that bit as well: sampled, with sampled_ready a pulse ~0.1 us later. The
@@ -127,6 +129,7 @@ architecture rtl of sdm_adc is
     signal conversions     : unsigned(31 downto 0) := (others => '0');
     signal results_r, means_r : scope_sample_array(0 to g_channels-1) := (others => (others => '0'));
     signal stream_r        : scope_sample_array(0 to g_channels-1) := (others => (others => '0'));
+    signal mids_r          : scope_sample_array(0 to g_channels-1) := (others => (others => '0'));
     signal stream_sync     : std_logic_vector(2 downto 0) := "000";
     signal result_sync     : std_logic_vector(2 downto 0) := "000";
 
@@ -249,6 +252,7 @@ begin
 
     adc_out.results   <= results_r;
     adc_out.stream    <= stream_r;
+    adc_out.mids      <= mids_r;
     adc_out.means     <= means_r;
     adc_out.sampled   <= sampled_r;
     adc_out.raw_bits  <= raw_bits_r;
@@ -380,6 +384,12 @@ begin
             stream_sync <= stream_sync(1 downto 0) & stream_toggle;
             if stream_sync(2) /= stream_sync(1) then
                 stream_r <= stream_hold;
+            end if;
+            -- the filtered values at the output bridge's mid sample
+            adc_out.mids_ready <= false;
+            if adc_in.mid_sample then
+                mids_r <= stream_r;
+                adc_out.mids_ready <= true;
             end if;
 
             -- a result from the adc clock domain: its values are stable until the next one, at

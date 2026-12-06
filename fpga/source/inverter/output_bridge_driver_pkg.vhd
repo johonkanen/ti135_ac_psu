@@ -65,6 +65,7 @@ package output_bridge_driver_pkg is
         leg1, leg2        : dhb_leg_gates;
         sample            : boolean;        -- the carrier's (each period's start and middle), a timer's when off
         adc_request       : boolean;        -- 5 us after the edge starting the period's longer part, a timer's when off
+        mid_request       : boolean;        -- that part's middle and 2.4 us (the current's filter), a timer's when off
         period_start      : boolean;
         running           : boolean;        -- the bridge switching
         armed             : boolean;
