@@ -40,6 +40,11 @@ architecture rtl of output_bridge_driver is
 
     signal timer_count  : natural range 0 to period - 1 := 0;
     signal timer_sample : boolean := false;
+    signal timer_request : boolean := false;
+    signal adc_request  : boolean;
+    -- the board ADC's synchronous conversion: requested 5 us after the edge that starts the longer part of
+    -- the period, converted 3 us later (board_adc's lead): 8 us after the edge, away from the edges
+    constant adc_request_counts : natural := 625;
     signal armed, running, ramping_down : boolean := false;
     signal ramp_count   : natural range 0 to ramp_down_periods := 0;
     signal voltage_mode, closed_loop : boolean := false;
@@ -62,16 +67,18 @@ begin
     enable <= running and driver_in.allowed and not driver_in.trip;
 
     driver_out <= (leg1 => bridge_out.leg1, leg2 => bridge_out.leg2,
-                   sample => sample,
+                   sample => sample, adc_request => adc_request,
                    period_start => bridge_out.period_start, running => enable, armed => armed,
                    active => armed or running, run_state => running, closed_loop => closed_loop,
                    ramping_down => ramping_down, applied_reference => applied_r,
                    timer_period_end => timer_count = period - 1, events => events);
 
     sample <= bridge_out.sample when enable else timer_sample;
+    adc_request <= bridge_out.adc_request when enable else timer_request;
 
     bridge_in <= (enable => enable, period => period, duty => duty, deadtime => driver_in.deadtime);
     u_bridge : entity work.full_bridge
+    generic map(g_adc_request_counts => adc_request_counts)
     port map(clock, bridge_in, bridge_out);
 
     voltage_modulator_in <= (request => vm_request, voltage_reference => reference,
@@ -119,6 +126,7 @@ begin
             if timer_count = 0 or timer_count = period / 2 then
                 timer_sample <= true;
             end if;
+            timer_request <= timer_count = adc_request_counts;
         end if;
     end process;
 

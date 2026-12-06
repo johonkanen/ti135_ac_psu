@@ -10,6 +10,7 @@ context vunit_lib.vunit_context;
     use work.board_adc_pkg.all;
 
 -- board_adc with an ADS7056 model behind a mux model: every mux position gives its own value.
+-- converts_on_the_sync_request: the sync position converted 3 us (the lead) after each request.
 entity board_adc_tb is
   generic (runner_cfg : string; output_delay_ns : real := 10.0);
 end;
@@ -37,6 +38,7 @@ architecture vunit_simulation of board_adc_tb is
     signal wrong_hold      : natural := 0;
     signal wrong_settling  : natural := 0;
     signal settle_ns       : real := 400.0 * 5.0;
+    signal sync_request    : boolean := false;
 
     function mux_value(p : natural) return natural is
     begin
@@ -55,7 +57,7 @@ begin
     generic map(g_base_address => base)
     port map(clock => clock, bus_in => bus_in, bus_out => bus_out, adc_clock => adc_clock, adc_in => adc_in,
              adc_out => adc_out);
-    adc_in <= (sdo => sdo);
+    adc_in <= (sdo => sdo, sync_request => sync_request);
     latest <= adc_out.latest;  positions <= adc_out.positions;  is_new <= adc_out.is_new;
     mux <= adc_out.mux;  sclk <= adc_out.sclk;  cs_n <= adc_out.cs_n;
 
@@ -152,6 +154,51 @@ begin
                 check_equal(wrong_hold, 0, "mux switched within 100 ns of the sample, at the full rate");
                 bus_read(base + 7, v);
                 check_equal(v, 0, "frames with bad zero bits");
+
+            elsif run("converts_on_the_sync_request") then
+                wait until is_calibrated for 50 us;
+                wait for 30 us;
+                bus_read(base + 3, first_count);
+                for n in 0 to 9 loop
+                    -- requests at different points of the frames' cycle
+                    wait for 25 us + n * 313 ns;
+                    wait until rising_edge(clock);
+                    sync_request <= true;
+                    started := now;
+                    wait until rising_edge(clock);
+                    sync_request <= false;
+                    wait until falling_edge(cs_n) for 5 us;
+                    check(abs(real((now - started) / 1 ns) - 3000.0) < 30.0,
+                          "the conversion 3 us after the request: " & time'image(now - started));
+                    check_equal(to_integer(unsigned(mux)), 2, "on the sync position");
+                    wait until adc_out.sync_is_new for 5 us;
+                    check(adc_out.sync_is_new, "a sync result");
+                    wait for 1 ns;   -- sync_result is its register's, a delta on
+                    check_equal(to_integer(unsigned(adc_out.sync_result)), mux_value(2), "the sync position's value");
+                end loop;
+                bus_read(base + 19, v);
+                check_equal(v, 10, "sync conversions");
+                bus_read(base + 18, v);
+                check_equal(v, mux_value(2), "the sync result register");
+                bus_read(base + 3, v);
+                -- ~470 kS/s with the 2 us settle over eight positions, the waits for the sync instants off it
+                check(v - first_count > 110, "the positions converted between the requests: " &
+                      integer'image(v - first_count));
+                for p in 0 to 7 loop
+                    bus_read(base + 8 + p, w);
+                    check_equal(w, mux_value(p), "position " & integer'image(p) & " still right");
+                end loop;
+                check_equal(wrong_settling, 0, "conversions before the mux settled");
+                check_equal(wrong_hold, 0, "mux switched within 100 ns of the sample");
+                -- disabled: a request does nothing
+                bus_write(base + 17, 600 * 65536 + 2 * 256);
+                wait for 1 us;
+                sync_request <= true;
+                wait until rising_edge(clock);
+                sync_request <= false;
+                wait for 10 us;
+                bus_read(base + 19, v);
+                check_equal(v, 10, "no sync conversion when disabled");
 
             elsif run("single_position_back_to_back") then
                 bus_write(base + 0, 16#0801#);           -- position 3 only

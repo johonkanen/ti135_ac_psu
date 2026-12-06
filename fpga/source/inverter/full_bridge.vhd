@@ -22,7 +22,15 @@ library ieee;
 --   in   deadtime  - clock counts, both legs
 --   out  leg1, leg2  the gates
 --   out  period_start - each period's start; sample - its start and middle
+--   out  adc_request  - g_adc_request_counts after the edge that starts the longer of the
+--                       period's two parts (leg 1 high from the start to leg1_off, leg 2 high from
+--                       there to the end): at the start with a duty of 0.5 or more, else at
+--                       leg1_off. A measurement taken a set time after it sees no edge of this
+--                       bridge for at least a quarter period less that time.
 entity full_bridge is
+    generic(
+        g_adc_request_counts : natural := 625   -- 5 us at 125 MHz
+    );
     port(
         clock        : in std_logic;
         -- full_bridge_pkg's records
@@ -40,6 +48,8 @@ architecture rtl of full_bridge is
     signal carrier_out  : bridge_carrier_out_record;
     signal gates        : dhb_gates;
     signal deadtimes    : dhb_count_array;
+    signal request_at   : dhb_count := 0;
+    signal requesting   : boolean := false;
 
     -- dhb_deadtime's ports (u_deadtime)
     signal deadtime_in  : dhb_deadtime_in_record := dhb_deadtime_in_init;
@@ -69,6 +79,31 @@ begin
     port map(clock, carrier_in, carrier_out);
     modulation_requested <= carrier_out.modulation_requested;
     bridge_out.period_start         <= carrier_out.period_start;
+    bridge_out.adc_request          <= requesting;
+
+    -- the request's count in each period, from the times the carrier took at its start (the modulator's next
+    -- ones come only near its end)
+    adc_request : process(clock)
+        variable at : natural;
+    begin
+        if rising_edge(clock) then
+            requesting <= false;
+            if carrier_out.period_start then
+                if switch_times.leg1_off >= switch_times.period / 2 then
+                    at := g_adc_request_counts;
+                else
+                    at := switch_times.leg1_off + g_adc_request_counts;
+                end if;
+                if at >= switch_times.period then
+                    at := switch_times.period - 1;
+                end if;
+                request_at <= at;
+            elsif bridge_in.enable and carrier_out.counter + 1 = request_at then
+                -- registered: on at the count request_at
+                requesting <= true;
+            end if;
+        end if;
+    end process;
     bridge_out.sample               <= carrier_out.sample;
     state                <= carrier_out.bridge_state;
 

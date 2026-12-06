@@ -6,8 +6,8 @@
 --
 --   address      registers  block                       its register map
 --   600..622        23      the scope                   fpga_scope/source/scope_capture.vhd
---   700..716        17      board ADC, secondary side   source/adc/board_adc.vhd
---   720..736        17      board ADC, primary side     source/adc/board_adc.vhd
+--   700..719        20      board ADC, secondary side   source/adc/board_adc.vhd
+--   720..739        20      board ADC, primary side     source/adc/board_adc.vhd
 --   740..759        20      sigma-delta currents        source/adc/sdm_adc.vhd
 --   760..765         6      gate driver supplies        psu/gate_power.vhd
 --   780..788         9      the DHB's bursts and runs   psu/dhb_test.vhd
@@ -40,8 +40,8 @@ package fpga_registers_pkg is
     type register_block_array is array (natural range <>) of register_block;
 
     constant scope_registers            : register_block := (600, 23);
-    constant secondary_adc_registers    : register_block := (700, 17);
-    constant primary_adc_registers      : register_block := (720, 17);
+    constant secondary_adc_registers    : register_block := (700, 20);
+    constant primary_adc_registers      : register_block := (720, 20);
     constant sdm_adc_registers          : register_block := (740, 20);
     constant gate_power_registers       : register_block := (760, 6);
     constant dhb_test_registers         : register_block := (780, 9);

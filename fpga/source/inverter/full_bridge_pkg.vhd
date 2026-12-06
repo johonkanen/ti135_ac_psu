@@ -23,6 +23,7 @@ package full_bridge_pkg is
         leg2         : dhb_leg_gates;
         period_start : boolean;   -- each period's start
         sample       : boolean;   -- its start and middle
+        adc_request  : boolean;   -- a set time after the edge that starts the longer of the period's two parts
     end record;
 
 end package full_bridge_pkg;

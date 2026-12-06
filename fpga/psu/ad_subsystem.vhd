@@ -49,6 +49,7 @@ architecture rtl of ad_subsystem is
     signal sec_result, pri_result : unsigned(13 downto 0);
     signal sec_pos, pri_pos       : scope_sample_array(0 to 7);
     signal sdm_res, sdm_mean      : scope_sample_array(0 to 2);
+    signal sec_sync               : scope_sample;
     signal sdm_strm               : scope_sample_array(0 to 2);
     signal sdm_samp               : scope_sample_array(0 to 2);
     signal sdm_sampled_ready      : boolean;
@@ -82,9 +83,10 @@ begin
                  pri => (sclk => pri_sclk, cs_n => pri_cs_n, mux => pri_mux), sdm_clock => sdm_clock);
     scope <= (sec_latest => sec_latest, sec_positions => sec_positions, pri_latest => pri_latest,
               pri_positions => pri_positions, sdm_results => sdm_results, sdm_stream => sdm_strm, sdm_means => sdm_means,
-              sdm_sampled => sdm_sampled, sdm_raw_bits => sdm_raw_bits, sdm_midpoint => sdm_midpoint);
+              sdm_sampled => sdm_sampled, sdm_raw_bits => sdm_raw_bits, sdm_midpoint => sdm_midpoint,
+              sec_sync => sec_sync);
 
-    sec_adc_in <= (sdo => pins_in.sec_sdo);
+    sec_adc_in <= (sdo => pins_in.sec_sdo, sync_request => sync.adc_request);
     u_sec_adc : entity work.board_adc
     generic map(g_base_address => g_sec_address)
     port map(
@@ -103,7 +105,7 @@ begin
     sec_cs_n <= sec_adc_out.cs_n;
     sec_new_position <= sec_adc_out.new_position;
 
-    pri_adc_in <= (sdo => pins_in.pri_sdo);
+    pri_adc_in <= (sdo => pins_in.pri_sdo, sync_request => false);
     u_pri_adc : entity work.board_adc
     generic map(g_base_address => g_pri_address, g_sample_delay => 5)
     port map(
@@ -135,6 +137,7 @@ begin
     );
     sdm_res <= sdm_adc_out.results;
     sdm_strm <= sdm_adc_out.stream;
+    sec_sync <= sec_adc_out.sync_result;
     sdm_mean <= sdm_adc_out.means;
     sdm_new <= sdm_adc_out.is_new;
     sdm_samp <= sdm_adc_out.sampled;

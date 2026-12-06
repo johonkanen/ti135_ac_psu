@@ -44,7 +44,7 @@ architecture rtl of scope_subsystem is
     constant ring_base  : natural := work.fpga_registers_pkg.scope_ring_registers.base;
 
     -- probes: add a signal with a line below and its entry in probe_table
-    constant probe_count : natural := 29;
+    constant probe_count : natural := 30;
     signal probes        : scope_sample_array(0 to probe_count-1) := (others => (others => '0'));
     -- names: 16 characters at most
     constant probe_table : probe_table_array(0 to probe_count-1) := (
@@ -76,7 +76,8 @@ architecture rtl of scope_subsystem is
         25 => probe_entry("input test", digital_probe),
         26 => probe_entry("sdm iac_in 20M", signed_probe),
         27 => probe_entry("sdm iac_out 20M", signed_probe),
-        28 => probe_entry("sdm i_dab 20M", signed_probe));
+        28 => probe_entry("sdm i_dab 20M", signed_probe),
+        29 => probe_entry("vfilt_out sync", unsigned_probe));
     signal counter       : unsigned(31 downto 0) := (others => '0');
 
     signal capture_reset, capture_write, capture_flush : boolean;
@@ -124,7 +125,8 @@ begin
     probes(22 to 23) <= sources.control_probes;    -- 256 counts an ampere, 64 a volt
     probes(24) <= sources.adc.sdm_midpoint;     -- the output current at the middles of its rise and fall
     probes(25) <= sources.input_probe;
-    probes(26 to 28) <= sources.adc.sdm_stream;  -- the sigma-delta channels' filtered values at every bit, 20 MS/s      -- lane 0 running, 1 the switch on, 2 stopped at the overvoltage
+    probes(26 to 28) <= sources.adc.sdm_stream;  -- the sigma-delta channels' filtered values at every bit, 20 MS/s
+    probes(29) <= sources.adc.sec_sync;          -- vfilt_out converted 8 us after the output bridge's edge      -- lane 0 running, 1 the switch on, 2 stopped at the overvoltage
 
     u_scope : entity work.scope_capture
     generic map(g_base_address => scope_base, g_depth => 4096, g_deep_records => 2**25,

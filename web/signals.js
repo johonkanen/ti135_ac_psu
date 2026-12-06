@@ -24,6 +24,7 @@ const Signals = (() => {
     ['sdm i_dab 20M', 'DHB', 'DHB current, every bit (20 MS/s)'],
     ['dhb test', 'DHB', 'DHB lanes'],
     ['sec 2 vfilt_out', 'Output', 'Output voltage (filter capacitor)'],
+    ['vfilt_out sync', 'Output', 'Output voltage, 8 us after the bridge\'s edge'],
     ['sec 1 vac_out', 'Output', 'Output contact voltage'],
     ['sdm iac_out', 'Output', 'Output current'],
     ['sdm iac_out mean', 'Output', 'Output current, period mean'],

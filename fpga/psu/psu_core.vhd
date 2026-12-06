@@ -144,6 +144,7 @@ architecture rtl of psu_core is
     signal square_reference, control_u : fixed_number;
     signal control_probes       : scope_sample_array(0 to 1);
     signal output_sample                : boolean;
+    signal output_adc_request           : boolean;
 
     -- the J3 translators: 10 ms after start
     constant enable_delay : natural := 1_250_000;
@@ -211,6 +212,7 @@ begin
     output_leg1         <= output_out.leg1;
     output_leg2         <= output_out.leg2;
     output_sample       <= output_out.sample;
+    output_adc_request  <= output_out.adc_request;
     output_running      <= output_out.running;
     output_reference    <= output_out.applied_reference;
     closed_loop         <= output_out.closed_loop;
@@ -290,7 +292,8 @@ begin
     pins_out.adc.pri.cs_n  <= adc_pins_out.pri.cs_n;
     pins_out.adc.pri.mux   <= adc_pins_out.pri.mux;
     pins_out.adc.sdm_clock <= adc_pins_out.sdm_clock;
-    adc_sync     <= (sdm_sample => output_sample, sdm_marker => output_leg1.high, sdm_period_start => output_period_start);
+    adc_sync     <= (sdm_sample => output_sample, sdm_marker => output_leg1.high, sdm_period_start => output_period_start,
+                     adc_request => output_adc_request);
 ------------------------------------------------------------------------
     -- every measurement scaled to fixed point as it arrives (registers 900..)
     scaler_inputs : for c in 0 to scaler_channels - 1 generate

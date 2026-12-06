@@ -142,6 +142,7 @@ begin
     test_out.leg1              <= driver_out.leg1;
     test_out.leg2              <= driver_out.leg2;
     test_out.sample            <= driver_out.sample;
+    test_out.adc_request       <= driver_out.adc_request;
     test_out.running           <= output_is_running(driver_out);
     test_out.active            <= output_is_active(driver_out);
     test_out.applied_reference <= driver_out.applied_reference;

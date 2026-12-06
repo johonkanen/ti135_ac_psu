@@ -33,9 +33,11 @@ package ad_subsystem_pkg is
         sdm_sample       : boolean;     -- a pulse twice a period: the period means are taken at it
         sdm_marker       : std_logic;   -- recorded with the output current modulator's raw bits
         sdm_period_start : boolean;     -- the modulator's period starts, for the midpoint sampler
+        adc_request      : boolean;     -- the secondary board ADC's synchronous conversion (output_bridge_driver)
     end record;
 
-    constant ad_sync_init : ad_sync_record := (sdm_sample => false, sdm_marker => '0', sdm_period_start => false);
+    constant ad_sync_init : ad_sync_record := (sdm_sample => false, sdm_marker => '0', sdm_period_start => false,
+                                               adc_request => false);
 
     -- to the scope, synchronous to clock
     type ad_scope_record is record
@@ -49,6 +51,7 @@ package ad_subsystem_pkg is
         sdm_sampled   : scope_sample_array(0 to 2);   -- the period means taken at sdm_sample's pulses
         sdm_raw_bits  : scope_sample;                 -- the output current modulator's raw bits with the marker
         sdm_midpoint  : scope_sample;                 -- the output current's midpoint sampler
+        sec_sync      : scope_sample;                 -- the secondary ADC's synchronous conversion (vfilt_out)
     end record;
 
     -- Every measurement for the scaler, raw counts, synchronous to clock: 0..7 the sec mux positions, 8..15 the pri

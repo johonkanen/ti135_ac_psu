@@ -8,11 +8,12 @@ library ieee;
 package board_adc_pkg is
 
     type board_adc_in_record is record
-        sdo : std_logic;   -- the ADC's data
+        sdo          : std_logic;   -- the ADC's data
+        sync_request : boolean;     -- a clock's pulse: convert the sync position the lead time later
     end record;
 
     constant board_adc_in_init : board_adc_in_record :=
-        (sdo => '0');
+        (sdo => '0', sync_request => false);
 
     type board_adc_out_record is record
         latest       : unsigned(13 downto 0);   -- the latest conversion
@@ -22,6 +23,8 @@ package board_adc_pkg is
         sclk         : std_logic;
         cs_n         : std_logic;
         new_position : natural range 0 to 7;   -- the position is_new is for
+        sync_result  : scope_sample;           -- the sync position's conversion at the latest sync request
+        sync_is_new  : boolean;                -- a clock's pulse
     end record;
 
 end package board_adc_pkg;

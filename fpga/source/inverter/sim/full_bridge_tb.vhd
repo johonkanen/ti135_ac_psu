@@ -13,7 +13,8 @@ context vunit_lib.vunit_context;
 -- full_bridge (its modulator, carrier and dead time joined) at 125 MHz, 22 kHz (5682 counts),
 -- 13 counts (104 ns) of dead time; and the modulator alone against get_switch_times:
 -- leg 1's high side duty * period less the dead time, leg 2 its complement, the dead times, a
--- duty change only at a period start, the duty's limits, disable, never both switches of a leg.
+-- duty change only at a period start, the duty's limits, disable, never both switches of a leg;
+-- the ADC request 625 clocks after the edge that starts the period's longer part.
 entity full_bridge_tb is
   generic (runner_cfg : string);
 end;
@@ -122,6 +123,31 @@ begin
                 wait until rising_edge(leg1.low);
                 check(leg2.high = '1', "leg 2 high with leg 1 low");
                 check_equal(both_on, 0, "clocks with both switches of a leg on");
+
+            elsif run("the_adc_request") then
+                -- a duty of 0.7: the longer part from the period start, the request 625 clocks after it;
+                -- 0.3: from leg 1's falling edge (0.3 of the period)
+                for d in 0 to 1 loop
+                    if d = 0 then duty <= to_fixed(0.7); else duty <= to_fixed(0.3); end if;
+                    enable <= true;
+                    wait for 3 * period * clock_period;
+                    for n in 1 to 3 loop
+                        wait until rising_edge(clock) and period_start;
+                        clks := 0;
+                        while not dut_out.adc_request loop
+                            wait until rising_edge(clock);
+                            clks := clks + 1;
+                        end loop;
+                        if d = 0 then
+                            check_equal(clks, 625, "0.7: the request 625 clocks after the period start");
+                        else
+                            check_equal(clks, integer(real(period) * 0.3 - 0.5) + 625,
+                                        "0.3: the request 625 clocks after leg 1's off count");
+                        end if;
+                    end loop;
+                    enable <= false;
+                    wait for 10 * clock_period;
+                end loop;
 
             elsif run("a_quarter_and_a_step") then
                 duty   <= to_fixed(0.25);
