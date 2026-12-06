@@ -21,6 +21,11 @@ RISC-V. What has been done, with its measurements, is in this file's history: `g
 
 ## 1. The power stage at the bench (with the user)
 
+Before connecting: the pin check passes (check_card_pins.py, 48 pins); the J3 static check is skipped (the gate
+supplies' series capacitors, BRINGUP.md step 9). To settle with the user: the stop to rely on while the face
+panel is not connected, the protection limits and the scaling (the Ti60 baseboard's defaults; the baseboard's
+revision), and the reference image for task 5 step 1's comparison (20737c1's code with the ring writer's fix).
+
 In the Ti60's order: gate supplies, DHB precharge and run, input boost, output bridge open loop, observer, closed
 loop, sequencer start and stop, trips. Recalibrate the measurements for this card's chain (the baseboard revision
 to be confirmed; the scaling is psud's: the scope page's table or /scaling). Try a changed control law loaded at

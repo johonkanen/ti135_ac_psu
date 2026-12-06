@@ -190,6 +190,8 @@ With the PSU logic in the design (PLAN.md phase 6), before the power stage is co
 - J3 with the power board disconnected: every gate drive (PWM_G1..G4, PWM_Q5..Q8, DAB_PWM_*) low, the gate supply
   PWMs (PWM_TRANS1..6) off, the relays off; j3_oe_n goes low about 10 ms after configuration, high (pull-up)
   while unconfigured and during JTAG loads.
+  Skipped (the user, 2026-12-06): the gate driver supplies are fed through series capacitors, so a PWM_TRANS held
+  high does not power the gate drivers, and without their supplies the gate drives cannot switch anything.
 - psud's scope shows source names and takes captures (the generator sources); the ADCs' conversion rates in the
   status (adc_rates, sdm_rate).
 - The face panel (J5): the LCD shows the title, link, address, state, psud's and the FPGA's commits. Touching
