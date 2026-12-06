@@ -146,6 +146,7 @@ architecture rtl of psu_core is
     signal output_sample                : boolean;
     signal output_adc_request           : boolean;
     signal output_mid_request           : boolean;
+    signal output_mid_at_middle         : boolean;
 
     -- the J3 translators: 10 ms after start
     constant enable_delay : natural := 1_250_000;
@@ -215,6 +216,7 @@ begin
     output_sample       <= output_out.sample;
     output_adc_request  <= output_out.adc_request;
     output_mid_request  <= output_out.mid_request;
+    output_mid_at_middle <= output_out.mid_at_middle;
     output_running      <= output_out.running;
     output_reference    <= output_out.applied_reference;
     closed_loop         <= output_out.closed_loop;
@@ -499,7 +501,8 @@ u_waveform : entity work.waveform_player
         ,player_out => waveform_out
     );
 
-    output_control_in <= (run => output_running, u => output_reference, closed_loop => closed_loop, v_ref => square_reference, period_start => output_period_start);
+    output_control_in <= (run => output_running, u => output_reference, closed_loop => closed_loop, v_ref => square_reference,
+                          period_start => output_period_start, mid_at_middle => output_mid_at_middle);
     control_u <= output_control_out.u_ref;
     control_ready <= output_control_out.ready;
     observer_probes <= output_control_out.observer_probes;

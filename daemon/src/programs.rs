@@ -251,10 +251,10 @@ mod tests {
     fn the_sources_program_file_parses() {
         let p = Programs::parse(BUILT).unwrap();
         assert_eq!((p.width, p.program.len(), p.data.len()), (36, 1024, 256));
-        assert_eq!(p.starts, [0, 128, 192, 448, 512, 640]);
+        assert_eq!(p.starts, [768, 128, 192, 448, 512, 640]);
         assert!(p.words() > 100);
         assert_eq!(p.program[1023], p.nop);
-        assert_ne!(p.program[0], p.nop);
+        assert_ne!(p.program[p.starts[0] as usize], p.nop); // the observer's first instruction
     }
 
     #[test]

@@ -20,15 +20,20 @@ library ieee;
 -- last time it ran. The voltage's PI goes on: the voltage estimate follows the readings, iload
 -- any load (a bleed resistor) - the observer runs whether the bridge does or not.
 --
--- A step is half a switching period (the modulator's sample pulses): the model advances by the
--- exact zero order hold discretization of the filter with u + du and iload held over the step,
+-- A step is once a switching period, at the current's sample (the output bridge's mid sample:
+-- the middle of the period's longer part, its middle or its start, where with center aligned
+-- switching the current is the period's average). The model's state is the filter's at the
+-- period's start; it advances half a period at a time by the exact zero order hold
+-- discretization of the filter (phi, gamma over half a period, dt) with u + du and iload held,
 --
---   [i v](k+1) = phi [i v](k) + gamma [u + du, iload](k)
+--   [i v](t + dt) = phi [i v](t) + gamma [u + du, iload]
 --
--- The measurements of a step: i_meas the current's mean over the last switching period, which
--- is the current half a period (a step) before, so compared with the model's current of the
--- step before; v_meas the capacitor voltage's mean of the readings since the last step,
--- compared with the model's mean over the step, (v(k) + v(k-1)) / 2.
+-- A step: the model at the sample (the state, or half a period on with the disturbances as they
+-- were: at_middle), the errors against it (i_meas the sampled current, v_meas the mean of the
+-- voltage's readings since the last step, none without readings), the PIs once (their integrals
+-- a period's worth, ki 2 dt), then the state a whole period on with the new disturbances and the
+-- reference the bridge applies this period: the filter at the next period's start, where the
+-- reference the control computes now takes over. The control starts from it.
 --
 -- Two versions: in real numbers, for designing and checking (the coefficients from the
 -- filter's L, C, R and the step), and in fixed point as the FPGA computes it, bit for bit: the
@@ -42,7 +47,7 @@ package output_observer_pkg is
     -- the filter and the observer's design, real
     type observer_design_record is record
         l, c, r  : real;    -- H, F, ohm
-        dt       : real;    -- s, a step: half a switching period
+        dt       : real;    -- s, the model's half step: half a switching period (a step is two)
         kp_i     : real;    -- V/A    the current's PI
         ki_i     : real;    -- V/(A s)
         kp_v     : real;    -- A/V    the voltage's PI
@@ -66,7 +71,7 @@ package output_observer_pkg is
     -- the observer's state, real
     type observer_real_record is record
         i, v               : real;   -- the model
-        i_prev, v_prev     : real;   -- the model's of the step before
+        i_prev, v_prev     : real;   -- the model's at the step's sample
         integral_i         : real;   -- the PIs' integrals: du's and iload's steady parts
         integral_v         : real;
         du, iload          : real;   -- the PIs' outputs of the step
@@ -75,7 +80,8 @@ package output_observer_pkg is
     constant init_observer_real : observer_real_record := (others => 0.0);
 
     function observer_step(state : observer_real_record; k : observer_coefficients_record;
-        u, i_meas, v_meas : real; bridge_on : boolean := true) return observer_real_record;
+        u, i_meas, v_meas : real; bridge_on : boolean := true; at_middle : boolean := true;
+        has_reading : boolean := true) return observer_real_record;
 
     ------------------------------------------------------------------------
     -- fixed point
@@ -113,11 +119,12 @@ package output_observer_pkg is
     function to_fixed_rounded(value : product_number) return fixed_number;
 
     function observer_step(state : observer_fixed_record; k : observer_fixed_coefficients_record;
-        u, i_meas, v_meas : fixed_number; bridge_on : boolean := true) return observer_fixed_record;
+        u, i_meas, v_meas : fixed_number; bridge_on : boolean := true; at_middle : boolean := true;
+        has_reading : boolean := true) return observer_fixed_record;
 
     -- the voltage measurement of a step: the mean of the readings since the last step (their
-    -- sum, 1..max_readings of them), a product by 1/count; with none, the model's own mean over
-    -- the step (no correction)
+    -- sum, 1..max_readings of them), a product by 1/count; with none, zero (and has_reading false:
+    -- no correction)
     constant max_readings : natural := 4;
     function readings_mean(sum : fixed_number; count : natural; state : observer_fixed_record) return fixed_number;
 
@@ -205,38 +212,60 @@ package body output_observer_pkg is
         retval.gamma21 := gamma(2, 1);
         retval.gamma22 := gamma(2, 2);
         retval.kp_i    := design.kp_i;
-        retval.ki_dt_i := design.ki_i * design.dt;
+        retval.ki_dt_i := design.ki_i * 2.0 * design.dt;   -- the PIs step once a period
         retval.kp_v    := design.kp_v;
-        retval.ki_dt_v := design.ki_v * design.dt;
+        retval.ki_dt_v := design.ki_v * 2.0 * design.dt;
         return retval;
     end function;
 
     function observer_step(state : observer_real_record; k : observer_coefficients_record;
-        u, i_meas, v_meas : real; bridge_on : boolean := true) return observer_real_record is
+        u, i_meas, v_meas : real; bridge_on : boolean := true; at_middle : boolean := true;
+        has_reading : boolean := true) return observer_real_record is
         variable retval : observer_real_record := state;
-        variable error_i, error_v, u_total : real;
+        variable error_i, error_v, u_total, i_mid, v_mid, i_half, v_half : real;
     begin
-        -- the errors: the measured current is the model's of a step ago, the measured voltage
-        -- the mean over the step
-        error_i := i_meas - state.i_prev;
+        -- the model at the sample: the period's start (the state), or its middle, half a period on
+        -- with the disturbances as they were
+        u_total := u + state.du;
+        if not bridge_on then
+            u_total := state.v;
+        end if;
+        i_mid := k.phi11 * state.i + k.phi12 * state.v + k.gamma11 * u_total + k.gamma12 * state.iload;
+        v_mid := k.phi21 * state.i + k.phi22 * state.v + k.gamma21 * u_total + k.gamma22 * state.iload;
+        retval.i_prev := state.i;
+        retval.v_prev := state.v;
+        if at_middle then
+            retval.i_prev := i_mid;
+            retval.v_prev := v_mid;
+        end if;
+
+        -- the errors against it
+        error_i := i_meas - retval.i_prev;
         if not bridge_on then
             error_i := 0.0;
         end if;
-        error_v := v_meas - (state.v + state.v_prev) / 2.0;
+        error_v := v_meas - retval.v_prev;
+        if not has_reading then
+            error_v := 0.0;
+        end if;
 
         retval.integral_i := state.integral_i + k.ki_dt_i * error_i;
         retval.integral_v := state.integral_v + k.ki_dt_v * error_v;
         retval.du    := k.kp_i * error_i + retval.integral_i;
         retval.iload := -(k.kp_v * error_v + retval.integral_v);
 
-        u_total       := u + retval.du;
+        -- the state a period on: two half steps with the new disturbances
+        u_total := u + retval.du;
         if not bridge_on then
             u_total := state.v;
         end if;
-        retval.i      := k.phi11 * state.i + k.phi12 * state.v + k.gamma11 * u_total + k.gamma12 * retval.iload;
-        retval.v      := k.phi21 * state.i + k.phi22 * state.v + k.gamma21 * u_total + k.gamma22 * retval.iload;
-        retval.i_prev := state.i;
-        retval.v_prev := state.v;
+        i_half := k.phi11 * state.i + k.phi12 * state.v + k.gamma11 * u_total + k.gamma12 * retval.iload;
+        v_half := k.phi21 * state.i + k.phi22 * state.v + k.gamma21 * u_total + k.gamma22 * retval.iload;
+        if not bridge_on then
+            u_total := v_half;
+        end if;
+        retval.i := k.phi11 * i_half + k.phi12 * v_half + k.gamma11 * u_total + k.gamma12 * retval.iload;
+        retval.v := k.phi21 * i_half + k.phi22 * v_half + k.gamma21 * u_total + k.gamma22 * retval.iload;
         return retval;
     end function;
 
@@ -271,38 +300,62 @@ package body output_observer_pkg is
     end function;
 
     function observer_step(state : observer_fixed_record; k : observer_fixed_coefficients_record;
-        u, i_meas, v_meas : fixed_number; bridge_on : boolean := true) return observer_fixed_record is
+        u, i_meas, v_meas : fixed_number; bridge_on : boolean := true; at_middle : boolean := true;
+        has_reading : boolean := true) return observer_fixed_record is
         variable retval : observer_fixed_record := state;
-        variable error_i, error_v, u_total : fixed_number;
+        variable error_i, error_v, u_total, i_mid, v_mid, i_half, v_half : fixed_number;
     begin
-        error_i := i_meas - state.i_prev;
+        u_total := u + state.du;
+        if not bridge_on then
+            u_total := state.v;
+        end if;
+        i_mid := to_fixed_rounded(product(state.i, k.phi11) + product(state.v, k.phi12) +
+                                  product(u_total, k.gamma11) + product(state.iload, k.gamma12));
+        v_mid := to_fixed_rounded(product(state.i, k.phi21) + product(state.v, k.phi22) +
+                                  product(u_total, k.gamma21) + product(state.iload, k.gamma22));
+        retval.i_prev := state.i;
+        retval.v_prev := state.v;
+        if at_middle then
+            retval.i_prev := i_mid;
+            retval.v_prev := v_mid;
+        end if;
+
+        error_i := i_meas - retval.i_prev;
         if not bridge_on then
             error_i := fixed_zero;
         end if;
-        error_v := v_meas - shift_right(state.v + state.v_prev, 1);
+        error_v := v_meas - retval.v_prev;
+        if not has_reading then
+            error_v := fixed_zero;
+        end if;
 
         retval.integral_i := state.integral_i + product(error_i, k.ki_dt_i);
         retval.integral_v := state.integral_v + product(error_v, k.ki_dt_v);
         retval.du    := to_fixed_rounded(product(error_i, k.kp_i) + retval.integral_i);
         retval.iload := to_fixed_rounded(-(product(error_v, k.kp_v) + retval.integral_v));
 
-        u_total       := u + retval.du;
+        u_total := u + retval.du;
         if not bridge_on then
             u_total := state.v;
         end if;
-        retval.i      := to_fixed_rounded(product(state.i, k.phi11) + product(state.v, k.phi12) +
-                                          product(u_total, k.gamma11) + product(retval.iload, k.gamma12));
-        retval.v      := to_fixed_rounded(product(state.i, k.phi21) + product(state.v, k.phi22) +
-                                          product(u_total, k.gamma21) + product(retval.iload, k.gamma22));
-        retval.i_prev := state.i;
-        retval.v_prev := state.v;
+        i_half := to_fixed_rounded(product(state.i, k.phi11) + product(state.v, k.phi12) +
+                                   product(u_total, k.gamma11) + product(retval.iload, k.gamma12));
+        v_half := to_fixed_rounded(product(state.i, k.phi21) + product(state.v, k.phi22) +
+                                   product(u_total, k.gamma21) + product(retval.iload, k.gamma22));
+        if not bridge_on then
+            u_total := v_half;
+        end if;
+        retval.i := to_fixed_rounded(product(i_half, k.phi11) + product(v_half, k.phi12) +
+                                     product(u_total, k.gamma11) + product(retval.iload, k.gamma12));
+        retval.v := to_fixed_rounded(product(i_half, k.phi21) + product(v_half, k.phi22) +
+                                     product(u_total, k.gamma21) + product(retval.iload, k.gamma22));
         return retval;
     end function;
 
     function readings_mean(sum : fixed_number; count : natural; state : observer_fixed_record) return fixed_number is
     begin
         if count = 0 then
-            return shift_right(state.v + state.v_prev, 1);
+            return fixed_zero;
         end if;
         return to_fixed_rounded(product(sum, to_coefficient(1.0 / real(count))));
     end function;

@@ -25,7 +25,9 @@ context vunit_lib.vunit_context;
 -- same inputs (the processor's 24 fractional bits, truncated, follow them to well below the
 -- noise; no longer bit for bit):
 --   the observer on hVHDL_ode's model of the filter with the board's bridge error, a load step
---   and noisy readings, its coefficients written on the bus in a burst while a step runs;
+--   and noisy readings, its coefficients written on the bus in a burst while a step runs; a step a
+--   period at its middle with the period's mean current (the output bridge's mid sample) and one
+--   or two voltage readings (the synchronous conversion's, 4 V rms of noise: 1..4 V on the card);
 --   the observer on the measured -25 V -> +25 V step (inverter/sim/data/output_step_m25_p25.csv),
 --   its estimates written to g_out_file next to the measurement;
 --   the bridge off between two runs: du held, no current, the voltage following;
@@ -89,7 +91,8 @@ begin
                 g_current_channel => current_channel, g_voltage_channel => voltage_channel)
     port map(clock => clock, bus_in => bus_in, bus_out => bus_out, scaled => scaled_record,
              control_in => control_in, control_out => control_out);
-    control_in <= (run => bridge_on, u => u, closed_loop => closed_loop, v_ref => v_ref, period_start => period_start);
+    control_in <= (run => bridge_on, u => u, closed_loop => closed_loop, v_ref => v_ref, period_start => period_start,
+                   mid_at_middle => true);
     u_ref           <= control_out.u_ref;
     ready           <= control_out.ready;
     observer_probes <= control_out.observer_probes;
@@ -202,12 +205,12 @@ begin
             last := observer_steps;
             give(current_channel, to_fixed(i_meas));
             if reading_count = 0 then
-                v_meas := (reference.v + reference.v_prev) / 2.0;
+                v_meas := 0.0;
             else
                 v_meas := reading_sum / real(reading_count);
             end if;
             reference := observer_step(reference, reference_k, to_real(to_fixed(u_now)), to_real(to_fixed(i_meas)),
-                                       v_meas, bridge_on);
+                                       v_meas, bridge_on, at_middle => true, has_reading => reading_count > 0);
             reading_sum   := 0.0;
             reading_count := 0;
             wait until observer_steps /= last for 10 us;
@@ -318,56 +321,52 @@ begin
             variable fixed : fixed_number;
             variable last : unsigned(31 downto 0);
         begin
-            for h in 0 to 2 * periods - 1 loop
+            for h in 0 to periods - 1 loop
+                -- the period's start: the bridge applies the reference computed in the one before
                 if (natural(t2 / 5.0e-3) mod 2) = 0 then reference_v := to_fixed(-20.0); else reference_v := to_fixed(20.0); end if;
+                u_applied := u_next;
+                wait until rising_edge(clock);
+                v_ref        <= reference_v;
+                period_start <= true;
+                wait until rising_edge(clock);
+                period_start <= false;
                 u_bridge := realmax(-vdc, realmin(vdc, 1.03 * to_real(u_applied) - 4.2));
-                i_sum_before := i_sum_now;
                 i_sum_now := 0.0;
                 sum := 0.0;
                 count := 0;
-                if h mod 3 = 0 then readings := 3; else readings := 2; end if;
-                for n in 1 to 100 loop
+                if h mod 3 = 0 then readings := 2; else readings := 1; end if;
+                for n in 1 to 200 loop
                     rk4_2(t2, plant2, dt / 100.0);
                     t2 := t2 + dt / 100.0;
                     i_sum_now := i_sum_now + plant2(0);
-                    if n mod (100 / readings) = 0 then
-                        fixed := to_fixed(plant2(1) + 15.0 * gaussian);
+                    if n mod (200 / readings) = 50 then
+                        fixed := to_fixed(plant2(1) + 4.0 * gaussian);
                         give(voltage_channel, fixed);
                         sum   := sum + to_real(fixed);
                         count := count + 1;
                     end if;
                 end loop;
-                if (h + 1) mod 2 = 0 then
-                    -- the period's start: the bridge applies the reference computed in the one before
-                    u_applied := u_next;
-                    wait until rising_edge(clock);
-                    v_ref        <= reference_v;
-                    period_start <= true;
-                    wait until rising_edge(clock);
-                    period_start <= false;
-                end if;
+                -- the step at the mid sample: the period's mean current
                 u <= u_applied;
-                fixed := to_fixed((i_sum_now + i_sum_before) / 200.0);
+                fixed := to_fixed(i_sum_now / 200.0);
                 last := observer_steps;
                 give(current_channel, fixed);
-                -- the core's step done (on the board the steps are 12.5 us apart)
                 wait until observer_steps /= last for 10 us;
                 check(observer_steps /= last, "a step within 10 us");
-                obs := observer_step(obs, k_default, to_real(u_applied), to_real(fixed), sum / real(count), true);
-                if (h + 1) mod 2 = 0 then
-                    if not ready then
-                        wait until ready for 10 us;
-                    end if;
-                    check(ready, "the control's step within 10 us");
-                    ctl := voltage_control_step(ctl, d, k_default, to_real(reference_v), obs.i, obs.v,
-                                                obs.integral_i, -obs.integral_v, to_real(u_applied));
-                    wait for 1 ns;
-                    periods_checked := periods_checked + 1;
-                    max_u := realmax(max_u, abs(to_real(u_ref) - ctl.u_ref));
-                    u_next := u_ref;
-                    if t2 > 10.0e-3 then
-                        i_peak := realmax(i_peak, abs(plant2(0)));
-                    end if;
+                obs := observer_step(obs, k_default, to_real(u_applied), to_real(fixed), sum / real(count), true,
+                                     at_middle => true, has_reading => count > 0);
+                if not ready then
+                    wait until ready for 10 us;
+                end if;
+                check(ready, "the control's step within 10 us");
+                ctl := voltage_control_step(ctl, d, k_default, to_real(reference_v), obs.i, obs.v,
+                                            obs.integral_i, -obs.integral_v, to_real(u_applied));
+                wait for 1 ns;
+                periods_checked := periods_checked + 1;
+                max_u := realmax(max_u, abs(to_real(u_ref) - ctl.u_ref));
+                u_next := u_ref;
+                if t2 > 10.0e-3 then
+                    i_peak := realmax(i_peak, abs(plant2(0)));
                 end if;
             end loop;
         end procedure;
@@ -381,22 +380,23 @@ begin
                 bus_write(observer_base, to_signed(1, 32));
                 bridge_on <= true;
                 wait for 100 ns;
-                for n in 0 to 6000 loop   -- 75 ms: 45 ms after the load step
-                    if n < 1000 then u_now := -25.0; else u_now := 25.0; end if;
-                    if n = 2400 then i_load_plant := 2.0; end if;
+                -- a period a loop: the step at its middle with the period's mean current (the mid
+                -- sample) and its readings
+                for n in 0 to 3000 loop   -- 75 ms: 45 ms after the load step
+                    if n < 500 then u_now := -25.0; else u_now := 25.0; end if;
+                    if n = 1200 then i_load_plant := 2.0; end if;
                     u_plant := 1.03 * u_now - 4.2;
-                    i_sum_last := i_sum_this;
                     i_sum_this := 0.0;
-                    if n mod 3 = 0 then readings_this_step := 3; else readings_this_step := 2; end if;
-                    for m in 1 to substeps loop
+                    if n mod 3 = 0 then readings_this_step := 2; else readings_this_step := 1; end if;
+                    for m in 1 to 2 * substeps loop
                         rk4(t, plant, dt / real(substeps));
                         t := t + dt / real(substeps);
                         i_sum_this := i_sum_this + plant(0);
-                        if m mod (substeps / readings_this_step) = 0 then
-                            reading(plant(1) + 15.0 * gaussian);
+                        if m mod (2 * substeps / readings_this_step) = substeps / 2 then
+                            reading(plant(1) + 4.0 * gaussian);
                         end if;
                     end loop;
-                    step(u_now, (i_sum_this + i_sum_last) / real(2 * substeps), burst => n = 500);
+                    step(u_now, i_sum_this / real(2 * substeps), burst => n = 250);
                 end loop;
                 report_and_check;
                 info("du " & real'image(to_real(du)) & " V, iload " & real'image(to_real(iload)) & " A");
@@ -415,8 +415,10 @@ begin
                 file_open(out_file, g_out_file, write_mode);
                 write(ln, string'("t,vfilt_mean,iac_mean,v_estimate,i_estimate,du,iload"));
                 writeline(out_file, ln);
-                step_time := t_data(0) + 2.0 * dt;
-                first_row := row_at(step_time - dt);
+                -- a step a period, at its end here: the current the period's centred mean, the
+                -- reference the one applied through it
+                step_time := t_data(0) + 4.0 * dt;
+                first_row := row_at(step_time - 2.0 * dt);
                 du_sum := 0.0; iload_sum := 0.0; v_error_sum := 0.0; v_noise_sum := 0.0; counted := 0;
                 while step_time < t_data(rows-1) loop
                     last_row := row_at(step_time);
@@ -426,7 +428,7 @@ begin
                         end if;
                     end loop;
                     first_row := last_row;
-                    step(vref_data(row_at(step_time - 2.0 * dt)), iac_mean_data(row_at(step_time - dt)));
+                    step(vref_data(row_at(step_time - 3.0 * dt)), iac_mean_data(row_at(step_time - dt)));
                     write(ln, step_time, right, 0, 9); write(ln, string'(","));
                     write(ln, vfilt_mean_data(last_row), right, 0, 4); write(ln, string'(","));
                     write(ln, iac_mean_data(last_row), right, 0, 5); write(ln, string'(","));
@@ -443,7 +445,7 @@ begin
                         v_error_sum := v_error_sum + (to_real(v_estimate) - vfilt_mean_data(last_row))**2;
                         v_noise_sum := v_noise_sum + (vfilt_data(last_row) - vfilt_mean_data(last_row))**2;
                     end if;
-                    step_time := step_time + dt;
+                    step_time := step_time + 2.0 * dt;
                 end loop;
                 file_close(out_file);
                 report_and_check;
@@ -459,13 +461,13 @@ begin
                 bus_write(observer_base, to_signed(1, 32));
                 bridge_on <= true;
                 wait for 100 ns;
-                for n in 0 to 4200 loop
-                    if n = 1000 then
+                for n in 0 to 2100 loop
+                    if n = 500 then
                         bridge_on <= false;
-                    elsif n = 1001 then
+                    elsif n = 501 then
                         -- the first step with the bridge off: du its integral from now on
                         du_at_stop := to_real(du);
-                    elsif n = 3200 then
+                    elsif n = 1600 then
                         info("before the start: du " & real'image(to_real(du)) & " V (at the stop " &
                              real'image(du_at_stop) & "), current " & real'image(to_real(i_estimate)) &
                              " A, the voltage " & real'image(to_real(v_estimate)) & " V (the plant's " &
@@ -484,20 +486,19 @@ begin
                         u_plant := plant(1);
                         i_load_plant := plant(1) / 1000.0;
                     end if;
-                    i_sum_last := i_sum_this;
                     i_sum_this := 0.0;
-                    if n mod 3 = 0 then readings_this_step := 3; else readings_this_step := 2; end if;
-                    for m in 1 to substeps loop
+                    if n mod 3 = 0 then readings_this_step := 2; else readings_this_step := 1; end if;
+                    for m in 1 to 2 * substeps loop
                         rk4(t, plant, dt / real(substeps));
                         if not bridge_on then plant(0) := 0.0; end if;
                         t := t + dt / real(substeps);
                         i_sum_this := i_sum_this + plant(0);
-                        if m mod (substeps / readings_this_step) = 0 then
-                            reading(plant(1) + 15.0 * gaussian);
+                        if m mod (2 * substeps / readings_this_step) = substeps / 2 then
+                            reading(plant(1) + 4.0 * gaussian);
                         end if;
                     end loop;
                     if bridge_on then
-                        step(20.0, (i_sum_this + i_sum_last) / real(2 * substeps));
+                        step(20.0, i_sum_this / real(2 * substeps));
                     else
                         step(0.0, 3.0 * gaussian);
                     end if;
@@ -572,7 +573,7 @@ begin
                 bus_write(control_base, to_signed(1, 32));
                 bridge_on   <= true;
                 closed_loop <= true;
-                run_loop(880, design);   -- 44 ms
+                run_loop(880, design);   -- 22 ms
                 info(integer'image(periods_checked) & " periods; u_ref's largest difference from the functions' " &
                      real'image(max_u) & " V; peak current " & real'image(i_peak) & " A");
                 check(max_u < 0.05, "u_ref the functions' within 50 mV");

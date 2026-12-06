@@ -22,10 +22,10 @@ library ieee;
 -- core (output_control_program_pkg's programs): a fixed point multiply-add, its data and program
 -- in block RAM.
 --
--- The observer steps at each arrival of the output current's period mean sampled at the
--- modulator's pulse (g_current_channel: twice a switching period), with the voltage reference
--- the bridge applies now (u) and the mean of the capacitor voltage's readings since the step
--- before (g_voltage_channel). It steps whether the bridge runs or not: with run false the bridge
+-- The observer steps at each arrival of the output current's sample (g_current_channel: the
+-- output bridge's mid sample, once a switching period, at the period's middle or start as
+-- control_in.mid_at_middle says), with the voltage reference the bridge applies now (u) and the
+-- mean of the capacitor voltage's readings since the step before (g_voltage_channel). It steps whether the bridge runs or not: with run false the bridge
 -- off mode (output_observer_pkg). Disabled it holds no current, the PIs cleared, the voltage a
 -- low pass of the readings.
 --
@@ -179,11 +179,12 @@ architecture rtl of output_control_processor is
     signal step_current, step_sum, step_u : fixed_number := fixed_zero;
     signal step_count   : natural range 0 to max_readings := 0;
     signal step_run     : boolean := false;
+    signal step_mid     : boolean := true;
 
     -- a step's inputs, written in turn, then its program
     type input_array is array (natural range <>) of program_word;
     type address_array is array (natural range <>) of natural range 0 to data_words-1;
-    constant observer_inputs : address_array(0 to 5) := (a_i_meas, a_v_sum, a_recip, a_has, a_u, a_on);
+    constant observer_inputs : address_array(0 to 6) := (a_i_meas, a_v_sum, a_recip, a_has, a_u, a_on, a_mid);
     constant control_inputs  : address_array(0 to 1) := (a_v_ref, a_u_app);
     constant boost_inputs    : address_array(0 to 8) :=
         (a_b_v_sum, a_b_recip, a_b_has, a_b_v_ref, a_b_ramp, a_b_dhalf, a_b_kp, a_b_ki, a_b_alpha);
@@ -486,6 +487,7 @@ begin
                 step_count    <= reading_count;
                 step_u        <= control_in.u;
                 step_run      <= control_in.run;
+                step_mid      <= control_in.mid_at_middle;
                 reading_sum   <= fixed_zero;
                 reading_count <= 0;
             end if;
@@ -511,7 +513,8 @@ begin
                         inputs(3) <= one_if(step_count > 0);
                         inputs(4) <= to_program(step_u);
                         inputs(5) <= one_if(step_run);
-                        input_count <= 6;
+                        inputs(6) <= one_if(step_mid);
+                        input_count <= 7;
                         input_index <= 0;
                         client      <= observer;
                         if observer_active then

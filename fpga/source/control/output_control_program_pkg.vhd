@@ -22,9 +22,11 @@ library ieee;
 -- go in shifted up by 4 bits, out shifted down; the gains (coefficient_number, 24) as they are.
 --
 -- Four programs:
---   observer_start  a step of the observer (observer_step): its inputs i_meas, the readings'
---                   sum and 1/count (has_reading 1.0, or 0.0 with none: no correction), u and
---                   on (1.0 the bridge running, 0.0 off: the bridge off mode)
+--   observer_start  a step of the observer (observer_step, once a period at the current's
+--                   sample): its inputs i_meas, the readings' sum and 1/count (has_reading 1.0,
+--                   or 0.0 with none: no correction), u, on (1.0 the bridge running, 0.0 off: the
+--                   bridge off mode) and mid (1.0 the sample at the period's middle, 0.0 at its
+--                   start)
 --   disabled_start  the observer disabled: no current, the PIs cleared, the voltage a low
 --                   pass of the readings' mean
 --   control_start   a step of the control (voltage_control_step) from the observer's state
@@ -103,6 +105,8 @@ package output_control_program_pkg is
     constant a_u_ref  : natural := 55;
     constant a_excess_i : natural := 56; constant a_excess_vl : natural := 57;
     constant a_excess_u : natural := 58;
+    -- the observer's input: the current's sample at the period's middle (1.0) or its start (0.0)
+    constant a_mid    : natural := 59;
     -- the prefilter's stages: the second the voltage PI's reference
     constant a_ref_1 : natural := 60; constant a_ref_2 : natural := 61;
     constant a_i_ff  : natural := 62;
@@ -128,7 +132,7 @@ package output_control_program_pkg is
     function boost_code return microprogram;
     function boost_reset_code return microprogram;
 
-    constant observer_start : natural := 0;
+    constant observer_start : natural := 768;   -- past the others: its once-a-period step is the longest
     constant disabled_start : natural := 128;
     constant control_start  : natural := 192;
     constant reset_start    : natural := 448;
@@ -155,41 +159,62 @@ package body output_control_program_pkg is
     constant t1_boost : natural := 116;
 
     function observer_code return microprogram is
-        constant a1 : natural := t0;       constant b1 : natural := t0 + 1;
-        constant v_mean : natural := t0 + 2;
-        constant v_meas : natural := t0 + 3;
-        constant e_i : natural := t0 + 4;  constant e_v : natural := t0 + 5;
-        constant a2 : natural := t0 + 6;   constant b2 : natural := t0 + 7;
-        constant upd : natural := t0 + 8;  constant u_total : natural := t0 + 9;
-        constant a3 : natural := t0 + 10;  constant b3 : natural := t0 + 11;
+        constant a1 : natural := t0;        constant b1 : natural := t0 + 1;
+        constant v_meas : natural := t0 + 2;
+        constant e_i : natural := t0 + 3;   constant e_v : natural := t0 + 4;
+        constant a2 : natural := t0 + 5;    constant b2 : natural := t0 + 6;
+        constant upd0 : natural := t0 + 7;  constant u0 : natural := t0 + 8;
+        constant a3 : natural := t0 + 9;    constant b3 : natural := t0 + 10;
+        constant i_mid : natural := t0 + 11; constant v_mid : natural := t0 + 12;
+        constant upd : natural := t0 + 13;  constant u1 : natural := t0 + 14;
+        constant c3 : natural := t0 + 15;   constant d3 : natural := t0 + 16;
+        constant i_half : natural := t0 + 17; constant v_half : natural := t0 + 18;
+        constant u2 : natural := t0 + 19;
+        constant a4 : natural := t0 + 20;   constant b4 : natural := t0 + 21;
+        constant a5 : natural := t0 + 22;   constant b5 : natural := t0 + 23;
+        constant a6 : natural := t0 + 24;   constant b6 : natural := t0 + 25;
     begin
         return (
-            -- the state's products, the errors' operands
-             mi(mpy_add       , a1      , a_i      , a_phi11 , a_zero)
+            -- the model at the period's middle: the state (its start) half a period on with the
+            -- disturbances as they were; the bridge's voltage u + du, off the capacitor's
+             mi(mpy_add       , upd0    , a_u      , a_one   , a_du)
+            ,mi(mpy_add       , a1      , a_i      , a_phi11 , a_zero)
             ,mi(mpy_add       , b1      , a_i      , a_phi21 , a_zero)
-            ,mi(a_add_b_mpy_c , v_mean  , a_v      , a_v_prev, a_half)
             ,mi(mpy_add       , v_meas  , a_v_sum  , a_recip , a_zero)
-            -- the current's error: the measured is the model's of a step ago; none with the
-            -- bridge off
-            ,mi(a_sub_b_mpy_c , e_i     , a_i_meas , a_i_prev, a_on)
+            ,mi(lp_filter     , u0      , upd0     , a_v     , a_on)
             ,mi(mpy_add       , a2      , a_v      , a_phi12 , a1)
             ,mi(mpy_add       , b2      , a_v      , a_phi22 , b1)
-            ,mi(mpy_add       , a_i_prev, a_i      , a_one   , a_zero)
-            ,mi(mpy_add       , a_v_prev, a_v      , a_one   , a_zero)
-            ,mi(mpy_add       , a_int_i , e_i      , a_ki_i  , a_int_i)
-            -- the voltage's error: the readings' mean against the model's over the step, none
-            -- without readings
-            ,mi(a_sub_b_mpy_c , e_v     , v_meas   , v_mean  , a_has)
-            ,mi(mpy_add       , a_du    , e_i      , a_kp_i  , a_int_i)
-            ,mi(mpy_add       , a_int_v , e_v      , a_ki_v  , a_int_v)
-            ,mi(mpy_add       , upd     , a_u      , a_one   , a_du)
-            ,mi(neg_mpy_sub   , a_iload , e_v      , a_kp_v  , a_int_v)
-            -- the bridge's voltage u + du, or with the bridge off the capacitor's: no current
-            ,mi(lp_filter     , u_total , upd      , a_v     , a_on)
             ,mi(mpy_add       , a3      , a_iload  , a_g12   , a2)
             ,mi(mpy_add       , b3      , a_iload  , a_g22   , b2)
-            ,mi(mpy_add       , a_i     , u_total  , a_g11   , a3)
-            ,mi(mpy_add       , a_v     , u_total  , a_g21   , b3)
+            ,mi(mpy_add       , i_mid   , u0       , a_g11   , a3)
+            ,mi(mpy_add       , v_mid   , u0       , a_g21   , b3)
+            -- the model at the sample: the middle, or the start
+            ,mi(lp_filter     , a_i_prev, i_mid    , a_i     , a_mid)
+            ,mi(lp_filter     , a_v_prev, v_mid    , a_v     , a_mid)
+            -- the errors against it; the current's none with the bridge off, the voltage's none
+            -- without readings
+            ,mi(a_sub_b_mpy_c , e_i     , a_i_meas , a_i_prev, a_on)
+            ,mi(a_sub_b_mpy_c , e_v     , v_meas   , a_v_prev, a_has)
+            ,mi(mpy_add       , a_int_i , e_i      , a_ki_i  , a_int_i)
+            ,mi(mpy_add       , a_int_v , e_v      , a_ki_v  , a_int_v)
+            ,mi(mpy_add       , a_du    , e_i      , a_kp_i  , a_int_i)
+            ,mi(neg_mpy_sub   , a_iload , e_v      , a_kp_v  , a_int_v)
+            -- the state a period on: two half steps with the new disturbances
+            ,mi(mpy_add       , upd     , a_u      , a_one   , a_du)
+            ,mi(lp_filter     , u1      , upd      , a_v     , a_on)
+            ,mi(mpy_add       , c3      , a_iload  , a_g12   , a2)
+            ,mi(mpy_add       , d3      , a_iload  , a_g22   , b2)
+            ,mi(mpy_add       , i_half  , u1       , a_g11   , c3)
+            ,mi(mpy_add       , v_half  , u1       , a_g21   , d3)
+            ,mi(lp_filter     , u2      , upd      , v_half  , a_on)
+            ,mi(mpy_add       , a4      , i_half   , a_phi11 , a_zero)
+            ,mi(mpy_add       , b4      , i_half   , a_phi21 , a_zero)
+            ,mi(mpy_add       , a5      , v_half   , a_phi12 , a4)
+            ,mi(mpy_add       , b5      , v_half   , a_phi22 , b4)
+            ,mi(mpy_add       , a6      , a_iload  , a_g12   , a5)
+            ,mi(mpy_add       , b6      , a_iload  , a_g22   , b5)
+            ,mi(mpy_add       , a_i     , u2       , a_g11   , a6)
+            ,mi(mpy_add       , a_v     , u2       , a_g21   , b6)
             ,mi(program_end));
     end function;
 
@@ -233,27 +258,16 @@ package body output_control_program_pkg is
              mi(lp_filter    , a_ref_1, a_v_ref , a_ref_1 , a_c_prefilter)
             ,mi(a_sub_b_mpy_c, a_i_ff , a_ref_1 , a_ref_2 , a_c_feedforward)
             ,mi(lp_filter    , a_ref_2, a_ref_1 , a_ref_2 , a_c_prefilter)
-            -- 1: the prediction, two of the observer's model steps with the reference applied
-            -- now, the slow du (the current PI's integral) and iload (the voltage's, negated);
-            -- their inputs' part the same in both
-            ,mi(mpy_add      , u_eff  , a_u_app , a_one   , a_int_i)
+            -- 1: the state where the reference computed now takes over: the observer's step has
+            -- carried its model to the next period's start; the slow iload (the voltage PI's
+            -- integral, negated) and the current reference's sum
             ,mi(neg_mpy_add  , load   , a_int_v , a_one   , a_zero)
             ,mi(mpy_add      , t1     , a_ref_2 , a_c_kpvb, a_cint_v)
             ,mi(lp_filter    , a_du_f , a_int_i , a_du_f  , a_c_alpha)
-            ,mi(mpy_add      , ci1    , u_eff   , a_g11   , a_zero)
-            ,mi(mpy_add      , cv1    , u_eff   , a_g21   , a_zero)
             ,mi(mpy_add      , t3     , load    , a_one   , t1)
             ,mi(mpy_add      , t2     , a_i_ff  , a_one   , t3)
-            ,mi(mpy_add      , ci     , load    , a_g12   , ci1)
-            ,mi(mpy_add      , cv     , load    , a_g22   , cv1)
-            ,mi(mpy_add      , p      , a_i     , a_phi11 , ci)
-            ,mi(mpy_add      , q      , a_i     , a_phi21 , cv)
-            ,mi(mpy_add      , i1     , a_v     , a_phi12 , p)
-            ,mi(mpy_add      , v1     , a_v     , a_phi22 , q)
-            ,mi(mpy_add      , p2     , i1      , a_phi11 , ci)
-            ,mi(mpy_add      , q2     , i1      , a_phi21 , cv)
-            ,mi(mpy_add      , a_i_pred, v1     , a_phi12 , p2)
-            ,mi(mpy_add      , a_v_pred, v1     , a_phi22 , q2)
+            ,mi(mpy_add      , a_i_pred, a_i    , a_one   , a_zero)
+            ,mi(mpy_add      , a_v_pred, a_v    , a_one   , a_zero)
             -- 2: the voltage's PI, the current reference with the load's current, limited;
             -- its integral held while the limit's excess and the error push the same way
             -- its integral on the estimate's error (the prediction is biased while du moves)

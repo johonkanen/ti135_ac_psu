@@ -58,6 +58,7 @@ begin
             new_out := test_out_new;
             new_out.adc_request := test_out_reference.adc_request;
             new_out.mid_request := test_out_reference.mid_request;
+            new_out.mid_at_middle := test_out_reference.mid_at_middle;
             if new_out /= test_out_reference or bus_out_new /= bus_out_reference then
                 mismatches <= mismatches + 1;
                 if mismatches < 5 then

@@ -470,7 +470,8 @@ impl Fpga {
     }
 }
 
-/// output_observer_pkg's observer_design: phi, gamma (the filter over a half period step) and the PIs' gains
+/// output_observer_pkg's observer_design: phi, gamma (the filter over half a period, the model's half step; the
+/// observer steps once a period, two of them) and the PIs' gains
 pub fn observer_coefficients(l: f64, c: f64, r: f64, current_hz: f64, voltage_hz: f64) -> [f64; 12] {
     let dt = OBSERVER_STEP;
     let zeta = 0.7;
@@ -494,8 +495,9 @@ pub fn observer_coefficients(l: f64, c: f64, r: f64, current_hz: f64, voltage_hz
     [
         phi[0][0], phi[0][1], phi[1][0], phi[1][1],
         gamma[0][0], gamma[0][1], gamma[1][0], gamma[1][1],
-        2.0 * zeta * wi * l - r, l * wi * wi * dt,
-        2.0 * zeta * wv * c, c * wv * wv * dt,
+        // the PIs step once a period: their integral gains a period's worth, two of dt
+        2.0 * zeta * wi * l - r, l * wi * wi * 2.0 * dt,
+        2.0 * zeta * wv * c, c * wv * wv * 2.0 * dt,
     ]
 }
 

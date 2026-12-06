@@ -19,16 +19,19 @@ context vunit_lib.vunit_context;
 -- The plant, hVHDL_ode's rk4: the bridge's average voltage over each switching period (1.03 of
 -- its reference less 4.2 V, as measured, within the 94 V DC link) into the two stage filter,
 -- L1 0.83 mH (0.51 ohm), C1 11 uF, the common mode filter's L2 5 uH (0.1 ohm), C2 7 uF.
--- The measurements as the FPGA has them: the inductor current's mean over the last period
--- twice a period, C1's voltage read two or three times a half period with 15 V rms of noise.
+-- The measurements as the FPGA has them: the inductor current through the sigma-delta's filter,
+-- taken at the middle of the period's longer part and the filter's delay (the output bridge's
+-- mid sample: center aligned, the period's middle or its start), C1's voltage read 8 us after
+-- the edge that starts the longer part (the synchronous conversion) with 4 V rms of noise. The
+-- observer steps once a period at the mid sample, the control after it.
 -- The output observer as the FPGA computes it (its fixed point step: the fitted lumped filter,
 -- g_observer_current_hz for the current: 1 kHz, robust to the inductor 30 % off the model's;
 -- g_observer_voltage_hz for the voltage: 100 Hz (30 Hz drifted on the board and misses load steps;
 -- slower averages the noisy readings longer), the voltage
 -- between them the model's from the measured current). board_like (the default): the bridge
--- switched (+-vdc by the duty on the sawtooth carrier) and the measured current through the
--- sigma-delta's filter, as the board; else its average voltage and the plant's current. The control at each period start from the observer's estimates, its
--- bridge reference applied from the next period.
+-- switched (+-vdc by the duty, centered on the period's middle) and the measured current through
+-- the sigma-delta's filter, as the board; else its average voltage and the plant's current. The
+-- control's bridge reference applied from the next period.
 --
 --   tune_the_loops_at_1500_hz, .._2000_hz, .._3000_hz   the step's figures for a range of the
 --                    voltage loop's bandwidths and setpoint weights, a test a current loop's
@@ -132,7 +135,13 @@ begin
             variable t : real := 0.0;
             variable obs : observer_fixed_record := init_observer_fixed;
             variable control : voltage_control_record := init_voltage_control;
-            variable u_applied, u_next, v_ref, i_sum_this, i_sum_last : real := 0.0;
+            variable u_applied, u_next, v_ref, i_sum_this, i_sum_last, i_mid : real := 0.0;
+            variable mid_position : real := 0.0;
+            -- the voltage's readings due (one a period, the last may fall in the next period)
+            variable reading_at : real_vector(0 to 1) := (0.0, 0.0);
+            variable reading_pending : boolean_vector(0 to 1) := (false, false);
+            variable slot : natural;
+            variable at_middle : boolean := false;
             variable reading_sum : fixed_number := fixed_zero;
             variable reading_count : natural := 0;
             variable readings_this_step : natural;
@@ -141,7 +150,7 @@ begin
             variable figures : figures_record := (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0, 0.0);
             variable u_previous, alternation_sum : real := 0.0;
             variable alternation_count : natural := 0;
-            constant half_steps : natural := natural(real(cycles) * 10.0e-3 / dt);
+            constant periods : natural := natural(real(cycles) * 10.0e-3 / period);
             -- the edges' figures: 5 % band of the 40 V step (2 V) for the settling, 10 .. 90 % rise
             variable edge_time, peak, last_level, error_sum, error_square_sum : real := 0.0;
             variable rising : boolean := true;
@@ -156,22 +165,33 @@ begin
                 write(ln, string'("t,v_ref,v_c1,v_c2,i_l1,v_estimate,i_estimate,i_ref,u_ref,du,iload"));
                 writeline(trace, ln);
             end if;
-            for h in 0 to half_steps - 1 loop
+            for h in 0 to periods - 1 loop
                 -- the reference: -20 V the first half of a cycle, +20 V the second
                 if (natural(t / 5.0e-3) mod 2) = 0 then v_ref := -20.0; else v_ref := 20.0; end if;
 
-                -- the plant over the half period: the bridge's voltage, its average (1.03 of the
-                -- reference less 4.2 V, as measured) or (board_like) switched: +-vdc by the duty on
-                -- the modulator's sawtooth carrier, from the period's start
+                -- the period's start: the bridge applies the reference computed in the one before,
+                -- its average (1.03 of the reference less 4.2 V, as measured) or (board_like)
+                -- switched: +vdc for the duty centered on the period's middle, else -vdc
+                u_applied  := u_next;
                 u_bridge   := realmax(-vdc, realmin(vdc, 1.03 * u_applied - 4.2));
                 duty       := 0.5 + 0.5 * u_bridge / vdc;
-                i_sum_last := i_sum_this;
+                at_middle  := duty >= 0.5;
+                -- the mid sample: the longer part's middle and the filter's delay (2.4 us)
+                if at_middle then mid_position := 0.5 + 2.4e-6 / period; else mid_position := 2.4e-6 / period; end if;
+                -- the voltage's reading 8 us after the edge that starts the longer part (it may fall
+                -- in the next period)
+                if reading_pending(0) then slot := 1; else slot := 0; end if;
+                if at_middle then
+                    reading_at(slot) := t + (0.5 - duty / 2.0) * period + 8.0e-6;
+                else
+                    reading_at(slot) := t + (0.5 + duty / 2.0) * period + 8.0e-6;
+                end if;
+                reading_pending(slot) := true;
                 i_sum_this := 0.0;
-                if h mod 3 = 0 then readings_this_step := 3; else readings_this_step := 2; end if;
-                for n in 1 to substeps loop
+                for n in 1 to 2 * substeps loop
+                    position := (real(n) - 0.5) / real(2 * substeps);
                     if board_like then
-                        position := (real((h mod 2) * substeps + n) - 0.5) / real(2 * substeps);
-                        if position < duty then u_bridge := vdc; else u_bridge := -vdc; end if;
+                        if abs(position - 0.5) < duty / 2.0 then u_bridge := vdc; else u_bridge := -vdc; end if;
                     end if;
                     rk4(t, plant, dt / real(substeps));
                     t := t + dt / real(substeps);
@@ -185,38 +205,44 @@ begin
                         i_measured := plant(0);
                     end if;
                     i_sum_this := i_sum_this + i_measured;
-                    if n mod (substeps / readings_this_step) = 0 and reading_count < max_readings then
-                        reading_sum   := reading_sum + to_fixed(plant(1) + 15.0 * gaussian);
-                        reading_count := reading_count + 1;
+                    if position <= mid_position and position + 1.0 / real(2 * substeps) > mid_position then
+                        i_mid := i_measured;
                     end if;
+                    for r in 0 to 1 loop
+                        if reading_pending(r) and t >= reading_at(r) then
+                            if reading_count < max_readings then
+                                reading_sum   := reading_sum + to_fixed(plant(1) + 4.0 * gaussian);
+                                reading_count := reading_count + 1;
+                            end if;
+                            reading_pending(r) := false;
+                        end if;
+                    end loop;
                 end loop;
-
-                -- the observer's step, with the reference the bridge applies over the next half
-                -- period (at a period start the one computed at the last start)
-                if (h + 1) mod 2 = 0 then
-                    u_applied := u_next;
+                if not board_like then
+                    i_mid := i_sum_this / real(2 * substeps);   -- the average voltage: the period's mean
                 end if;
-                obs := observer_step(obs, observer_kf, to_fixed(u_applied),
-                                     to_fixed((i_sum_this + i_sum_last) / real(2 * substeps)),
-                                     readings_mean(reading_sum, reading_count, obs));
+
+                -- the observer's step at the mid sample, with the reference the bridge applies this
+                -- period; its readings since the last
+                obs := observer_step(obs, observer_kf, to_fixed(u_applied), to_fixed(i_mid),
+                                     readings_mean(reading_sum, reading_count, obs), true, at_middle,
+                                     reading_count > 0);
                 reading_sum   := fixed_zero;
                 reading_count := 0;
                 obs_real := to_real(obs);
 
-                -- a period start: the control from the estimates, its reference for the next period
-                if (h + 1) mod 2 = 0 then
-                    control := voltage_control_step(control, d, observer_k, v_ref, obs_real.i, obs_real.v,
-                                                    obs_real.integral_i, -obs_real.integral_v, u_applied);
-                    -- the reference's change a period on, where it should be steady
-                    if t > 10.0e-3 and (natural(t / 1.0e-3) mod 5) >= 3 then
-                        alternation_sum := alternation_sum + (control.u_ref - u_previous)**2;
-                        alternation_count := alternation_count + 1;
-                    end if;
-                    u_previous := control.u_ref;
-                    u_next := control.u_ref;
-                    if control.current_limited or control.voltage_limited or control.bridge_limited then
-                        figures.limited_steps := figures.limited_steps + 1;
-                    end if;
+                -- the control from the estimates, its reference for the next period
+                control := voltage_control_step(control, d, observer_k, v_ref, obs_real.i, obs_real.v,
+                                                obs_real.integral_i, -obs_real.integral_v, u_applied);
+                -- the reference's change a period on, where it should be steady
+                if t > 10.0e-3 and (natural(t / 1.0e-3) mod 5) >= 3 then
+                    alternation_sum := alternation_sum + (control.u_ref - u_previous)**2;
+                    alternation_count := alternation_count + 1;
+                end if;
+                u_previous := control.u_ref;
+                u_next := control.u_ref;
+                if control.current_limited or control.voltage_limited or control.bridge_limited then
+                    figures.limited_steps := figures.limited_steps + 1;
                 end if;
 
                 -- the figures, after the first cycle: each edge's rise, overshoot, settling
@@ -246,7 +272,7 @@ begin
                         error_square_sum := error_square_sum + (plant(1) - v_ref)**2;
                     end if;
                     -- the inductor current's mean over the last period: the switching ripple off
-                    figures.i_peak := realmax(figures.i_peak, abs((i_sum_this + i_sum_last) / real(2 * substeps)));
+                    figures.i_peak := realmax(figures.i_peak, abs(i_sum_this / real(2 * substeps)));
                 end if;
 
                 if write_trace then

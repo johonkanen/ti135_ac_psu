@@ -59,6 +59,7 @@ architecture rtl of full_bridge is
     signal requesting   : boolean := false;
     signal mid_at       : dhb_count := 0;
     signal mid_requesting : boolean := false;
+    signal at_middle    : boolean := true;
 
     -- dhb_deadtime's ports (u_deadtime)
     signal deadtime_in  : dhb_deadtime_in_record := dhb_deadtime_in_init;
@@ -90,6 +91,7 @@ begin
     bridge_out.period_start         <= carrier_out.period_start;
     bridge_out.adc_request          <= requesting;
     bridge_out.mid_request          <= mid_requesting;
+    bridge_out.mid_at_middle        <= at_middle;
 
     -- the request's count in each period, from the times the carrier took at its start (the modulator's next
     -- ones come only near its end)
@@ -103,9 +105,11 @@ begin
                 if switch_times.leg1_off - switch_times.leg1_on >= switch_times.period / 2 then
                     at  := switch_times.leg1_on + g_adc_request_counts;
                     mid := switch_times.period / 2 + g_mid_delay_counts;
+                    at_middle <= true;
                 else
                     at  := switch_times.leg1_off + g_adc_request_counts;
                     mid := g_mid_delay_counts;
+                    at_middle <= false;
                 end if;
                 if at >= switch_times.period then
                     at := switch_times.period - 1;

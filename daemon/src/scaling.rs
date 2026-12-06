@@ -71,7 +71,7 @@ const SCALER: [(u32, &str, f64); 9] = [
     (fpga::SCALER_PRI_VDC_IN, "pri 1 vdc_in", 1.0),
     (fpga::SCALER_SDM_IAC_OUT, "sdm iac_out", 1.0),
     (fpga::SCALER_SDM_I_DAB, "sdm i_dab", 1.0),
-    (fpga::SCALER_IAC_OUT_SAMPLED, "iac_out sampled", 1.0),
+    (fpga::SCALER_IAC_OUT_SAMPLED, "sdm iac_out mid", 1.0), // the mid sample (scaler_channels_pkg)
     (fpga::SCALER_IAC_IN_MEAN, "sdm iac_in mean", -1.0),
     (fpga::SCALER_PRI_VFILT_IN, "pri 3 vfilt_in", 1.0),
     (fpga::SCALER_PRI_VAC_IN, "pri 0 vac_in", 1.0),

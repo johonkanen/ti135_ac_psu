@@ -25,6 +25,7 @@ package full_bridge_pkg is
         sample       : boolean;   -- its start and middle
         adc_request  : boolean;   -- a set time after the edge that starts the longer of the period's two parts
         mid_request  : boolean;   -- the longer part's middle, a set time on (the current filter's delay)
+        mid_at_middle : boolean;  -- this period's mid request at the period's middle (else its start)
     end record;
 
 end package full_bridge_pkg;

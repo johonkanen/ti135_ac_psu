@@ -12,8 +12,8 @@ package scaler_channels_pkg is
     constant scaled_vdc_in          : natural := 2;   -- the primary DC link
     constant scaled_iac_out         : natural := 3;   -- the output current, filtered
     constant scaled_i_dab           : natural := 4;   -- the DHB's current, filtered
-    constant scaled_iac_out_sampled : natural := 5;   -- the output current's period mean at the
-                                                      -- modulator's pulses
+    constant scaled_iac_out_sampled : natural := 5;   -- the output current at the output bridge's
+                                                      -- mid sample (once a period, its average)
     constant scaled_iac_in          : natural := 6;   -- the input current's period mean
     constant scaled_vfilt_in        : natural := 7;   -- the input filter's capacitor
     constant scaled_vac_in          : natural := 8;   -- the input's voltage
@@ -26,7 +26,7 @@ package scaler_channels_pkg is
         scaled_vdc_in          => 9,    -- pri mux 1
         scaled_iac_out         => 17,   -- sdm 1
         scaled_i_dab           => 18,   -- sdm 2
-        scaled_iac_out_sampled => 23,   -- sdm 1's sampled period mean
+        scaled_iac_out_sampled => 28,   -- sdm 1 at the mid sample
         scaled_iac_in          => 19,   -- sdm 0's period mean
         scaled_vfilt_in        => 11,   -- pri mux 3
         scaled_vac_in          => 8);   -- pri mux 0

@@ -73,6 +73,7 @@ begin
 
     driver_out <= (leg1 => bridge_out.leg1, leg2 => bridge_out.leg2,
                    sample => sample, adc_request => adc_request, mid_request => mid_request,
+                   mid_at_middle => bridge_out.mid_at_middle or not enable,
                    period_start => bridge_out.period_start, running => enable, armed => armed,
                    active => armed or running, run_state => running, closed_loop => closed_loop,
                    ramping_down => ramping_down, applied_reference => applied_r,

@@ -7,17 +7,18 @@ library ieee;
 
 -- The output voltage's control, cascaded, as functions in real numbers (for designing and
 -- tuning, output_voltage_control_tb; output_control_processor's program follows them, its
--- testbench checks it against them): once a switching period, at its start, from the output
--- observer's estimates.
+-- testbench checks it against them): once a switching period, right after the output observer's
+-- step, from its estimates (the filter at the next period's start).
 --
 --   0  the reference processed before the voltage PI: a prefilter, two first order low passes
 --      in series (critically damped, prefilter_alpha each a period; alpha 1: none), the second's
 --      output v_ref' the PI's reference; its slope fed forward as the capacitor's current,
 --      C dv_ref'/dt (feedforward = C alpha / period, on the second stage's input less its
 --      output): the step's current comes from the reference, not from the PI's error
---   1  the prediction: the bridge applies the reference computed now from the next period on,
---      so the filter's state a period ahead from the observer's model, with the reference it
---      applies now (u_applied), the observer's slow du and iload
+--   1  the prediction: the bridge applies the reference computed now from the next period on;
+--      the observer's step (once a period, at the current's sample) has carried its model to
+--      the next period's start with the reference applied now, so its estimate is the state
+--      there (i_predicted, v_predicted: the estimate; k and u_applied are not used)
 --   2  the voltage PI: v_ref' - v -> the capacitor current; with the load current and the
 --      feedforward, the inductor current reference, limited to +-i_max (the current limit)
 --   3  the current PI: i_ref - i -> the inductor voltage reference, limited to +-vl_max
@@ -145,14 +146,10 @@ package body output_voltage_control_pkg is
         retval.reference_2   := state.reference_2 + d.prefilter_alpha * (retval.reference_1 - state.reference_2);
         reference := retval.reference_2;
 
-        -- 1: a period ahead, two of the observer's half period steps without corrections
+        -- 1: the state where the reference computed now takes over, the next period's start: the
+        -- observer's step has carried its model there
         i := i_est;
         v := v_est;
-        for n in 1 to 2 loop
-            i_next := k.phi11 * i + k.phi12 * v + k.gamma11 * (u_applied + du_slow) + k.gamma12 * iload_slow;
-            v      := k.phi21 * i + k.phi22 * v + k.gamma21 * (u_applied + du_slow) + k.gamma22 * iload_slow;
-            i      := i_next;
-        end loop;
         retval.i_predicted := i;
         retval.v_predicted := v;
 
