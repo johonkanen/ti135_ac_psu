@@ -32,8 +32,14 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
 
 ## Open issues
 
-1. **Corrupted application image** (BRINGUP.md step 8, last case) not yet tested: needs a power cycle afterwards
-   (the FPGA loads no other image after a failed load until powered off).
+1. (tested 2026-12-06) **Corrupted application image** (BRINGUP.md step 8, last case): the application
+   partition's first 4 kB zeroed, a reload into it from the application image (5173227). The FPGA retried and
+   loaded the golden image by itself with its error flag (register 801) set, the card back on its network 86 s
+   after the reload; psud: "the FPGA application image failed to load: running the golden image", the image
+   marked failed, GET /update `"fell_back": true`. The good image uploaded then was written but not loaded
+   (psud: "power cycle"); a reload into it asked for by hand came back to the golden image within about 10 s,
+   without retries: after a failed load the FPGA takes only the golden image until a power cycle, as psud
+   assumes. After the power cycle the golden image switched to the restored image (83) and it was confirmed.
 2. **ISOADA inputs read 0 V**: the power board's isolated amplifiers are not powered (or J3 not connected).
    Expected about mid-scale when they are.
 3. **No rail monitors**: R1301-R1305 are not fitted on this board (no footprints), mux X1/X2/X3/X5 float.
@@ -70,7 +76,8 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    for by it in a row went to the application image, and the golden image is the fixed build's. A power cycle
    the same evening: the fixed golden image started, asked once, and the application image loaded. psud's guard
    against asking twice stays.
-10. **DDR at 800 Mbps (DDR_FREQ 200) does not run**: U-Boot crashed in a TFTP download. Not looked into.
+10. (not a fault) **DDR at 800 Mbps (DDR_FREQ 200) does not run**: 1600 Mbps is the slowest speed the hard DDR
+   controller supports (the user, 2026-12-06); the card runs 3200.
 12. (found and fixed 2026-12-06) **The card hung after a reboot on the application image**, until a power cycle:
    no start logged, no fallback. Cause: the measurement log's ring writer (since abb2bc2) kept writing its 4 MB
    ring at 0x3f400000 through the SoC's reset, into memory that U-Boot takes for itself at the next start (it
