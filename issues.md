@@ -125,6 +125,14 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    userspace stuck (pings answered, psud and SSH not) until a power cycle; at 120 V nothing of the kind in about
    40 bursts and runs. The aux supply is fed from the DC link, which sags under the DHB through the precharge
    resistor.
+20. **Q7 is on a flywire** (2026-12-06): the baseboard's fix from the Ti60 card, its wires moved to this card's
+   connectors the same way: the output bridge's leg 2 high side (Q7) comes from the face panel header's T_DO pin
+   (the card's t_do net, J5 pin 2, GPIOL_26), and the touch controller's data out arrives on the header's T_IRQ
+   pin (t_irq, J5 pin 1, GPIOR_129). Builds before the commit after 096f7aa drove Q7 on J3 pin 37 (not the gate
+   driver's on this baseboard) and read the flywire's pin as the touch data: Q7 was left floating, and the first
+   output bridge test (100 ms, 0 V then 10 V open loop) switched leg 2's low side alone. Fixed: Q7 out on
+   GPIOL_26, J3 pin 37 held low, the touch data in on GPIOR_129 (gen_peri.py, tz100_soc_top.vhd,
+   check_card_pins.py).
 
 ## Bench setup (differs from the board repo's notes)
 

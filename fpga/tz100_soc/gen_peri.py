@@ -214,7 +214,7 @@ PSU_PINS = [
     ("pwm_g4_iso",               "GPIOT_P_19",  "out"),     # grid_inu_leg2_low
     ("pwm_q5",                   "GPIOT_P_00",  "out"),     # output_inu_leg1_hi
     ("pwm_q6",                   "GPIOT_N_25",  "out"),     # output_inu_leg1_low
-    ("pwm_q7",                   "GPIOT_P_01",  "out"),     # output_inu_leg2_hi
+    ("pwm_q7",                   "GPIOT_P_01",  "out"),     # held low: Q7 is on the flywire (below)
     ("pwm_q8",                   "GPIOT_N_23",  "out"),     # output_inu_leg2_low
     ("dab_pwm_pri_hi_iso",       "GPIOT_P_02",  "out"),     # dab_primary_hi
     ("dab_pwm_pri_lo_iso",       "GPIOT_P_17",  "out"),     # dab_primary_low
@@ -255,7 +255,13 @@ PSU_PINS = [
     ("t_cs_n",                   "GPIOL_34",    "out"),     # touch_cs
     ("t_clk",                    "GPIOR_131",   "out"),     # touch_clk
     ("t_din",                    "GPIOR_132",   "out"),     # touch_din
-    ("t_do",                     "GPIOL_26",    "in"),      # touch_dout
+    # the baseboard's fix, carried over from the Ti60 card wire for wire: Q7 (output_inu_leg2_hi) on a flywire
+    # from the face panel header's T_DO pin to the gate driver, so the touch controller's data out comes back on
+    # the header's T_IRQ pin (ti60_ac_inout_psu's gen_peri.py: GPIOR_21 and GPIOR_22 there). The pad on J3 pin 37
+    # is held low: on the Ti60 it was left undriven, its translator holding J11 pin 37 high, and Q7 worked through
+    # the flywire, so that trace does not reach the gate driver (low keeps Q7 off if it ever did).
+    ("pwm_q7_flywire",           "GPIOL_26",    "out"),     # output_inu_leg2_hi (the card's t_do net, J5 pin 2)
+    ("t_irq",                    "GPIOR_129",   "in"),      # touch_dout (J5 pin 1)
 ]
 for name, pad, direction in PSU_PINS:
     standard = HVIO if pad.startswith(("GPIOL", "GPIOR")) else HSIO

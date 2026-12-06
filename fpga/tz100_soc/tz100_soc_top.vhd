@@ -251,7 +251,7 @@ entity tz100_soc_top is
         pwm_g4_iso                         : out std_logic;
         pwm_q5                             : out std_logic;
         pwm_q6                             : out std_logic;
-        pwm_q7                             : out std_logic;
+        pwm_q7                             : out std_logic;   -- held low: Q7 is on pwm_q7_flywire
         pwm_q8                             : out std_logic;
         dab_pwm_pri_hi_iso                 : out std_logic;
         dab_pwm_pri_lo_iso                 : out std_logic;
@@ -292,7 +292,10 @@ entity tz100_soc_top is
         t_cs_n                             : out std_logic;
         t_clk                              : out std_logic;
         t_din                              : out std_logic;
-        t_do                               : in  std_logic;
+        -- the baseboard's flywire (gen_peri.py): Q7 out on the face panel header's T_DO pin, the touch data
+        -- in on its T_IRQ pin
+        pwm_q7_flywire                     : out std_logic;
+        t_irq                              : in  std_logic;
         -- internal reconfiguration (remote update, in psu_core); its clock is the oscillator's, enabled here
         osc_ena                            : out std_logic;
         cfg_CBSEL                          : out std_logic_vector(1 downto 0);
@@ -1075,7 +1078,8 @@ begin
     dab_pwm_lo_sec     <= pins_out.dhb_secondary.low;
     pwm_q5     <= pins_out.output_leg1.high;
     pwm_q6     <= pins_out.output_leg1.low;
-    pwm_q7     <= pins_out.output_leg2.high;
+    pwm_q7         <= '0';                           -- J3 pin 37: not Q7's on this baseboard
+    pwm_q7_flywire <= pins_out.output_leg2.high;     -- Q7 through the flywire
     pwm_q8     <= pins_out.output_leg2.low;
     pwm_g1_iso <= pins_out.input_leg1.high;
     pwm_g2_iso <= pins_out.input_leg1.low;
@@ -1101,7 +1105,7 @@ begin
     t_cs_n      <= pins_out.touch_cs;
     t_clk       <= pins_out.touch_clk;
     t_din       <= pins_out.touch_din;
-    pins_in.touch_dout <= t_do;
+    pins_in.touch_dout <= t_irq;   -- the touch data out on the header's T_IRQ pin (the flywire)
 
     -- the SoC's reset requests and its system reset across to the memory port's clock, with that port's reset
     io_asyncReset <= soc_reset_request;

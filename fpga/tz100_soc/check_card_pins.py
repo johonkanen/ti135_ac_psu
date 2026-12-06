@@ -93,8 +93,10 @@ def main():
     table = source[source.index("PSU_PINS = ["):]
     pins = re.findall(r'\("(\w+)",\s*"(\w+)",\s*"(in|out)"\)', table[:table.index("\n]\n")])
     problems = 0
+    # the baseboard's flywire (gen_peri.py): Q7 on the card's t_do net
+    flywires = {"pwm_q7_flywire": "t_do"}
     for name, pad, _ in pins:
-        net = card_nets.get(name)
+        net = card_nets.get(flywires.get(name, name))
         card_ball = ball_of(net) if net else None
         pad_ball = ball_of_pad(pad)
         ok = card_ball is not None and card_ball == pad_ball
