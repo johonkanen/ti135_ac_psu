@@ -75,7 +75,9 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    golden image fda392d after a bundle's install): nothing ran after it, no fallback to the golden image in 27
    minutes, the card silent on the network until a power cycle. After the power cycle the same image started and
    was confirmed. So the FPGA stopped in the reconfiguration itself or before the new image's logic (and its
-   fallback timer) ran; issue 11's fix did not cover it. Once in about thirty reloads since 2026-12-05. A card
+   fallback timer) ran; issue 11's fix did not cover it. psud's log on /data has 33 reloads asked for (4 of them
+   came back to the golden image: the broken builds 521d5a0 and the first try of abb2bc2's address mix-up), this
+   the only one that hung. A card
    nobody can power-cycle would stay down: worth knowing before cards leave the bench.
 13. **The card off the network for about two minutes** (2026-12-06, build 20737c1, right after a stream check): no
    restart, no link-down in the kernel's log, 47 TCP retransmissions; it came back by itself.
