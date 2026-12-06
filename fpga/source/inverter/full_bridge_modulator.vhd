@@ -51,8 +51,8 @@ begin
             end if;
             if dsp_out.ready_with_1 = '1' then
                 -- 20 fractional bits off: whole counts
-                modulator_out.switch_times     <= (period => modulator_in.period,
-                                     leg1_off => to_integer(shift_right(dsp_out.result, fixed_radix)(16 downto 0)));
+                modulator_out.switch_times     <= centered(modulator_in.period,
+                                                           to_integer(shift_right(dsp_out.result, fixed_radix)(16 downto 0)));
                 modulator_out.modulation_ready <= true;
             end if;
         end if;

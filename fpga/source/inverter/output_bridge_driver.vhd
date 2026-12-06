@@ -132,8 +132,9 @@ begin
             if timer_count = 0 or timer_count = period / 2 then
                 timer_sample <= true;
             end if;
-            timer_request <= timer_count = adc_request_counts;
-            timer_mid     <= timer_count = period / 4 + mid_delay_counts;   -- as at a duty of 0.5
+            -- as the bridge at a duty of 0.5: leg 1 high from a quarter period, the middle at half
+            timer_request <= timer_count = period / 4 + adc_request_counts;
+            timer_mid     <= timer_count = period / 2 + mid_delay_counts;
         end if;
     end process;
 

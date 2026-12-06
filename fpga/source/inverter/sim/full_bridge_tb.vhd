@@ -12,10 +12,11 @@ context vunit_lib.vunit_context;
 
 -- full_bridge (its modulator, carrier and dead time joined) at 125 MHz, 22 kHz (5682 counts),
 -- 13 counts (104 ns) of dead time; and the modulator alone against get_switch_times:
--- leg 1's high side duty * period less the dead time, leg 2 its complement, the dead times, a
--- duty change only at a period start, the duty's limits, disable, never both switches of a leg;
--- the ADC request 625 clocks after the edge that starts the period's longer part, the mid request
--- at that part's middle and 300 clocks.
+-- leg 1's high side duty * period less the dead time, centered on the period's middle, leg 2 its
+-- complement, the dead times, a duty change only at a period start, the duty's limits, disable,
+-- never both switches of a leg; the ADC request 625 clocks after the edge that starts the
+-- period's longer part, the mid request at that part's middle (the period's middle or start) and
+-- 300 clocks.
 entity full_bridge_tb is
   generic (runner_cfg : string);
 end;
@@ -126,12 +127,26 @@ begin
                 check_equal(both_on, 0, "clocks with both switches of a leg on");
 
             elsif run("the_adc_request") then
-                -- a duty of 0.7: the longer part from the period start, the request 625 clocks after it;
-                -- 0.3: from leg 1's falling edge (0.3 of the period)
+                -- a duty of 0.7: the longer part leg 1's high, from leg1_on, its middle the period's; 0.3:
+                -- leg 2's, from leg1_off, its middle the period's start
                 for d in 0 to 1 loop
                     if d = 0 then duty <= to_fixed(0.7); else duty <= to_fixed(0.3); end if;
                     enable <= true;
                     wait for 3 * period * clock_period;
+                    -- centered: leg 1's high side on at leg1_on and the dead time from the period's start
+                    wait until rising_edge(clock) and period_start;
+                    clks := 0;
+                    while leg1.high = '0' loop
+                        wait until rising_edge(clock);
+                        clks := clks + 1;
+                    end loop;
+                    if d = 0 then
+                        check(abs(clks - (get_switch_times(period, to_fixed(0.7)).leg1_on + deadtime)) <= 2,
+                              "0.7: leg 1 high from leg1_on: " & integer'image(clks));
+                    else
+                        check(abs(clks - (get_switch_times(period, to_fixed(0.3)).leg1_on + deadtime)) <= 2,
+                              "0.3: leg 1 high from leg1_on: " & integer'image(clks));
+                    end if;
                     for n in 1 to 3 loop
                         wait until rising_edge(clock) and period_start;
                         clks := 0;
@@ -145,14 +160,14 @@ begin
                             exit when clks > period;
                         end loop;
                         if d = 0 then
-                            check_equal(width, 625, "0.7: the request 625 clocks after the period start");
-                            check_equal(to_next, integer(real(period) * 0.7 - 0.5) / 2 + 300,
-                                        "0.7: the mid request at the middle of leg 1's high and 300 clocks");
+                            check_equal(width, get_switch_times(period, to_fixed(0.7)).leg1_on + 625,
+                                        "0.7: the request 625 clocks after leg1_on");
+                            check_equal(to_next, period / 2 + 300,
+                                        "0.7: the mid request at the period's middle and 300 clocks");
                         else
-                            check_equal(width, integer(real(period) * 0.3 - 0.5) + 625,
-                                        "0.3: the request 625 clocks after leg 1's off count");
-                            check_equal(to_next, (period + integer(real(period) * 0.3 - 0.5)) / 2 + 300,
-                                        "0.3: the mid request at the middle of leg 2's high and 300 clocks");
+                            check_equal(width, get_switch_times(period, to_fixed(0.3)).leg1_off + 625,
+                                        "0.3: the request 625 clocks after leg1_off");
+                            check_equal(to_next, 300, "0.3: the mid request at the period's start and 300 clocks");
                         end if;
                     end loop;
                     enable <= false;

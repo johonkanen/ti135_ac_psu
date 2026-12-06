@@ -12,9 +12,10 @@ library ieee;
 -- The output bridge, complementary (bipolar) modulation of a full bridge: the modulator
 -- (full_bridge_modulator: the switch times from the duty), the carrier (bridge_carrier:
 -- the times onto the count) and the dead time (dhb_deadtime) joined, as the DHB's
--- (dhb_bridge). Leg 1's high side on for duty of each period, leg 2 the complement: the
--- bridge's output averages (2 * duty - 1) * Vdc, 0.5 gives 0, 1.0 +Vdc, 0.0 -Vdc. A duty is
--- taken g_request_clocks (8) before a period starts and holds the whole period.
+-- (dhb_bridge). Leg 1's high side on for duty of each period centered on its middle, leg 2 the
+-- complement centered on its start (full_bridge_modulator_pkg): the bridge's output averages
+-- (2 * duty - 1) * Vdc, 0.5 gives 0, 1.0 +Vdc, 0.0 -Vdc. A duty is taken g_request_clocks (8)
+-- before a period starts and holds the whole period.
 --
 --   in   enable    - false: the carrier held at 0, all four gates off
 --   in   period    - carrier period in clock counts (at least 16)
@@ -23,14 +24,15 @@ library ieee;
 --   out  leg1, leg2  the gates
 --   out  period_start - each period's start; sample - its start and middle
 --   out  adc_request  - g_adc_request_counts after the edge that starts the longer of the
---                       period's two parts (leg 1 high from the start to leg1_off, leg 2 high from
---                       there to the end): at the start with a duty of 0.5 or more, else at
---                       leg1_off. A measurement taken a set time after it sees no edge of this
---                       bridge for at least a quarter period less that time.
---   out  mid_request  - the middle of that longer part, g_mid_delay_counts on: the inductor
---                       current there is the period's average (edge aligned, steady), and a
---                       filtered current taken the filter's delay later sees it, a quarter period
---                       at least from the edges.
+--                       period's two parts (leg 1 high from leg1_on to leg1_off, leg 2 high from
+--                       there across the period's end to leg1_on): leg1_on with a duty of 0.5 or
+--                       more, else leg1_off. A measurement taken a set time after it sees no edge
+--                       of this bridge for at least a quarter period less that time.
+--   out  mid_request  - the middle of that longer part, g_mid_delay_counts on: the period's
+--                       middle with a duty of 0.5 or more, else its start (the middle of leg 2's
+--                       part across the period's end). The inductor current there is the period's
+--                       average (centered, steady), and a filtered current taken the filter's
+--                       delay later sees it, a quarter period at least from the edges.
 entity full_bridge is
     generic(
         g_adc_request_counts : natural := 625;  -- 5 us at 125 MHz
@@ -98,12 +100,12 @@ begin
             requesting     <= false;
             mid_requesting <= false;
             if carrier_out.period_start then
-                if switch_times.leg1_off >= switch_times.period / 2 then
-                    at  := g_adc_request_counts;
-                    mid := switch_times.leg1_off / 2 + g_mid_delay_counts;
+                if switch_times.leg1_off - switch_times.leg1_on >= switch_times.period / 2 then
+                    at  := switch_times.leg1_on + g_adc_request_counts;
+                    mid := switch_times.period / 2 + g_mid_delay_counts;
                 else
                     at  := switch_times.leg1_off + g_adc_request_counts;
-                    mid := (switch_times.period + switch_times.leg1_off) / 2 + g_mid_delay_counts;
+                    mid := g_mid_delay_counts;
                 end if;
                 if at >= switch_times.period then
                     at := switch_times.period - 1;
