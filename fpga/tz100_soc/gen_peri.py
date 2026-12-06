@@ -266,8 +266,10 @@ for name, pad, direction in PSU_PINS:
 
 # ---- internal reconfiguration (remote update, fpga/psu/remote_update): the FPGA reloads itself from image
 # CBSEL of the flash (golden at 0, application at 0x800000, make_images.py). Its clock at most 100 MHz: the
-# high precision oscillator at 10 MHz (its ENA held high by the top level). On a failed image the FPGA retries
-# REMOTE_UPDATE_RETRIES times, then loads the golden image with cfg_ERROR set.
+# high precision oscillator at 10 MHz (its ENA held high by the top level). On a failed image the FPGA retries, then
+# loads the golden image with cfg_ERROR set: the Ti135 tries 6 times, up to 41 s (AN 010 v2.5; the retry count the
+# Interface Designer keeps applies to the Ti165, Ti240 and Ti375 only). If the golden image then fails too, the FPGA
+# stops until CRESET or a power cycle (AN 010's flow chart): issues.md 12.
 d.create_block("osc", block_type="OSC")
 d.assign_resource("osc", "OSC_0", block_type="OSC")
 d.set_property("osc", {"FREQ": "10", "CLKOUT_PIN": "cfg_clk", "ENA_PIN": "osc_ena"}, block_type="OSC")

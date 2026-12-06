@@ -219,7 +219,9 @@ xml = f"""<?xml version="1.0" encoding="UTF-8"?>
         <efx:param name="mode" value="active" value_type="e_option" />
         <efx:param name="width" value="4" value_type="e_option" />
         <efx:param name="enable_roms" value="smart" value_type="e_option" />
-        <efx:param name="spi_low_power_mode" value="on" value_type="e_bool" />
+        <!-- the flash left awake after configuration: an image whose processor does not start never wakes it,
+             and its fallback timer's reload to the golden image then cannot read the flash (issues.md 12) -->
+        <efx:param name="spi_low_power_mode" value="off" value_type="e_bool" />
         <efx:param name="io_weak_pullup" value="on" value_type="e_bool" />
         <efx:param name="oscillator_clock_divider" value="DIV8" value_type="e_option" />
         <efx:param name="bitstream_compression" value="on" value_type="e_bool" />
