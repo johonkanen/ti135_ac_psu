@@ -63,7 +63,7 @@ const DEFAULTS: [(&str, &str, f64, f64); 24] = [
 /// supply, the pages show it turned (as the Ti60's firmware and pages had it).
 const SCALER: [(u32, &str, f64); 9] = [
     (fpga::SCALER_SEC_VDC_OUT, "sec 0 vdc_out", 1.0),
-    (fpga::SCALER_SEC_VFILT_OUT, "sec 2 vfilt_out", 1.0),
+    (fpga::SCALER_SEC_VFILT_OUT, "vfilt_out sync", 1.0), // the synchronous conversion (scaler_channels_pkg)
     (fpga::SCALER_PRI_VDC_IN, "pri 1 vdc_in", 1.0),
     (fpga::SCALER_SDM_IAC_OUT, "sdm iac_out", 1.0),
     (fpga::SCALER_SDM_I_DAB, "sdm i_dab", 1.0),

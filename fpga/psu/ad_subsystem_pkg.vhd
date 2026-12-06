@@ -56,9 +56,10 @@ package ad_subsystem_pkg is
 
     -- Every measurement for the scaler, raw counts, synchronous to clock: 0..7 the sec mux positions, 8..15 the pri
     -- ones (0..16383), 16..18 the sigma-delta results (signed, filtered at 20 MHz), 19..21 their means over a
-    -- switching period, 22..24 those means taken at sdm_sample's pulses, 25 the midpoint sampler's; each with a
-    -- strobe the clock a new value is there
-    constant ad_measurements : natural := 26;
+    -- switching period, 22..24 those means taken at sdm_sample's pulses, 25 the midpoint sampler's, 26 the sec
+    -- ADC's synchronous conversion (vfilt_out, 8 us after the output bridge's edge); each with a strobe the clock a
+    -- new value is there
+    constant ad_measurements : natural := 27;
     type ad_measurements_record is record
         values : fixed_array(0 to ad_measurements - 1);
         ready  : std_logic_vector(0 to ad_measurements - 1);

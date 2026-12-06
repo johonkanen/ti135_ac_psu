@@ -50,6 +50,7 @@ architecture rtl of ad_subsystem is
     signal sec_pos, pri_pos       : scope_sample_array(0 to 7);
     signal sdm_res, sdm_mean      : scope_sample_array(0 to 2);
     signal sec_sync               : scope_sample;
+    signal sec_sync_new           : boolean;
     signal sdm_strm               : scope_sample_array(0 to 2);
     signal sdm_samp               : scope_sample_array(0 to 2);
     signal sdm_sampled_ready      : boolean;
@@ -138,6 +139,7 @@ begin
     sdm_res <= sdm_adc_out.results;
     sdm_strm <= sdm_adc_out.stream;
     sec_sync <= sec_adc_out.sync_result;
+    sec_sync_new <= sec_adc_out.sync_is_new;
     sdm_mean <= sdm_adc_out.means;
     sdm_new <= sdm_adc_out.is_new;
     sdm_samp <= sdm_adc_out.sampled;
@@ -159,6 +161,9 @@ begin
     -- 25: the output current's midpoint samples (twice a period)
     measurements.values(25)       <= resize(signed(sdm_mid), 32);
     measurements.ready(25) <= '1' when sdm_mid_ready else '0';
+    -- 26: vfilt_out converted 8 us after the output bridge's edge, once a period
+    measurements.values(26)       <= resize(signed('0' & sec_sync), 32);
+    measurements.ready(26) <= '1' when sec_sync_new else '0';
 
     -- the values_out for the scaler: the ADC counts as they are (unsigned 0..16383), the
     -- sigma-delta results sign extended; a strobe for the position a result is new for, all
