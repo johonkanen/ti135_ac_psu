@@ -1,7 +1,7 @@
 # FPGA modules: plan for the next agent
 
 Written 2026-12-05 for a fresh Claude agent that continues the FPGA module work. Read this file whole first, then
-`PLAN.md` ("The FPGA's structure"), `next.md` and `issues.md`. Do the tasks in order; each is a commit of its own.
+`PLAN.md`, `next.md` and `issues.md`. Do the tasks in order; each is a commit of its own.
 
 To start the agent: *"Read MODULES_PLAN.md in ~/dev/tz100_ac_psu and do task 1. Follow its rules. Stop at the
 end of the task and report."* Give it one task at a time; task 5 is a design proposal only.
@@ -105,7 +105,7 @@ Clocks: the PSU logic runs at 125 MHz (`io_tseClk`), the DDR port and its interc
 
 ## Task 1: bursts in the memory access
 
-(Done 2026-12-05, commit 38981a5: PLAN.md, "Blocks in the memory access".)
+(Done 2026-12-05, commit 38981a5; its record in `git show 222ef6f:PLAN.md`, "Blocks in the memory access".)
 
 `axi_master` moves one 32-bit word per request (one beat, two clock crossings: ~0.2 µs a word). Add block
 transfers so a module can read or write many words at the port's speed.
@@ -126,7 +126,7 @@ transfers so a module can read or write many words at the port's speed.
 
 ## Task 2: the measurement log in DDR
 
-(Done 2026-12-05, commits abb2bc2 and 5575510: PLAN.md, "The measurement log". The log comes at 25 MB/s, so the
+(Done 2026-12-05, commits abb2bc2 and 5575510; `git show 222ef6f:PLAN.md`, "The measurement log". The log comes at 25 MB/s, so the
 4 MB ring holds 0.17 s; a longer history needs a larger ring or fewer records, the user's choice.)
 
 The user asked whether the FPGA buffers the measurements to DDR. The scope does (the selected channels at the
@@ -155,7 +155,7 @@ read history without a capture.
 
 ## Task 3: `axi_stream_pkg`
 
-(Done 2026-12-05, commits 521d5a0 and 7e307dc: PLAN.md, "axi_stream_pkg".)
+(Done 2026-12-05, commits 521d5a0 and 7e307dc; `git show 222ef6f:PLAN.md`, "axi_stream_pkg".)
 
 Our AXI streams are written out by hand in each module (`tx_tso_segmenter`, `tx_checksum_inserter`,
 `eth_tx_path`; `eth_stream_pkg` has only a record).
@@ -172,6 +172,10 @@ Our AXI streams are written out by hand in each module (`tx_tso_segmenter`, `tx_
 
 ## Task 4: the module bodies on their records
 
+(Done 2026-12-06, commits 82ba67d to 20737c1, checked on the card with build 20737c1. Left with their glue on
+purpose: async_fifo, input_boost_control's outputs, ad_subsystem's scope and pins outputs. Build 6c7d255 could not
+stop its fallback timer: a port's field as an instance's actual, see PLAN.md's rules.)
+
 Each converted module keeps its old port names as internal signals glued to the record fields at the top of its
 architecture ("-- the ports' records by the names used here"). Remove the glue: the body uses the fields. One
 module or a few related ones per commit, testbenches after each, an Efinity build and a card check at the end of
@@ -180,7 +184,8 @@ the task. Keep behaviour identical; this is renaming only. Start with the small 
 
 ## Task 5: the overlaps in driving the power stage (proposal only)
 
-(Proposal written 2026-12-05: PLAN.md, "The overlaps in driving the power stage". Waiting for the user's review.)
+(Proposal in PLAN.md, section 2. The user decided on 2026-12-06 that the precharge margin is in volts; the rest
+waits for the user's review.)
 
 `PLAN.md` lists what is left from the conversion of the Ti60 design: the bridges' drivers apart from their
 tests (`dhb_test`, `output_bridge_test`), the sequencer using the drivers' records instead of their registers'
@@ -193,5 +198,5 @@ the bench work with the agent.
 ## When a task is done
 
 Report to the user: what was built, the test and build results (slack), the card checks with their numbers, what
-is left. Add a dated paragraph to `PLAN.md`'s "The FPGA's structure", update `next.md` if the card's state
+is left. Record it in the commit messages and `next.md`, keep `PLAN.md` to what is still to do, update `next.md` if the card's state
 changed, commit and push.

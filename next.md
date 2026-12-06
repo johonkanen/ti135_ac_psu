@@ -1,29 +1,15 @@
 # Next
 
-Written 2026-12-05 (evening) for the next session. `issues.md` has the card's state, `PLAN.md` the plans and what
-came of them, in the order they were made.
+Written 2026-12-05, brought up to date 2026-12-06. `issues.md` has the card's state, `PLAN.md` what is left to do.
 
-## Where the FPGA module work stopped (2026-12-05, late)
+## Where the work stands (2026-12-06, morning)
 
-MODULES_PLAN.md's tasks, each in PLAN.md's "The FPGA's structure" with its numbers:
-- Done and checked on the card: task 1 (blocks in the memory access, 38981a5), task 2 (the measurement log,
-  abb2bc2 + psud 5575510; the ring holds only 0.17 s at 25 MB/s, a longer history is the user's choice: a bigger
-  ring or fewer records), task 3 (axi_stream_pkg, 7e307dc after the failed build 521d5a0; see the Efinity note
-  in PLAN.md).
-- Task 4 (the module bodies on their records): all committed (82ba67d .. 6c7d255), the 195 testbenches pass,
-  build 6c7d255 met timing (+0.710 ns). Its bundle was installed (23:43; RAUC succeeded, the card rebooting) but
-  the card was not seen again before the session ended (find_card.sh found nothing hours later: powered off or
-  off the network?): **whether 6c7d255 came up is not known, nothing checked on the card.** Next: `IP=$(bringup/find_card.sh)`, `curl -s http://$IP/update` (fpga version 06c7d255,
-  confirmed; if it fell back to the golden image, install the bundle again and poll find_card's address), then
-  the checks of MODULES_PLAN.md (/system's measurements, the stream, a capture, the end-to-end test,
-  measurement_log_check.py, bringup/memory_access_test.sh), a dated paragraph in PLAN.md, push.
-  Left with their glue on purpose: async_fifo (records with an unconstrained element, assigned whole), the outputs
-  of input_boost_control and ad_subsystem's scope and pins outputs (read inside or assigned in parts).
-- Task 5: the proposal is in PLAN.md ("The overlaps in driving the power stage"), waiting for the user's review;
-  nothing built. Its step 3 needs a decision on the precharge margin's register (counts or volts).
-- Lessons kept in PLAN.md: Efinity mishandles out port reads and 'range of unconstrained out parameters (nvc
-  does not), so a passing testbench is not enough; psud puts the root filesystem's FPGA image back over one
-  uploaded alone; the card's DHCP address changes (it was .103 last), so always poll find_card.sh.
+- MODULES_PLAN.md's tasks 1 to 4 are done and checked on the card, which runs build 20737c1 (Linux slot B). Task 5
+  is a proposal (PLAN.md, section 2) waiting for the user's review; the precharge margin is to be in volts
+  (decided 2026-12-06).
+- PLAN.md now holds only what is left; what was done is in `git show 222ef6f:PLAN.md` and the commit messages.
+- 2026-12-06: the card was unreachable from the PC for about two minutes after a stream check (no restart, no
+  link-down in its kernel log; 47 TCP retransmissions then, none in the three streams after). Watch for it again.
 
 ## Where it stands
 
@@ -33,7 +19,7 @@ The first card (Ti135N484C4) runs this repository's images and is worked with ov
 control programs and the FPGA application image), through the system page or
 `curl --data-binary @linux/output/images/update.raucb http://tz100-psu.local/update`.
 
-Done on 2026-12-05 (each in PLAN.md with its measurements):
+Done on 2026-12-05 (each in `git show 222ef6f:PLAN.md` with its measurements):
 - the stream at the link's speed, 117 MB/s (7.35 MS/s, eight channels): the DDR at 3200 Mbps, sends from the ring
   by reference;
 - the scope's ring 512 MB, captures up to 32,000,000 samples sent from the ring;
@@ -53,10 +39,10 @@ Done on 2026-12-05 (each in PLAN.md with its measurements):
 
 ## Next work
 
-1. With the user at the bench: the power stage on this card (PLAN.md "Order", step 4), in the Ti60's order; the
+1. With the user at the bench: the power stage on this card (PLAN.md, section 1), in the Ti60's order; the
    measurements' calibration for this card's chain (the scaling is psud's: the scope page's table or /scaling);
    a changed control law loaded and tried; the waveform table played.
-2. Without the bench: a one-step installation of a blank card (PLAN.md, "A blank card"); then the Ti60's open
+2. Without the bench: a one-step installation of a blank card (PLAN.md, section 4); then the Ti60's open
    items (OPEN_ITEMS.md of ti60_ac_inout_psu).
 
 ## Notes
