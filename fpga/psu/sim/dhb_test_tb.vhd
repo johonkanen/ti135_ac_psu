@@ -17,9 +17,10 @@ context vunit_lib.vunit_context;
 -- and the ramp: 1240 periods of it from 200 ns pulses towards nominal, and its speed limit; and a
 -- burst that ends when the secondary DC link (a simple model) is at the primary's voltage; and
 -- with a run time, the bridge running after the precharge on the given phase, both legs, the
--- secondary inverted too; held on past its run time while hold is high.
+-- secondary inverted too; held on past its run time while hold is high; the run time's own limit
+-- (max_run_periods: 3000 in the_run_limited, 20 ms; the design's 1500000, 10 s).
 entity dhb_test_tb is
-  generic (runner_cfg : string; max_periods : natural := 75000);
+  generic (runner_cfg : string; max_periods : natural := 75000; max_run_periods : natural := 1500000);
 end;
 
 architecture vunit_simulation of dhb_test_tb is
@@ -67,7 +68,7 @@ begin
     dhb_clock <= not dhb_clock after 2.5 ns;
 
     dut : entity work.dhb_test
-    generic map(g_base_address => base, g_max_periods => max_periods)
+    generic map(g_base_address => base, g_max_periods => max_periods, g_max_run_periods => max_run_periods)
     port map(clock, bus_in, bus_out, dhb_clock, test_in, test_out);
     test_in <= (phase => phase, trip => trip, primary_voltage => primary_voltage,
                 secondary_voltage => secondary_voltage, hold => hold, stop => false, start => false);
@@ -332,6 +333,22 @@ begin
                 wait for 1 us;
                 check(primary_gates = dhb_leg_gates_off and secondary_gates = dhb_leg_gates_off, "a trip stops it held");
                 hold <= false;
+
+            elsif run("the_run_limited") then
+                -- a run time past the run's limit (3000 here) runs the limit, not the burst's limit
+                coupling <= 2.0e-5;
+                phase    <= 100;
+                bus_write(base + 1, 75000);
+                bus_write(base + 4, 124);
+                bus_write(base + 6, 5000);
+                bus_write(base, 1);
+                wait until probe(3) = '1' for 100 ms;
+                check(probe(3) = '1', "running after the precharge");
+                wait until probe(0) = '0' for 50 ms;
+                bus_read(base + 8, v);
+                check_equal(v, max_run_periods, "the run limited to max_run_periods");
+                wait for 50 us;
+                check(primary_gates = dhb_leg_gates_off and secondary_gates = dhb_leg_gates_off, "all off");
 
             elsif run("the_secondary_inverted") then
                 -- inverted: the secondary's high side where its low side was, half a period on

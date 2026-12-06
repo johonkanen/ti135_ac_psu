@@ -27,15 +27,16 @@ library ieee;
 --   3  R  carrier periods of the last burst
 --   4  RW periods a ramp step of one clock, 0 no ramp (the default), else 20..65535
 --   5  RW charged within this many ADC counts of the primary, 0..1000 (84: 5 V)
---   6  RW run time after the precharge in carrier periods, 0..75000 (0: stop when charged)
+--   6  RW run time after the precharge in carrier periods, 0..1500000 (0: stop when charged; at most 10 s)
 --   7  RW bit0 the secondary leg inverted (its high and low side gates swapped), 1 by default
 --   8  R  carrier periods run in the last burst (the held ones too)
 entity dhb_test is
     generic(
         g_base_address : natural := 780;
-        -- the longest burst and run time, carrier periods (a testbench's shorter, to see it in
-        -- milliseconds)
-        g_max_periods  : natural := 75000
+        -- the longest burst, carrier periods (a testbench's shorter, to see it in milliseconds)
+        g_max_periods     : natural := 75000;
+        -- the longest run time, carrier periods (1500000: 10 s; a testbench's shorter)
+        g_max_run_periods : natural := 1500000
     );
     port(
         clock         : in std_logic;
@@ -101,7 +102,7 @@ begin
                       settings => (pulse => limit(pulse_r, 1, max_pulse),
                                    burst_periods => limit(periods_r, 1, g_max_periods),
                                    ramp_periods => 0, margin => limit(margin_r, 0, 1000),
-                                   run_periods => limit(run_r, 0, g_max_periods),
+                                   run_periods => limit(run_r, 0, g_max_run_periods),
                                    inverted => invert_r(0) = '1'));
         if unsigned(ramp_r) /= 0 then
             driver_in.settings.ramp_periods <= limit(ramp_r, min_ramp_periods, 2**16-1);
@@ -141,7 +142,7 @@ begin
     end process;
 
     u_driver : entity work.dhb_driver
-    generic map(g_max_periods => g_max_periods)
+    generic map(g_max_periods => g_max_periods, g_max_run_periods => g_max_run_periods)
     port map(clock => clock, dhb_clock => dhb_clock, driver_in => driver_in, driver_out => driver_out);
 
 end architecture rtl;

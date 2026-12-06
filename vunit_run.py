@@ -117,6 +117,8 @@ lib.test_bench("control_program_dump_tb").set_generic(
 
 # the burst's limit at 1000 periods, not the design's 75000 (500 ms): seen in 6.7 ms
 lib.test_bench("dhb_test_tb").test("a_short_burst_and_limits").set_generic("max_periods", 1000)
+# the run's limit at 3000 periods, not the design's 1500000 (10 s): seen in 20 ms
+lib.test_bench("dhb_test_tb").test("the_run_limited").set_generic("max_run_periods", 3000)
 
 # the LCD's tests of several screens on a screen of 96 rows, each 2.2 M clocks (the panel's 320: 7.4 M)
 for test in ("draws_written_text_in_its_colours", "draws_the_other_buttons", "a_draw_asked_for_during_a_draw_follows_it"):

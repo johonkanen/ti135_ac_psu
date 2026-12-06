@@ -27,8 +27,10 @@ library ieee;
 -- state and counts come back through two flip-flops, as does the probe's view of the gates.
 entity dhb_driver is
     generic(
-        -- the longest burst and run time, carrier periods (a testbench's shorter)
-        g_max_periods : natural := 75000
+        -- the longest burst, carrier periods (a testbench's shorter)
+        g_max_periods     : natural := 75000;
+        -- the longest run time, carrier periods (1500000: 10 s)
+        g_max_run_periods : natural := 1500000
     );
     port(
         clock      : in std_logic;
@@ -77,7 +79,7 @@ architecture rtl of dhb_driver is
     signal burst_bit  : std_logic := '0';
     signal charged_bit : std_logic := '0';   -- the last burst ended charged
     signal running_bit : std_logic := '0';
-    signal run_periods : natural range 0 to max_periods := 0;
+    signal run_periods : natural range 0 to g_max_run_periods := 0;
     signal run_count   : natural range 0 to 2**30 := 0;   -- on past run_periods while held
     signal inverted    : boolean := false;
     signal phase_sync  : std_logic_vector(2 downto 0) := "000";
