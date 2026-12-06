@@ -18,6 +18,8 @@ ROLE = sys.argv[1] if len(sys.argv) > 1 else None
 assert ROLE in (None, "golden", "application"), "make_project.py [golden|application]"
 NAME = f"{BASE}_{ROLE}" if ROLE else BASE
 SUFFIX = f"_{ROLE}" if ROLE else ""
+# the placer's seed: PNR_SEED in the environment (default 1), to build the same design to another bitstream
+SEED = int(os.environ.get("PNR_SEED", "1"))
 sys.path.insert(0, HERE)
 from fpga_device import DEVICE, FAMILY, SPEED as TIMING_MODEL  # noqa: E402  (FPGA_DEVICE)
 TOP = "tz100_soc_top"
@@ -211,7 +213,7 @@ xml = f"""<?xml version="1.0" encoding="UTF-8"?>
         <efx:param name="work_dir" value="work_pnr{SUFFIX}" value_type="e_string" />
         <efx:param name="verbose" value="off" value_type="e_bool" />
         <efx:param name="optimization_level" value="TIMING_2" value_type="e_option" />
-        <efx:param name="seed" value="1" value_type="e_integer" />
+        <efx:param name="seed" value="{SEED}" value_type="e_integer" />
         <efx:param name="max_threads" value="-1" value_type="e_integer" />
         <efx:param name="print_critical_path" value="10" value_type="e_integer" />
     </efx:place_and_route>
