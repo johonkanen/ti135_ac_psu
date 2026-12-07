@@ -118,10 +118,13 @@ impl Default for ScopeConfig {
             observer_current_hz: 1000.0,
             observer_voltage_hz: 200.0,
             control: true,
-            control_current_hz: 3000.0,
-            control_voltage_hz: 1000.0,
+            // the +-10 V closed loop on the bench (2026-12-07, the observer at 200 Hz): 2000 / 1500 Hz with the
+            // zero at 0.3 against 3000 / 1000 Hz at 0.1: to 9 V in 425 against 500 us, the reference's chatter
+            // 0.12 against 0.19 V; a 2000 Hz voltage loop or a 1500 Hz prefilter overshoot more
+            control_current_hz: 2000.0,
+            control_voltage_hz: 1500.0,
             control_b: 1.0,
-            control_voltage_zero: 0.1,
+            control_voltage_zero: 0.3,
             control_du_hz: 20.0,
             control_prefilter_hz: 1000.0,
             control_feedforward: 1.0,

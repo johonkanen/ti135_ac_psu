@@ -161,11 +161,15 @@ begin
             observer_current_hz : real := g_observer_current_hz;
             board_like : boolean := true; voltage_zero : real := g_voltage_zero;
             prefilter_hz : real := g_prefilter_hz; feedforward : real := 1.0) return figures_record is
+            -- the model the observer and the design take: the bench's fitted filter (psud's since cff8d52) with it
+            constant model_l : real := sel(g_bench_plant, 0.873e-3, 0.83e-3);
+            constant model_c : real := sel(g_bench_plant, 18.75e-6, 18.0e-6);
+            constant model_r : real := sel(g_bench_plant, 0.83, 0.51);
             constant observer_k : observer_coefficients_record :=
-                observer_coefficients(observer_design(0.83e-3, 18.0e-6, 0.51, dt, observer_current_hz, observer_voltage_hz));
+                observer_coefficients(observer_design(model_l, model_c, model_r, dt, observer_current_hz, observer_voltage_hz));
             constant observer_kf : observer_fixed_coefficients_record := to_fixed(observer_k);
             constant d : voltage_control_design_record :=
-                voltage_control_design(period, 0.83e-3, 18.0e-6, 0.51, current_hz, voltage_hz, current_limit, vl_max, u_max, b,
+                voltage_control_design(period, model_l, model_c, model_r, current_hz, voltage_hz, current_limit, vl_max, u_max, b,
                                        voltage_zero => voltage_zero, prefilter_hz => prefilter_hz,
                                        feedforward => feedforward);
             variable plant : real_vector(0 to 3) := (others => 0.0);
@@ -364,6 +368,11 @@ begin
 
         type real_list is array (natural range <>) of real;
         constant currents : real_list := (1500.0, 2000.0, 3000.0);
+        constant sweep_current   : real_list := (2000.0, 3000.0, 4000.0);
+        constant sweep_voltage   : real_list := (500.0, 750.0, 1000.0, 1500.0);
+        constant sweep_zero      : real_list := (0.1, 0.2, 0.3);
+        constant sweep_b         : real_list := (0.7, 1.0);
+        constant sweep_prefilter : real_list := (0.0, 500.0, 1000.0, 2000.0);
         constant voltages : real_list := (300.0, 500.0, 800.0);
         constant weights  : real_list := (1.0, 0.6, 0.3);
         constant observer_hz : real_list := (100.0, 30.0, 10.0);
@@ -481,6 +490,30 @@ begin
                 end loop;
                 l1 := 0.83e-3;
                 c1 := 11.0e-6;
+
+            elsif run("the_bench_control_sweep") then
+                -- the control's tuning on the bench's model (figures only): the current and voltage loops, the
+                -- voltage PI's zero, the setpoint weight, the prefilter
+                for ci in 0 to 2 loop
+                    for vi in 0 to 3 loop
+                        for zi in 0 to 2 loop
+                            for bi in 0 to 1 loop
+                                for pi in 0 to 3 loop
+                                    f := run_square(sweep_current(ci), sweep_voltage(vi), sweep_b(bi), 3, false,
+                                                    g_observer_voltage_hz, voltage_zero => sweep_zero(zi),
+                                                    prefilter_hz => sweep_prefilter(pi));
+                                    info("sweep " & real'image(sweep_current(ci)) & " " & real'image(sweep_voltage(vi)) & " " &
+                                         real'image(sweep_zero(zi)) & " " & real'image(sweep_b(bi)) & " " &
+                                         real'image(sweep_prefilter(pi)) & " : " & real'image(f.overshoot) & " " &
+                                         real'image(f.rise_time) & " " & real'image(f.settling_time) & " " &
+                                         real'image(f.steady_error) & " " & real'image(f.steady_noise) & " " &
+                                         real'image(f.i_peak) & " " & real'image(f.u_alternation) & " " &
+                                         integer'image(f.limited_steps));
+                                end loop;
+                            end loop;
+                        end loop;
+                    end loop;
+                end loop;
 
             elsif run("the_bench") then
                 -- figures only: how close the simulation comes to the bench (no checks)
