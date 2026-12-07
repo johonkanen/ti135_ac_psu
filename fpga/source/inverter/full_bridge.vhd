@@ -33,6 +33,8 @@ library ieee;
 --                       shorter part is left out when that part is shorter than g_min_part_counts
 --                       (its measurement would see the next edge, and the board ADC takes a request
 --                       only some 4 us after the last): at large duties one edge's again.
+--   out  adc_after_rising - with adc_request: the request follows leg 1's rising edge (leg1_on), else its
+--                       falling edge (leg1_off): each edge's measurement error its own (ad_subsystem's offsets)
 --   out  mid_request  - each period's start and middle, bridge_in.mid_delay on: the middles of
 --                       leg 2's part (across the period's start) and of leg 1's; the inductor
 --                       current there is the period's average, and a filtered current taken the
@@ -67,6 +69,7 @@ architecture rtl of full_bridge is
     signal carried_at       : natural := 0;
     signal carry_next       : natural := 0;
     signal requesting       : boolean := false;
+    signal after_rising     : boolean := false;
     signal start_mid_at     : natural := 0;
     signal middle_mid_at    : natural := 0;
     signal mid_requesting   : boolean := false;
@@ -104,6 +107,7 @@ begin
     bridge_out.adc_request          <= requesting;
     bridge_out.mid_request          <= mid_requesting;
     bridge_out.mid_is_middle        <= mid_middle;
+    bridge_out.adc_after_rising     <= after_rising;
 
     -- the request's count in each period, from the times the carrier took at its start (the modulator's next
     -- ones come only near its end)
@@ -146,6 +150,7 @@ begin
                 -- registered: on at the counts
                 requesting <= carrier_out.counter + 1 = on_request_at or carrier_out.counter + 1 = off_request_at
                               or carrier_out.counter + 1 = carried_at;
+                after_rising <= carrier_out.counter + 1 = on_request_at;
                 mid_requesting <= carrier_out.counter + 1 = start_mid_at or carrier_out.counter + 1 = middle_mid_at;
                 mid_middle     <= carrier_out.counter + 1 = middle_mid_at;
             end if;

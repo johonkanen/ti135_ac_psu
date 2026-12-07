@@ -59,6 +59,10 @@ begin
             new_out.adc_request := test_out_reference.adc_request;
             new_out.mid_request := test_out_reference.mid_request;
             new_out.mid_is_middle := test_out_reference.mid_is_middle;
+            new_out.adc_after_edge := test_out_reference.adc_after_edge;
+            new_out.adc_after_rising := test_out_reference.adc_after_rising;
+            new_out.sync_offset_rising := test_out_reference.sync_offset_rising;
+            new_out.sync_offset_falling := test_out_reference.sync_offset_falling;
             if new_out /= test_out_reference or bus_out_new /= bus_out_reference then
                 mismatches <= mismatches + 1;
                 if mismatches < 5 then

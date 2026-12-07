@@ -1,5 +1,6 @@
 library ieee;
     use ieee.std_logic_1164.all;
+    use ieee.numeric_std.all;
 
     use work.scope_pkg.all;
     use work.fixed_format_pkg.all;
@@ -30,6 +31,10 @@ package output_bridge_test_pkg is
         leg2              : dhb_leg_gates;
         sample            : boolean;        -- the carrier's: each period's start and middle
         adc_request       : boolean;        -- the board ADC's synchronous conversion (output_bridge_driver)
+        adc_after_edge    : boolean;        -- with it: after a switching edge (the bridge on)
+        adc_after_rising  : boolean;        -- with it: after leg 1's rising edge (else its falling one)
+        sync_offset_rising  : signed(15 downto 0);  -- counts taken off a reading after leg 1's rising edge (register 15)
+        sync_offset_falling : signed(15 downto 0);  -- after its falling edge (register 16)
         mid_request       : boolean;        -- the filtered currents' samples, twice a period (output_bridge_driver)
         mid_is_middle     : boolean;        -- with mid_request: the period's middle one
         running           : boolean;

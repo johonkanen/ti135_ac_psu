@@ -49,8 +49,13 @@ architecture rtl of ad_subsystem is
     signal sec_result, pri_result : unsigned(13 downto 0);
     signal sec_pos, pri_pos       : scope_sample_array(0 to 7);
     signal sdm_res, sdm_mean      : scope_sample_array(0 to 2);
-    signal sec_sync               : scope_sample;
-    signal sec_sync_new           : boolean;
+    signal sec_sync_raw           : scope_sample;
+    signal sec_sync               : scope_sample := (others => '0');   -- less its edge's offset
+    signal sec_sync_raw_new       : boolean;
+    signal sec_sync_new           : boolean := false;
+    -- the edge the last sync request followed (latched at the request: its result comes some 4 us on, the next
+    -- request 10 us or more after it)
+    signal sync_offset            : signed(15 downto 0) := (others => '0');
     signal sdm_mid_samples        : scope_sample_array(0 to 2);
     signal sdm_mids_ready         : boolean;
     signal sdm_strm               : scope_sample_array(0 to 2);
@@ -141,8 +146,36 @@ begin
     );
     sdm_res <= sdm_adc_out.results;
     sdm_strm <= sdm_adc_out.stream;
-    sec_sync <= sec_adc_out.sync_result;
-    sec_sync_new <= sec_adc_out.sync_is_new;
+    sec_sync_raw <= sec_adc_out.sync_result;
+    sec_sync_raw_new <= sec_adc_out.sync_is_new;
+
+    -- the sync reading less the offset of the edge its request followed (none with the bridge off): the readings
+    -- after leg 1's rising and falling edges have errors of their own (the edges' common mode tails, issues.md 21)
+    sync_correction : process(clock)
+        variable corrected : signed(17 downto 0);
+    begin
+        if rising_edge(clock) then
+            if sync.adc_request then
+                if not sync.adc_after_edge then
+                    sync_offset <= (others => '0');
+                elsif sync.adc_after_rising then
+                    sync_offset <= sync.sync_offset_rising;
+                else
+                    sync_offset <= sync.sync_offset_falling;
+                end if;
+            end if;
+            sec_sync_new <= sec_sync_raw_new;
+            if sec_sync_raw_new then
+                corrected := signed(std_logic_vector'("00" & sec_sync_raw)) - resize(sync_offset, 18);
+                if corrected < 0 then
+                    corrected := (others => '0');
+                elsif corrected > 16383 then
+                    corrected := to_signed(16383, 18);
+                end if;
+                sec_sync <= std_logic_vector(corrected(15 downto 0));
+            end if;
+        end if;
+    end process;
     sdm_mid_samples <= sdm_adc_out.mids;
     sdm_mids_ready  <= sdm_adc_out.mids_ready;
     sdm_mean <= sdm_adc_out.means;
@@ -166,7 +199,7 @@ begin
     -- 25: the output current's midpoint samples (twice a period)
     measurements.values(25)       <= resize(signed(sdm_mid), 32);
     measurements.ready(25) <= '1' when sdm_mid_ready else '0';
-    -- 26: vfilt_out converted 8 us after the output bridge's edge, once a period
+    -- 26: vfilt_out converted 8 us after each of the output bridge's edges, less that edge's offset
     measurements.values(26)       <= resize(signed('0' & sec_sync), 32);
     measurements.ready(26) <= '1' when sec_sync_new else '0';
 

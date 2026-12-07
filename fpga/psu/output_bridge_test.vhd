@@ -54,6 +54,10 @@ library ieee;
 --   11 RW closed loop: its half cycle in periods, 1 .. 40000 (200: 10 ms a cycle)
 --   12 W  the watchdog's kick: any write
 --   13 RW the watchdog's time, ms (1000); 0: none
+--   15 RW the sync voltage reading's offset after leg 1's rising edge, board ADC counts, signed 16 bit, taken off
+--         the reading (ad_subsystem); 16 the same after its falling edge. The readings after the two edges differ
+--         by 8.3 V on the bench (issues.md 21: -16.33 counts a volt): -68 and +68 put both at their mean, the
+--         constant offset left to the zero's calibration. 0 and 0: none.
 --   14 RW the mid sample's delay past the longer part's middle, clock counts (170: 1.36 us, the
 --         sigma-delta filter's on the bench: where the midpoint sampler settled at 0 V, 2026-12-07)
 -- The watchdog: armed or running, a run is stopped as on stop (a closed loop brought down
@@ -119,6 +123,8 @@ architecture rtl of output_bridge_test is
     signal half_r      : std_logic_vector(31 downto 0) := to_slv(200);
     signal watchdog_r  : std_logic_vector(31 downto 0) := to_slv(1000);
     signal mid_delay_r : std_logic_vector(31 downto 0) := to_slv(170);
+    signal offset_rising_r  : std_logic_vector(31 downto 0) := std_logic_vector(to_signed(-68, 32));
+    signal offset_falling_r : std_logic_vector(31 downto 0) := std_logic_vector(to_signed(68, 32));
 
     -- the periods since the last kick, armed or running
     signal watchdog_count   : natural range 0 to 2**26 := 0;
@@ -146,6 +152,10 @@ begin
     test_out.leg2              <= driver_out.leg2;
     test_out.sample            <= driver_out.sample;
     test_out.adc_request       <= driver_out.adc_request;
+    test_out.adc_after_edge    <= driver_out.adc_after_edge;
+    test_out.adc_after_rising  <= driver_out.adc_after_rising;
+    test_out.sync_offset_rising  <= signed(offset_rising_r(15 downto 0));
+    test_out.sync_offset_falling <= signed(offset_falling_r(15 downto 0));
     test_out.mid_request       <= driver_out.mid_request;
     test_out.mid_is_middle     <= driver_out.mid_is_middle;
     test_out.running           <= output_is_running(driver_out);
@@ -208,6 +218,8 @@ begin
             connect_data_to_address(bus_in, bus_out, g_base_address + 11, half_r);
             connect_data_to_address(bus_in, bus_out, g_base_address + 13, watchdog_r);
             connect_data_to_address(bus_in, bus_out, g_base_address + 14, mid_delay_r);
+            connect_data_to_address(bus_in, bus_out, g_base_address + 15, offset_rising_r);
+            connect_data_to_address(bus_in, bus_out, g_base_address + 16, offset_falling_r);
 
             -- the watchdog, counting the timer's periods since the last kick while armed or running
             if write_is_requested_to_address(bus_in, g_base_address + 12) or not output_is_active(driver_out) then

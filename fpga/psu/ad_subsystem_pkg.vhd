@@ -34,12 +34,18 @@ package ad_subsystem_pkg is
         sdm_marker       : std_logic;   -- recorded with the output current modulator's raw bits
         sdm_period_start : boolean;     -- the modulator's period starts, for the midpoint sampler
         adc_request      : boolean;     -- the secondary board ADC's synchronous conversion (output_bridge_driver)
+        adc_after_edge   : boolean;     -- with it: after a switching edge (else no offset)
+        adc_after_rising : boolean;     -- with it: after leg 1's rising edge (else its falling one)
+        sync_offset_rising  : signed(15 downto 0);   -- counts taken off a sync reading after the rising edge
+        sync_offset_falling : signed(15 downto 0);   -- after the falling edge
         mid_request      : boolean;     -- the filtered currents' samples, twice a period (output_bridge_driver)
         mid_is_middle    : boolean;     -- with mid_request: the period's middle one
     end record;
 
     constant ad_sync_init : ad_sync_record := (sdm_sample => false, sdm_marker => '0', sdm_period_start => false,
-                                               adc_request => false, mid_request => false, mid_is_middle => false);
+                                               adc_request => false, adc_after_edge => false, adc_after_rising => false,
+                                               sync_offset_rising => (others => '0'), sync_offset_falling => (others => '0'),
+                                               mid_request => false, mid_is_middle => false);
 
     -- to the scope, synchronous to clock
     type ad_scope_record is record

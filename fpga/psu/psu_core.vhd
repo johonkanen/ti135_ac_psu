@@ -297,8 +297,11 @@ begin
     pins_out.adc.pri.mux   <= adc_pins_out.pri.mux;
     pins_out.adc.sdm_clock <= adc_pins_out.sdm_clock;
     adc_sync     <= (sdm_sample => output_sample, sdm_marker => output_leg1.high, sdm_period_start => output_period_start,
-                     adc_request => output_adc_request, mid_request => output_mid_request,
-                     mid_is_middle => output_mid_is_middle);
+                     adc_request => output_adc_request, adc_after_edge => output_out.adc_after_edge,
+                     adc_after_rising => output_out.adc_after_rising,
+                     sync_offset_rising => output_out.sync_offset_rising,
+                     sync_offset_falling => output_out.sync_offset_falling,
+                     mid_request => output_mid_request, mid_is_middle => output_mid_is_middle);
 ------------------------------------------------------------------------
     -- every measurement scaled to fixed point as it arrives (registers 900..)
     scaler_inputs : for c in 0 to scaler_channels - 1 generate

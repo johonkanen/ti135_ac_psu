@@ -147,7 +147,10 @@ begin
                         r := 0; m := 0;
                         for k in 1 to period - 1 loop
                             wait until rising_edge(clock);
-                            if dut_out.adc_request and r < 3 then requests(r) := k; r := r + 1; end if;
+                            if dut_out.adc_request and r < 3 then
+                                check(dut_out.adc_after_rising = (r = 0), "the first request after leg 1's rising edge, the second its falling");
+                                requests(r) := k; r := r + 1;
+                            end if;
                             if dut_out.mid_request and m < 3 then
                                 mids(m) := k; m := m + 1;
                                 check(dut_out.mid_is_middle = (k = period / 2 + 300), "the middle's mid flagged");
