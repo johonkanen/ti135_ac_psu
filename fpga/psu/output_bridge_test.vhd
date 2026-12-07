@@ -54,6 +54,8 @@ library ieee;
 --   11 RW closed loop: its half cycle in periods, 1 .. 40000 (200: 10 ms a cycle)
 --   12 W  the watchdog's kick: any write
 --   13 RW the watchdog's time, ms (1000); 0: none
+--   14 RW the mid sample's delay past the longer part's middle, clock counts (170: 1.36 us, the
+--         sigma-delta filter's on the bench: where the midpoint sampler settled at 0 V, 2026-12-07)
 -- The watchdog: armed or running, a run is stopped as on stop (a closed loop brought down
 -- first) when no kick came for the watchdog's time; the software kicks it while someone is
 -- watching, so a run does not go on with nobody there (a page closed, the network or the
@@ -116,6 +118,7 @@ architecture rtl of output_bridge_test is
     signal amplitude_r : std_logic_vector(31 downto 0) := std_logic_vector(to_fixed(20.0));
     signal half_r      : std_logic_vector(31 downto 0) := to_slv(200);
     signal watchdog_r  : std_logic_vector(31 downto 0) := to_slv(1000);
+    signal mid_delay_r : std_logic_vector(31 downto 0) := to_slv(170);
 
     -- the periods since the last kick, armed or running
     signal watchdog_count   : natural range 0 to 2**26 := 0;
@@ -163,6 +166,7 @@ begin
         driver_in <= (arm => false, stop => false, allowed => test_in.allowed, trip => test_in.trip,
                       dc_voltage => test_in.dc_voltage, control_u => test_in.control_u,
                       control_ready => test_in.control_ready, deadtime => limit(deadtime_r, 1, 255),
+                      mid_delay => limit(mid_delay_r, 0, 1000),
                       settings => (voltage_mode => mode_r(0) = '1' or mode_r(1) = '1',
                                    closed_loop => mode_r(1) = '1', start_duty => signed(before_r),
                                    start_reference => signed(vbefore_r)),
@@ -203,6 +207,7 @@ begin
             connect_data_to_address(bus_in, bus_out, g_base_address + 10, amplitude_r);
             connect_data_to_address(bus_in, bus_out, g_base_address + 11, half_r);
             connect_data_to_address(bus_in, bus_out, g_base_address + 13, watchdog_r);
+            connect_data_to_address(bus_in, bus_out, g_base_address + 14, mid_delay_r);
 
             -- the watchdog, counting the timer's periods since the last kick while armed or running
             if write_is_requested_to_address(bus_in, g_base_address + 12) or not output_is_active(driver_out) then

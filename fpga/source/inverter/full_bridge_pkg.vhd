@@ -13,10 +13,11 @@ package full_bridge_pkg is
         period   : dhb_count;   -- clock counts
         duty     : fixed_number;   -- 0 .. 1
         deadtime : dhb_count;   -- clock counts
+        mid_delay : dhb_count;  -- the mid request's counts past the longer part's middle (the filter's delay)
     end record;
 
     constant full_bridge_in_init : full_bridge_in_record :=
-        (enable => false, period => 0, duty => fixed_zero, deadtime => 0);
+        (enable => false, period => 0, duty => fixed_zero, deadtime => 0, mid_delay => 170);
 
     type full_bridge_out_record is record
         leg1         : dhb_leg_gates;

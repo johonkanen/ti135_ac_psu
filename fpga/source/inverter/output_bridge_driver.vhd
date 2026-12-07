@@ -45,8 +45,7 @@ architecture rtl of output_bridge_driver is
     signal timer_mid    : boolean := false;
     signal mid_request  : boolean;
     -- the filtered currents' sample: the longer part's middle (the period's average current) and the sigma-delta
-    -- filter's delay (three sections, k 4: 2.4 us)
-    constant mid_delay_counts : natural := 300;
+    -- filter's delay (driver_in.mid_delay); the timer's at a duty of 0.5's place with it
     -- the board ADC's synchronous conversion: requested 5 us after the edge that starts the longer part of
     -- the period, converted 3 us later (board_adc's lead): 8 us after the edge, away from the edges
     constant adc_request_counts : natural := 625;
@@ -83,9 +82,10 @@ begin
     adc_request <= bridge_out.adc_request when enable else timer_request;
     mid_request <= bridge_out.mid_request when enable else timer_mid;
 
-    bridge_in <= (enable => enable, period => period, duty => duty, deadtime => driver_in.deadtime);
+    bridge_in <= (enable => enable, period => period, duty => duty, deadtime => driver_in.deadtime,
+                  mid_delay => driver_in.mid_delay);
     u_bridge : entity work.full_bridge
-    generic map(g_adc_request_counts => adc_request_counts, g_mid_delay_counts => mid_delay_counts)
+    generic map(g_adc_request_counts => adc_request_counts)
     port map(clock, bridge_in, bridge_out);
 
     voltage_modulator_in <= (request => vm_request, voltage_reference => reference,
@@ -135,7 +135,7 @@ begin
             end if;
             -- as the bridge at a duty of 0.5: leg 1 high from a quarter period, the middle at half
             timer_request <= timer_count = period / 4 + adc_request_counts;
-            timer_mid     <= timer_count = period / 2 + mid_delay_counts;
+            timer_mid     <= timer_count = period / 2 + driver_in.mid_delay;
         end if;
     end process;
 

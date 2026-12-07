@@ -169,7 +169,7 @@ begin
                         when 25       => allowed <= value(2 downto 0) /= "000";
                         when 26       => trip <= value(3 downto 0) = "0000";
                         when 27       => dc_voltage <= to_fixed(20.0) + resize(signed('0' & value(27 downto 0)), 32);
-                        when others   => bus_read(to_integer(value(3 downto 0)));
+                        when others   => bus_read(to_integer(value(3 downto 0)) mod 14);   -- the reference's 0..13
                     end case;
                     wait for (to_integer(draw(15 downto 8)) + 1) * 200 ns;
                 end loop;

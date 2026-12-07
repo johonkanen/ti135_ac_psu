@@ -17,24 +17,23 @@ Written 2026-12-05, brought up to date 2026-12-06. `issues.md` has the card's st
   default since 096f7aa, which the card runs (installed and confirmed 2026-12-06; register 787 reads 1). Next
   with the user: the DHB's wider limits and a load (PLAN.md, section 1). The bench was left with the gate
   supplies off and the secondary DC link still charged (78 V, draining slowly).
-- **The card did not come back after 92aa8b1's install** (installed 22:08, not on the network 15 minutes later,
-  no address 192.168.1.100..115 answering, the name not resolving; the gate supplies were off). First thing
-  next time: is the LCD showing an address; else a power cycle, then /update and /system (the earlier starts'
-  kept messages) for which image runs and why. The golden FPGA image and RAUC's fallback should bring a bad
-  image back by themselves; issue 13's network drop is the other candidate.
-- Stopped 2026-12-06 evening. Built and installed (92aa8b1, not confirmed, see above):
-  the 20 MS/s current stream (scope sources 34..36), vfilt_out converted 8 us after the output bridge's edge
-  (source 37, the scaler's vfilt_out), the currents at the middle of the longer part (sources 38..40, the
-  scaler's output current), the output bridge center aligned, the observer once a period at the mid sample
-  (simulation: overshoot 2 %, settled 462 us). None of these four tried with the bridges switching yet:
-  first a 0 -> 30 V open loop step with the user, then the closed loop.
-- Next, agreed with the user: the DAB at 160 kHz (1250 counts, 4x the output bridge, exact at 200 MHz), the
-  phase split +-phi/2 between the legs (the carrier's 0 and middle between their edges), locked to the output
-  bridge's timer (a sync pulse each 25 us; the carrier corrects its next period's length by the error, a few
-  counts a period, free running without sync so dhb_test_equivalence_tb stays valid). To change: one shared
-  period constant (dhb_bridge_pkg; dhb_driver, the reference copy, the voltage controller's scale 312.5),
-  get_switch_times and get_segments (five pieces from count 0), bridge_carrier's sync, dhb_driver/dhb_test/
-  psu_core plumbing, psud's and the pages' 150 periods a ms -> 160, the DHB testbenches' 1333s.
+- Stopped 2026-12-07 morning. The card runs c79dfb6 (192.168.1.108; gate supplies off at the stop): the boot
+  console on the LCD (SPI at 62.5 MHz), the center aligned output bridge, the sync voltage and mid current
+  samples, the observer once a period. Not yet built: the mid sample's delay as a register (1154, default 170
+  clocks = 1.36 us, the commit after c6a1660): build and install it first.
+- The output current's zeros were calibrated (psud's scaling, kept: output -340.6, DHB -192.8, input -169.2:
+  each within ~10 mA at 0 A). The voltage's zero is not: vfilt_out reads ~2.5 V at 0 V (needs a known 0 V).
+- The mid sample's delay: the adaptive midpoint sampler settled at 27.2 bits (1.36 us) at 0 V, not the 2.4 us
+  assumed; at 2.4 us the mid sample read +75 mA too much while switching. Check with the new image: at 0 V open
+  loop the mid sample's mean ~0 A; tune register 1154 if not.
+- The closed loop (+-10 V square wave, 2026-12-07): stable, ~1 A peaks, but the observer's du ran to +-9 V
+  with the output voltage (the current loop integrating a small current error: 0.06 A over 5 ms is 9 V), so
+  the control held the observer's estimate at +-10 V while the real output overshot to ~20 V and decayed to
+  ~3 V. Redo it after the delay fix and the voltage zero; if du still wanders, slow the observer's current
+  loop or strengthen its voltage loop.
+- The eMMC hang (12-06 night, "Card stuck being busy" at the root file system's journal recovery) and the
+  network drops (issues.md 13, again 12-07: link up, rx in-errors rising) are open.
+- Then the DAB at 160 kHz (the plan below).
 - The bench has the ADP3450 scope on USB (attached to WSL with `usbipd bind --force` and `attach`); CH1 is on the
   card's 5 V input; the skill `adp3450-scope` drives it.
 

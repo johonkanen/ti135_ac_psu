@@ -37,6 +37,7 @@ package output_bridge_driver_pkg is
         control_u       : fixed_number;     -- closed loop: the control's bridge reference, with
         control_ready   : boolean;          --   a clock's ready
         deadtime        : dhb_count;        -- clock counts, any time
+        mid_delay       : dhb_count;        -- the mid request past the longer part's middle, clock counts
         settings        : output_bridge_settings;
         -- at each period start while running: the run ends (open loop) or is brought down (closed loop) ...
         finish          : boolean;
@@ -48,7 +49,8 @@ package output_bridge_driver_pkg is
 
     constant output_bridge_driver_in_init : output_bridge_driver_in_record :=
         (arm => false, stop => false, allowed => false, trip => false, dc_voltage => fixed_zero,
-         control_u => fixed_zero, control_ready => false, deadtime => 13, settings => output_bridge_settings_init,
+         control_u => fixed_zero, control_ready => false, deadtime => 13, mid_delay => 170,
+         settings => output_bridge_settings_init,
          finish => false, step => false, step_duty => to_fixed(0.5), step_reference => fixed_zero);
 
     -- which of the driver's steps happens on this clock (at most one)

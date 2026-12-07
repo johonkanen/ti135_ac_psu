@@ -28,15 +28,14 @@ library ieee;
 --                       there across the period's end to leg1_on): leg1_on with a duty of 0.5 or
 --                       more, else leg1_off. A measurement taken a set time after it sees no edge
 --                       of this bridge for at least a quarter period less that time.
---   out  mid_request  - the middle of that longer part, g_mid_delay_counts on: the period's
+--   out  mid_request  - the middle of that longer part, bridge_in.mid_delay on: the period's
 --                       middle with a duty of 0.5 or more, else its start (the middle of leg 2's
 --                       part across the period's end). The inductor current there is the period's
 --                       average (centered, steady), and a filtered current taken the filter's
 --                       delay later sees it, a quarter period at least from the edges.
 entity full_bridge is
     generic(
-        g_adc_request_counts : natural := 625;  -- 5 us at 125 MHz
-        g_mid_delay_counts   : natural := 300   -- 2.4 us at 125 MHz
+        g_adc_request_counts : natural := 625   -- 5 us at 125 MHz
     );
     port(
         clock        : in std_logic;
@@ -104,11 +103,11 @@ begin
             if carrier_out.period_start then
                 if switch_times.leg1_off - switch_times.leg1_on >= switch_times.period / 2 then
                     at  := switch_times.leg1_on + g_adc_request_counts;
-                    mid := switch_times.period / 2 + g_mid_delay_counts;
+                    mid := switch_times.period / 2 + bridge_in.mid_delay;
                     at_middle <= true;
                 else
                     at  := switch_times.leg1_off + g_adc_request_counts;
-                    mid := g_mid_delay_counts;
+                    mid := bridge_in.mid_delay;
                     at_middle <= false;
                 end if;
                 if at >= switch_times.period then

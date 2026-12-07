@@ -169,7 +169,7 @@ begin
     test_out.leg1   <= leg1_r;
     test_out.leg2   <= leg2_r;
 
-    bridge_in <= (enable => enable, period => period, duty => duty, deadtime => deadtime);
+    bridge_in <= (enable => enable, period => period, duty => duty, deadtime => deadtime, mid_delay => 170);
     u_bridge : entity work.full_bridge
     port map(clock, bridge_in, bridge_out);
     leg1_r <= bridge_out.leg1;

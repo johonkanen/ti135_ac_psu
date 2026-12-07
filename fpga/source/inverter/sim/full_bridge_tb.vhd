@@ -55,7 +55,7 @@ begin
 
     clock <= not clock after clock_period / 2;
 
-    dut_in <= (enable => enable, period => period, duty => duty, deadtime => deadtime);
+    dut_in <= (enable => enable, period => period, duty => duty, deadtime => deadtime, mid_delay => 300);
     dut : entity work.full_bridge
     port map(clock, dut_in, dut_out);
     leg1 <= dut_out.leg1;

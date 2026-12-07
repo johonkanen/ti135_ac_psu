@@ -15,7 +15,7 @@
 --   900..995        96      measurement scaler          source/measurements/measurement_scaler.vhd
 --   1100..1111      12      DHB voltage control         source/control/dhb_voltage_controller.vhd
 --   1120..1126       7      DHB protection              source/control/dhb_protection.vhd
---   1140..1153      14      output bridge               psu/output_bridge_test.vhd
+--   1140..1154      15      output bridge               psu/output_bridge_test.vhd
 --   1160..1177      18      output observer             source/control/output_control_processor.vhd
 --   1180..1198      19      output voltage control      source/control/output_control_processor.vhd
 --   1200..1207       8      output waveform             source/inverter/waveform_player.vhd
@@ -49,7 +49,7 @@ package fpga_registers_pkg is
     constant scaler_registers           : register_block := (900, 96);
     constant dhb_control_registers      : register_block := (1100, 12);
     constant dhb_protection_registers   : register_block := (1120, 7);
-    constant output_bridge_registers    : register_block := (1140, 14);
+    constant output_bridge_registers    : register_block := (1140, 15);
     constant observer_registers         : register_block := (1160, 18);
     constant output_control_registers   : register_block := (1180, 19);
     constant waveform_registers         : register_block := (1200, 8);
