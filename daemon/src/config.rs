@@ -110,11 +110,13 @@ impl Default for ScopeConfig {
             dhb_overvoltage_readings: 8,
             dhb_filter: 6,
             observer: true,
-            observer_l: 0.83e-3,
-            observer_c: 18.0e-6,
-            observer_r: 0.51,
+            // the output filter fitted to the bench's open loop 0 -> 30 V step (2026-12-07); the voltage loop
+            // at 200 Hz, the best of 100 / 200 / 400 Hz in the +-10 V closed loop on the bench
+            observer_l: 0.873e-3,
+            observer_c: 18.75e-6,
+            observer_r: 0.83,
             observer_current_hz: 1000.0,
-            observer_voltage_hz: 100.0,
+            observer_voltage_hz: 200.0,
             control: true,
             control_current_hz: 3000.0,
             control_voltage_hz: 1000.0,
