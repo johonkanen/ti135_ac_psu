@@ -110,6 +110,14 @@ lib.test_bench("output_filter_fit_tb").set_generic("g_out_file", str(fit_data / 
 lib.test_bench("output_control_processor_tb").set_generic("g_data_file", str(fit_data / "output_step_m25_p25.csv"))
 lib.test_bench("output_control_processor_tb").set_generic("g_out_file", str(fit_data / "output_observer_replay.csv"))
 lib.test_bench("output_voltage_control_tb").set_generic("g_out_file", str(fit_data / "output_voltage_control.csv"))
+# the_bench: the plant and readings fitted to the bench, its +-10 V square wave; the bench's model with the readings taken after both edges, and the observer's voltage loop at 100 / 300 Hz
+tb_ovc = lib.test_bench("output_voltage_control_tb")
+for both in (False, True):
+    for fv in (100.0, 300.0):
+        tb_ovc.test("the_bench").add_config(
+            name=f"{'both_edges' if both else 'one_edge'}_observer_{int(fv)}_hz",
+            generics=dict(g_bench_plant=True, g_amplitude=10.0, g_both_edges=both, g_observer_voltage_hz=fv,
+                          g_out_file=str(fit_data / f"output_voltage_control_bench_{'both' if both else 'one'}_{int(fv)}.csv")))
 # the control programs of this source as the file the PSU daemon loads into the FPGA (daemon/programs/control.prog,
 # into the root filesystem with psud): a run of the testbench brings the file up to date
 lib.test_bench("control_program_dump_tb").set_generic(

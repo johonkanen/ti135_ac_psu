@@ -44,6 +44,10 @@ context vunit_lib.vunit_context;
 --   square_wave      the chosen ones (3 kHz, 1000 Hz with its zero at 0.1, b 1, the prefilter
 --                    1 kHz fed forward; the observer's 100 Hz) over four
 --                    cycles, written to g_out_file; checked
+--   the_bench        the plant fitted to the Tz100 bench's open loop 0 -> 30 V step (2026-12-07): one L-C,
+--                    0.873 mH (0.83 ohm), 18.75 uF, no load; the bridge 1.024 of its reference and 2 V
+--                    over, the voltage reading 0.3 V over with 1 V rms of noise; the +-10 V square wave
+--                    the bench ran: its figures against the bench's (peaks ~20 V, ~4 V at a half's end)
 entity output_voltage_control_tb is
   generic (
       runner_cfg  : string;
@@ -55,11 +59,23 @@ entity output_voltage_control_tb is
       -- the reference's prefilter (its slope fed forward), 0: none
       g_prefilter_hz : real := 1000.0;
       g_observer_voltage_hz : real := 100.0;
-      g_observer_current_hz : real := 1000.0
+      g_observer_current_hz : real := 1000.0;
+      -- the plant fitted to the bench (the_bench) instead of the Ti60's two stage filter, and the square
+      -- wave's amplitude
+      g_bench_plant : boolean := false;
+      -- the bench's readings taken after both edges and averaged: their errors a constant (their mean)
+      g_both_edges  : boolean := false;
+      g_amplitude   : real := 20.0
   );
 end;
 
 architecture vunit_simulation of output_voltage_control_tb is
+
+    function sel(c : boolean; a, b : real) return real is
+    begin
+        if c then return a; end if;
+        return b;
+    end function;
 
     constant period : real := output_period;
     constant dt     : real := period / 2.0;      -- the observer's step
@@ -84,9 +100,30 @@ begin
         variable l1 : real := 0.83e-3;
         variable c1 : real := 11.0e-6;
 
+        -- the bench's fit: one L-C (states 2, 3 unused)
+        constant bench_l : real := 0.873e-3;   constant bench_r : real := 0.83;
+        constant bench_c : real := 18.75e-6;
+        constant bridge_gain : real := 1.024;  constant bridge_offset : real := 2.0;   -- the bench's
+        constant reading_noise : real := 1.0;
+        -- the readings' errors on the bench (open loop steps -15 .. +15 V, 2026-12-07, the mid delay 216
+        -- clocks): taken after leg 1's rising edge (a duty from 0.5) or its falling edge (under 0.5), the
+        -- edges' common mode tails and the ripple's slope give each an error flipping at a duty of 0.5
+        constant reading_offset_high : real := sel(g_both_edges, -1.25, 2.9);
+        constant reading_offset_low  : real := sel(g_both_edges, -1.25, -5.4);
+        constant mid_error_high : real := sel(g_both_edges, -0.055, 0.04);
+        constant mid_error_low  : real := sel(g_both_edges, -0.055, -0.15);
+        variable reading_offset : real_vector(0 to 1) := (0.0, 0.0);
+
         impure function deriv(t : real; s : real_vector) return real_vector is
             variable retval : real_vector(0 to 3);
         begin
+            if g_bench_plant then
+                retval(0) := (u_bridge - bench_r * s(0) - s(1)) / bench_l;
+                retval(1) := s(0) / bench_c;
+                retval(2) := 0.0;
+                retval(3) := 0.0;
+                return retval;
+            end if;
             retval(0) := (u_bridge - r1 * s(0) - s(1)) / l1;
             retval(1) := (s(0) - s(2)) / c1;
             retval(2) := (s(1) - r2 * s(2) - s(3)) / l2;
@@ -167,13 +204,17 @@ begin
             end if;
             for h in 0 to periods - 1 loop
                 -- the reference: -20 V the first half of a cycle, +20 V the second
-                if (natural(t / 5.0e-3) mod 2) = 0 then v_ref := -20.0; else v_ref := 20.0; end if;
+                if (natural(t / 5.0e-3) mod 2) = 0 then v_ref := -g_amplitude; else v_ref := g_amplitude; end if;
 
                 -- the period's start: the bridge applies the reference computed in the one before,
                 -- its average (1.03 of the reference less 4.2 V, as measured) or (board_like)
                 -- switched: +vdc for the duty centered on the period's middle, else -vdc
                 u_applied  := u_next;
-                u_bridge   := realmax(-vdc, realmin(vdc, 1.03 * u_applied - 4.2));
+                if g_bench_plant then
+                    u_bridge := realmax(-vdc, realmin(vdc, bridge_gain * u_applied + bridge_offset));
+                else
+                    u_bridge := realmax(-vdc, realmin(vdc, 1.03 * u_applied - 4.2));
+                end if;
                 duty       := 0.5 + 0.5 * u_bridge / vdc;
                 at_middle  := duty >= 0.5;
                 -- the mid sample: the longer part's middle and the filter's delay (2.4 us)
@@ -187,6 +228,7 @@ begin
                     reading_at(slot) := t + (0.5 + duty / 2.0) * period + 8.0e-6;
                 end if;
                 reading_pending(slot) := true;
+                if at_middle then reading_offset(slot) := reading_offset_high; else reading_offset(slot) := reading_offset_low; end if;
                 i_sum_this := 0.0;
                 for n in 1 to 2 * substeps loop
                     position := (real(n) - 0.5) / real(2 * substeps);
@@ -211,7 +253,11 @@ begin
                     for r in 0 to 1 loop
                         if reading_pending(r) and t >= reading_at(r) then
                             if reading_count < max_readings then
-                                reading_sum   := reading_sum + to_fixed(plant(1) + 4.0 * gaussian);
+                                if g_bench_plant then
+                                    reading_sum := reading_sum + to_fixed(plant(1) + reading_offset(r) + reading_noise * gaussian);
+                                else
+                                    reading_sum := reading_sum + to_fixed(plant(1) + 4.0 * gaussian);
+                                end if;
                                 reading_count := reading_count + 1;
                             end if;
                             reading_pending(r) := false;
@@ -220,6 +266,9 @@ begin
                 end loop;
                 if not board_like then
                     i_mid := i_sum_this / real(2 * substeps);   -- the average voltage: the period's mean
+                end if;
+                if g_bench_plant then
+                    if at_middle then i_mid := i_mid + mid_error_high; else i_mid := i_mid + mid_error_low; end if;
                 end if;
 
                 -- the observer's step at the mid sample, with the reference the bridge applies this
@@ -432,6 +481,11 @@ begin
                 end loop;
                 l1 := 0.83e-3;
                 c1 := 11.0e-6;
+
+            elsif run("the_bench") then
+                -- figures only: how close the simulation comes to the bench (no checks)
+                f := run_square(g_current_hz, g_voltage_hz, g_setpoint_weight, 4, true, g_observer_voltage_hz);
+                show(g_current_hz, g_voltage_hz, g_setpoint_weight, f);
 
             elsif run("square_wave") then
                 f := run_square(g_current_hz, g_voltage_hz, g_setpoint_weight, 4, true, g_observer_voltage_hz);

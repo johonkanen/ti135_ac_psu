@@ -146,6 +146,17 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    GPIOR_129) as on the Ti60 (d54ab80 had the two swapped, wrongly). The touch first read J5 pin 1 as the
    panel's pen interrupt: one of the moved wires was unconnected; with it connected (the user, 2026-12-06,
    80d4db7) the touch reads (Z1 about 750 touched, X and Y following) and Q7 has pin 2 to itself.
+21. **The output's readings jump at a duty of 0.5** (2026-12-07): the sync voltage and the mid current are each
+   taken a set time after one of leg 1's edges: its rising edge for a duty from 0.5, its falling edge under 0.5.
+   Open loop steps -15 .. +15 V (6ceaf6b, the mid delay 216 clocks) read v = u + 2.9 V from 0.5 and u - 5.4 V
+   under it (an 8.3 V jump), the mid current +0.04 A and -0.15 A; the real output follows u (a 0 -> -1 V step
+   moved the reading 8.8 V in 0.1 ms with the current under 0.33 A: no L-C ring). At 25 MS/s the current stream
+   has +-3 A spikes of opposite sign after the two edges, still decaying 5 us on, and the ripple's slope flips:
+   each reading's error flips with the edge. In the closed loop (+-10 V square wave) the observer took the jumps
+   as a disturbance (du +-7 V) and the true output settled at ~+3 V and ~-0.3 V. output_voltage_control_tb's
+   the_bench (the plant fitted to the open loop step and these reading errors) reproduces the bench's closed
+   loop; readings after both edges, averaged (the errors a constant), give peaks of 10 V and halves ending
+   within the remaining 1.25 V offset. The observer's bandwidths alone don't fix it (300 Hz: ends 3.7 .. 7.3 V).
 
 ## Bench setup (differs from the board repo's notes)
 
