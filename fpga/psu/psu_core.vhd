@@ -418,8 +418,10 @@ u_input_boost : entity work.input_boost_control
     pins_out.lcd.mosi  <= lcd_out.mosi;
     pins_out.lcd.led   <= lcd_out.led;
 u_lcd : entity work.lcd_display
+    -- SCK at 62.5 MHz (half period 1): a screen ~65 ms; the panel draws it cleanly on the bench (2026-12-07),
+    -- far past the ILI9488's specified ~20 MHz write cycle: register 1315 slows it if a panel does not
     generic map(g_base_address => lcd_registers.base, g_buttons_address => lcd_button_registers.base,
-                g_console => true)
+                g_console => true, g_half_period => 1)
     port map(
         clock      => clock
         ,bus_in    => bus_to_slaves
