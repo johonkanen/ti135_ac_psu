@@ -21,7 +21,7 @@
 --   1200..1207       8      output waveform             source/inverter/waveform_player.vhd
 --   1220..1235      16      control programs' loader    source/control/output_control_processor.vhd
 --   1260..1279      20      input boost                 source/control/input_boost_control.vhd
---   1300..1314      15      LCD (button 0: STOP)        source/lcd/lcd_display.vhd
+--   1300..1315      16      LCD (button 0: STOP)        source/lcd/lcd_display.vhd
 --   1320..1331      12      touch screen                source/lcd/touch_reader.vhd
 --   1335..1336       2      version, capabilities       psu/psu_core.vhd
 --   1340..1343       4      supply sequencer            psu/supply_sequencer.vhd
@@ -55,7 +55,7 @@ package fpga_registers_pkg is
     constant waveform_registers         : register_block := (1200, 8);
     constant program_loader_registers   : register_block := (1220, 16);
     constant input_boost_registers      : register_block := (1260, 20);
-    constant lcd_registers              : register_block := (1300, 15);
+    constant lcd_registers              : register_block := (1300, 16);
     constant touch_registers            : register_block := (1320, 12);
     constant version_registers          : register_block := (1335, 2);
     constant sequencer_registers        : register_block := (1340, 4);

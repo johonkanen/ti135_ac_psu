@@ -17,7 +17,8 @@ library ieee;
 -- memory write, then each pixel's three bytes (red, green, blue, their upper 6 bits used) row by
 -- row, each pixel's character read from the text buffer and its glyph row from the font (both
 -- block RAMs, hVHDL_memory_library's dual_port_ram). A draw asked for while busy follows the
--- current one, so text written meanwhile shows. At 12.5 MHz (g_half_period 5 clocks of 125 MHz)
+-- current one, so text written meanwhile shows. At 12.5 MHz (g_half_period 5 clocks of 125 MHz,
+-- register 15 at run time)
 -- a screen takes 0.3 s.
 --
 -- SPI mode 0, most significant bit first; data/command low for a command byte, high for its
@@ -43,6 +44,7 @@ library ieee;
 --   10 RW Y from (236)                             11 RW to (309)
 --   12 RW its text colour (white)                  13 RW its background (red, 0xC00000)
 --   14 RW bit0 the console shown (1 at power up and after a SoC reset with g_console)
+--   15 RW SCK's half period, clocks, 1..255 (g_half_period): taken at the next byte
 -- and from g_buttons_address (1360: past touch_reader's at 1320 and the sequencer's at 1340)
 --   0..5    button 1, as 8..13 (none: X from 1023 to 0)
 --   6..11   button 2, as 8..13 (none)
@@ -218,7 +220,9 @@ architecture rtl of lcd_display is
     signal tx_busy   : boolean := false;
     signal tx_shift  : std_logic_vector(7 downto 0) := (others => '0');
     signal tx_bits   : natural range 0 to 8 := 0;
-    signal tx_half   : natural range 0 to g_half_period - 1 := 0;
+    signal tx_half   : natural range 0 to 255 := 0;
+    signal half_r    : std_logic_vector(31 downto 0) := to_slv(g_half_period);
+    signal half_now  : natural range 1 to 255 := g_half_period;
     signal sck       : std_logic := '0';
     signal cs_r, reset_r, dc_r : std_logic := '1';
     signal mosi_r    : std_logic := '0';
@@ -298,6 +302,7 @@ begin
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 6, std_logic_vector(screens));
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 7, to_slv(rows * 256 + cols));
             connect_data_to_address(bus_in, bus_out, g_base_address + 14, console_r);
+            connect_data_to_address(bus_in, bus_out, g_base_address + 15, half_r);
             for r in 0 to 5 loop
                 connect_data_to_address(bus_in, bus_out, g_base_address + 8 + r, button_r(0)(r));
             end loop;
@@ -343,7 +348,7 @@ begin
             byte := (others => '0');
             dc := '1';
             if tx_busy then
-                if tx_half < g_half_period - 1 then
+                if tx_half < half_now - 1 then
                     tx_half <= tx_half + 1;
                 else
                     tx_half <= 0;
@@ -603,6 +608,10 @@ begin
                 tx_shift <= byte;
                 tx_bits  <= 8;
                 tx_half  <= 0;
+                -- SCK's speed as register 15 has it now, from this byte on
+                if unsigned(half_r(7 downto 0)) /= 0 then
+                    half_now <= to_integer(unsigned(half_r(7 downto 0)));
+                end if;
                 sck      <= '0';
                 dc_r   <= dc;
                 mosi_r <= byte(7);
