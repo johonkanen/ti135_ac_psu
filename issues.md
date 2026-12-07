@@ -157,6 +157,11 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    the_bench (the plant fitted to the open loop step and these reading errors) reproduces the bench's closed
    loop; readings after both edges, averaged (the errors a constant), give peaks of 10 V and halves ending
    within the remaining 1.25 V offset. The observer's bandwidths alone don't fix it (300 Hz: ends 3.7 .. 7.3 V).
+   Fixed in beaecb9 (readings after both edges, averaged; checked on the card 2026-12-07): the open loop steps
+   read one line, v = 1.064 u - 1.01 V (residuals under 0.8 V), the mid current a constant -0.035 .. -0.08 A;
+   the +-10 V closed loop settles at +-10 V (the observer within 0.5 V of the reading, du a constant -0.6 ..
+   -1.7 V, peaks ~2 V over in the readings' 4 sample mean). Left: one edge's reading again where a part of the
+   period is under 10 us (above ~+-20 V out at 107 V); the voltage reading's -1 V zero.
 
 ## Bench setup (differs from the board repo's notes)
 
