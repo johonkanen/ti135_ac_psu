@@ -18,6 +18,8 @@ RISC-V. What has been done, with its measurements, is in this file's history: `g
 - **A fabric master that writes the SoC's memory stops when the SoC resets** (ring_writer drops its ring): a
   reboot hands the memory back to the boot code (issues.md 12).
 - Commit before building; an image carries its commit's hash.
+- **A new VHDL file goes into make_project.py's source list** too (vunit_run.py finds it by its folder, Efinity
+  does not: "not compiled in library 'efxlib'").
 - **A pin change in gen_peri.py needs `build.sh peri`** before `compile`: compile takes the interface file as it
   is, and ports without a pin there still build (e0718c4's first image had the flywire unplaced). Check the
   pin in `tz100_soc_application.peri.xml` before installing.

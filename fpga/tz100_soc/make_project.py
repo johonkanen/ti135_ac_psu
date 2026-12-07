@@ -128,6 +128,7 @@ SOURCES = [
     "../psu/supply_sequencer.vhd",
     "../source/lcd/lcd_font_pkg.vhd",
     "../source/lcd/lcd_display_pkg.vhd",
+    "../source/lcd/console_terminal.vhd",
     "../source/lcd/lcd_display.vhd",
     "../source/lcd/touch_reader_pkg.vhd",
     "../source/lcd/touch_reader.vhd",
