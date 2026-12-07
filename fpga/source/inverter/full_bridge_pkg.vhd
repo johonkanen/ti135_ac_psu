@@ -24,9 +24,9 @@ package full_bridge_pkg is
         leg2         : dhb_leg_gates;
         period_start : boolean;   -- each period's start
         sample       : boolean;   -- its start and middle
-        adc_request  : boolean;   -- a set time after the edge that starts the longer of the period's two parts
-        mid_request  : boolean;   -- the longer part's middle, a set time on (the current filter's delay)
-        mid_at_middle : boolean;  -- this period's mid request at the period's middle (else its start)
+        adc_request  : boolean;   -- a set time after each of leg 1's edges (the shorter part's left out when short)
+        mid_request  : boolean;   -- each period's start and middle, a set time on (the current filter's delay)
+        mid_is_middle : boolean;  -- with mid_request: the period's middle one (else its start's)
     end record;
 
 end package full_bridge_pkg;

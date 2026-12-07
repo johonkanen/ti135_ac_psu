@@ -14,9 +14,9 @@ context vunit_lib.vunit_context;
 -- 13 counts (104 ns) of dead time; and the modulator alone against get_switch_times:
 -- leg 1's high side duty * period less the dead time, centered on the period's middle, leg 2 its
 -- complement, the dead times, a duty change only at a period start, the duty's limits, disable,
--- never both switches of a leg; the ADC request 625 clocks after the edge that starts the
--- period's longer part, the mid request at that part's middle (the period's middle or start) and
--- 300 clocks.
+-- never both switches of a leg; the ADC requests 625 clocks after each of leg 1's edges (at 0.9
+-- the one starting the short part, under 1250 clocks, left out), the mid requests at the period's
+-- start and middle and 300 clocks, the middle's flagged.
 entity full_bridge_tb is
   generic (runner_cfg : string);
 end;
@@ -103,6 +103,9 @@ begin
         end procedure;
 
         variable width, to_next, clks : integer;
+        type three_counts is array (0 to 2) of integer;
+        variable requests, mids : three_counts;
+        variable r, m : natural;
     begin
         test_runner_setup(runner, runner_cfg);
 
@@ -127,47 +130,39 @@ begin
                 check_equal(both_on, 0, "clocks with both switches of a leg on");
 
             elsif run("the_adc_request") then
-                -- a duty of 0.7: the longer part leg 1's high, from leg1_on, its middle the period's; 0.3:
-                -- leg 2's, from leg1_off, its middle the period's start
-                for d in 0 to 1 loop
-                    if d = 0 then duty <= to_fixed(0.7); else duty <= to_fixed(0.3); end if;
+                -- duties 0.7, 0.3 and 0.9: requests after leg1_on and leg1_off (0.9: leg 1's low part
+                -- 570 clocks, its request left out); the mids at 300 and period / 2 + 300
+                for d in 0 to 2 loop
+                    case d is
+                        when 0 => duty <= to_fixed(0.7);
+                        when 1 => duty <= to_fixed(0.3);
+                        when others => duty <= to_fixed(0.9);
+                    end case;
                     enable <= true;
                     wait for 3 * period * clock_period;
-                    -- centered: leg 1's high side on at leg1_on and the dead time from the period's start
-                    wait until rising_edge(clock) and period_start;
-                    clks := 0;
-                    while leg1.high = '0' loop
-                        wait until rising_edge(clock);
-                        clks := clks + 1;
-                    end loop;
-                    if d = 0 then
-                        check(abs(clks - (get_switch_times(period, to_fixed(0.7)).leg1_on + deadtime)) <= 2,
-                              "0.7: leg 1 high from leg1_on: " & integer'image(clks));
-                    else
-                        check(abs(clks - (get_switch_times(period, to_fixed(0.3)).leg1_on + deadtime)) <= 2,
-                              "0.3: leg 1 high from leg1_on: " & integer'image(clks));
-                    end if;
                     for n in 1 to 3 loop
                         wait until rising_edge(clock) and period_start;
-                        clks := 0;
-                        width := -1;
-                        to_next := -1;
-                        while width < 0 or to_next < 0 loop
+                        requests := (others => -1);
+                        mids     := (others => -1);
+                        r := 0; m := 0;
+                        for k in 1 to period - 1 loop
                             wait until rising_edge(clock);
-                            clks := clks + 1;
-                            if dut_out.adc_request then width := clks; end if;
-                            if dut_out.mid_request then to_next := clks; end if;
-                            exit when clks > period;
+                            if dut_out.adc_request and r < 3 then requests(r) := k; r := r + 1; end if;
+                            if dut_out.mid_request and m < 3 then
+                                mids(m) := k; m := m + 1;
+                                check(dut_out.mid_is_middle = (k = period / 2 + 300), "the middle's mid flagged");
+                            end if;
                         end loop;
-                        if d = 0 then
-                            check_equal(width, get_switch_times(period, to_fixed(0.7)).leg1_on + 625,
-                                        "0.7: the request 625 clocks after leg1_on");
-                            check_equal(to_next, period / 2 + 300,
-                                        "0.7: the mid request at the period's middle and 300 clocks");
+                        check_equal(mids(0), 300, "the start's mid request");
+                        check_equal(mids(1), period / 2 + 300, "the middle's mid request");
+                        check_equal(mids(2), -1, "two mid requests a period");
+                        check_equal(requests(0), get_switch_times(period, duty).leg1_on + 625, "625 clocks after leg1_on");
+                        if d < 2 then
+                            check_equal(requests(1), get_switch_times(period, duty).leg1_off + 625,
+                                        "625 clocks after leg1_off");
+                            check_equal(requests(2), -1, "two requests a period");
                         else
-                            check_equal(width, get_switch_times(period, to_fixed(0.3)).leg1_off + 625,
-                                        "0.3: the request 625 clocks after leg1_off");
-                            check_equal(to_next, 300, "0.3: the mid request at the period's start and 300 clocks");
+                            check_equal(requests(1), -1, "0.9: the short part's request left out");
                         end if;
                     end loop;
                     enable <= false;

@@ -40,9 +40,12 @@ library ieee;
 -- scale +-32768, saturated to 32767. stream is the filtered value too, scaled the same, at every
 -- bit (20 MS/s, for the scope: the switching ripple's shape): latched an adc_clock after the
 -- sections update, with a toggle that takes it into the main clock domain, where it is taken
--- some 3 clocks later and stays until the next bit's (a bit is 6.25 main clocks). mids is stream
--- taken at each mid_sample pulse (the output bridge's: the middle of its period's longer part and
--- the filter's delay, away from the switching's spikes), with mids_ready the clock after.
+-- some 3 clocks later and stays until the next bit's (a bit is 6.25 main clocks). stream is taken
+-- at each mid_sample pulse (the output bridge's, twice a period: the middles of the period's two
+-- parts and the filter's delay), and at the middle's (mid_middle) mids is (a + 2 b + c) / 4 of the
+-- last three, the previous middle's, the start's and this one, with mids_ready the clock after:
+-- once a period, the current at the period's start. The two parts' samples have errors of opposite
+-- signs (the edges' spikes and the ripple's slope, issues.md 21); weighted 1/2 each they cancel.
 --
 -- sample (a clock's pulse, e.g. the modulator's at each period start and middle) takes the
 -- period means at that bit as well: sampled, with sampled_ready a pulse ~0.1 us later. The
@@ -130,6 +133,7 @@ architecture rtl of sdm_adc is
     signal results_r, means_r : scope_sample_array(0 to g_channels-1) := (others => (others => '0'));
     signal stream_r        : scope_sample_array(0 to g_channels-1) := (others => (others => '0'));
     signal mids_r          : scope_sample_array(0 to g_channels-1) := (others => (others => '0'));
+    signal mid_last, mid_before : scope_sample_array(0 to g_channels-1) := (others => (others => '0'));
     signal stream_sync     : std_logic_vector(2 downto 0) := "000";
     signal result_sync     : std_logic_vector(2 downto 0) := "000";
 
@@ -385,11 +389,20 @@ begin
             if stream_sync(2) /= stream_sync(1) then
                 stream_r <= stream_hold;
             end if;
-            -- the filtered values at the output bridge's mid sample
+            -- the filtered values at the output bridge's mid samples; at the middle's, the last three's
+            -- (a + 2 b + c) / 4, rounded
             adc_out.mids_ready <= false;
             if adc_in.mid_sample then
-                mids_r <= stream_r;
-                adc_out.mids_ready <= true;
+                mid_last   <= stream_r;
+                mid_before <= mid_last;
+                if adc_in.mid_middle then
+                    for c in 0 to g_channels - 1 loop
+                        mids_r(c) <= std_logic_vector(resize(shift_right(
+                            resize(signed(mid_before(c)), 19) + shift_left(resize(signed(mid_last(c)), 19), 1)
+                            + resize(signed(stream_r(c)), 19) + 2, 2), mids_r(c)'length));
+                    end loop;
+                    adc_out.mids_ready <= true;
+                end if;
             end if;
 
             -- a result from the adc clock domain: its values are stable until the next one, at

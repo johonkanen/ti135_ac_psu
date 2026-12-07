@@ -146,7 +146,7 @@ architecture rtl of psu_core is
     signal output_sample                : boolean;
     signal output_adc_request           : boolean;
     signal output_mid_request           : boolean;
-    signal output_mid_at_middle         : boolean;
+    signal output_mid_is_middle         : boolean;
 
     -- the J3 translators: 10 ms after start
     constant enable_delay : natural := 1_250_000;
@@ -216,7 +216,7 @@ begin
     output_sample       <= output_out.sample;
     output_adc_request  <= output_out.adc_request;
     output_mid_request  <= output_out.mid_request;
-    output_mid_at_middle <= output_out.mid_at_middle;
+    output_mid_is_middle <= output_out.mid_is_middle;
     output_running      <= output_out.running;
     output_reference    <= output_out.applied_reference;
     closed_loop         <= output_out.closed_loop;
@@ -297,7 +297,8 @@ begin
     pins_out.adc.pri.mux   <= adc_pins_out.pri.mux;
     pins_out.adc.sdm_clock <= adc_pins_out.sdm_clock;
     adc_sync     <= (sdm_sample => output_sample, sdm_marker => output_leg1.high, sdm_period_start => output_period_start,
-                     adc_request => output_adc_request, mid_request => output_mid_request);
+                     adc_request => output_adc_request, mid_request => output_mid_request,
+                     mid_is_middle => output_mid_is_middle);
 ------------------------------------------------------------------------
     -- every measurement scaled to fixed point as it arrives (registers 900..)
     scaler_inputs : for c in 0 to scaler_channels - 1 generate
@@ -507,7 +508,8 @@ u_waveform : entity work.waveform_player
     );
 
     output_control_in <= (run => output_running, u => output_reference, closed_loop => closed_loop, v_ref => square_reference,
-                          period_start => output_period_start, mid_at_middle => output_mid_at_middle);
+                          -- the current's sample: the period's start's (sdm_adc's mean of both parts)
+                          period_start => output_period_start, mid_at_middle => false);
     control_u <= output_control_out.u_ref;
     control_ready <= output_control_out.ready;
     observer_probes <= output_control_out.observer_probes;

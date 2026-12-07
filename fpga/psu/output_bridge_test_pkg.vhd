@@ -30,8 +30,8 @@ package output_bridge_test_pkg is
         leg2              : dhb_leg_gates;
         sample            : boolean;        -- the carrier's: each period's start and middle
         adc_request       : boolean;        -- the board ADC's synchronous conversion (output_bridge_driver)
-        mid_request       : boolean;        -- the filtered currents' sample (output_bridge_driver)
-        mid_at_middle     : boolean;        -- at the period's middle (else its start)
+        mid_request       : boolean;        -- the filtered currents' samples, twice a period (output_bridge_driver)
+        mid_is_middle     : boolean;        -- with mid_request: the period's middle one
         running           : boolean;
         applied_reference : fixed_number;   -- the voltage reference the bridge applies now
         closed_loop       : boolean;        -- the closed loop running

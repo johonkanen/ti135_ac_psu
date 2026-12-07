@@ -128,7 +128,7 @@ begin
     pri_new_position <= pri_adc_out.new_position;
 
     sdm_adc_in <= (sample => sync.sdm_sample, marker => sync.sdm_marker, period_start => sync.sdm_period_start,
-                   mid_sample => sync.mid_request, sdm_data => pins_in.sdm_data);
+                   mid_sample => sync.mid_request, mid_middle => sync.mid_is_middle, sdm_data => pins_in.sdm_data);
     u_sdm_adc : entity work.sdm_adc
     generic map(g_base_address => g_sdm_address, g_channels => 3)
     port map(

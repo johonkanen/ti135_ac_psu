@@ -147,7 +147,7 @@ begin
     test_out.sample            <= driver_out.sample;
     test_out.adc_request       <= driver_out.adc_request;
     test_out.mid_request       <= driver_out.mid_request;
-    test_out.mid_at_middle     <= driver_out.mid_at_middle;
+    test_out.mid_is_middle     <= driver_out.mid_is_middle;
     test_out.running           <= output_is_running(driver_out);
     test_out.active            <= output_is_active(driver_out);
     test_out.applied_reference <= driver_out.applied_reference;

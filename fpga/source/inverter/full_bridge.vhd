@@ -23,19 +23,26 @@ library ieee;
 --   in   deadtime  - clock counts, both legs
 --   out  leg1, leg2  the gates
 --   out  period_start - each period's start; sample - its start and middle
---   out  adc_request  - g_adc_request_counts after the edge that starts the longer of the
---                       period's two parts (leg 1 high from leg1_on to leg1_off, leg 2 high from
---                       there across the period's end to leg1_on): leg1_on with a duty of 0.5 or
---                       more, else leg1_off. A measurement taken a set time after it sees no edge
---                       of this bridge for at least a quarter period less that time.
---   out  mid_request  - the middle of that longer part, bridge_in.mid_delay on: the period's
---                       middle with a duty of 0.5 or more, else its start (the middle of leg 2's
---                       part across the period's end). The inductor current there is the period's
---                       average (centered, steady), and a filtered current taken the filter's
---                       delay later sees it, a quarter period at least from the edges.
+--   out  adc_request  - g_adc_request_counts after each of leg 1's edges (leg 1 high from leg1_on
+--                       to leg1_off, leg 2 high from there across the period's end to leg1_on):
+--                       twice a period, the one after leg1_off in the next period when it falls past
+--                       this one's end. A measurement after one edge alone has an error flipping
+--                       with the edge (the edges' common mode tails and the ripple's slope have
+--                       opposite signs: 8 V on the bench's output voltage, issues.md 21); the mean
+--                       of the two has a constant one. The request after the edge that starts the
+--                       shorter part is left out when that part is shorter than g_min_part_counts
+--                       (its measurement would see the next edge, and the board ADC takes a request
+--                       only some 4 us after the last): at large duties one edge's again.
+--   out  mid_request  - each period's start and middle, bridge_in.mid_delay on: the middles of
+--                       leg 2's part (across the period's start) and of leg 1's; the inductor
+--                       current there is the period's average, and a filtered current taken the
+--                       filter's delay later sees it. Like adc_request, each has an error flipping
+--                       with the part: the currents' users average them (sdm_adc).
+--   out  mid_is_middle - with mid_request: the period's middle one (else its start's)
 entity full_bridge is
     generic(
-        g_adc_request_counts : natural := 625   -- 5 us at 125 MHz
+        g_adc_request_counts : natural := 625;  -- 5 us at 125 MHz
+        g_min_part_counts    : natural := 1250  -- 10 us at 125 MHz
     );
     port(
         clock        : in std_logic;
@@ -54,11 +61,17 @@ architecture rtl of full_bridge is
     signal carrier_out  : bridge_carrier_out_record;
     signal gates        : dhb_gates;
     signal deadtimes    : dhb_count_array;
-    signal request_at   : dhb_count := 0;
-    signal requesting   : boolean := false;
-    signal mid_at       : dhb_count := 0;
-    signal mid_requesting : boolean := false;
-    signal at_middle    : boolean := true;
+    -- the requests' counts in this period (none: past its end); the one after leg1_off carried into the next
+    signal on_request_at    : natural := 0;
+    signal off_request_at   : natural := 0;
+    signal carried_at       : natural := 0;
+    signal carry_next       : natural := 0;
+    signal requesting       : boolean := false;
+    signal start_mid_at     : natural := 0;
+    signal middle_mid_at    : natural := 0;
+    signal mid_requesting   : boolean := false;
+    signal mid_middle       : boolean := false;
+    constant none           : natural := natural'high;
 
     -- dhb_deadtime's ports (u_deadtime)
     signal deadtime_in  : dhb_deadtime_in_record := dhb_deadtime_in_init;
@@ -90,38 +103,51 @@ begin
     bridge_out.period_start         <= carrier_out.period_start;
     bridge_out.adc_request          <= requesting;
     bridge_out.mid_request          <= mid_requesting;
-    bridge_out.mid_at_middle        <= at_middle;
+    bridge_out.mid_is_middle        <= mid_middle;
 
     -- the request's count in each period, from the times the carrier took at its start (the modulator's next
     -- ones come only near its end)
     adc_request : process(clock)
-        variable at, mid : natural;
+        variable high_part, low_part, on_at, off_at : natural;
+        variable use_on, use_off : boolean;
     begin
         if rising_edge(clock) then
             requesting     <= false;
             mid_requesting <= false;
-            if carrier_out.period_start then
-                if switch_times.leg1_off - switch_times.leg1_on >= switch_times.period / 2 then
-                    at  := switch_times.leg1_on + g_adc_request_counts;
-                    mid := switch_times.period / 2 + bridge_in.mid_delay;
-                    at_middle <= true;
-                else
-                    at  := switch_times.leg1_off + g_adc_request_counts;
-                    mid := bridge_in.mid_delay;
-                    at_middle <= false;
+            if not bridge_in.enable then
+                carry_next <= none;
+                carried_at <= none;
+            elsif carrier_out.period_start then
+                high_part := switch_times.leg1_off - switch_times.leg1_on;
+                low_part  := switch_times.period - high_part;
+                -- after each edge, the shorter part's left out when too short
+                use_on  := high_part >= low_part or high_part >= g_min_part_counts;
+                use_off := low_part > high_part or low_part >= g_min_part_counts;
+                on_at   := switch_times.leg1_on + g_adc_request_counts;
+                off_at  := switch_times.leg1_off + g_adc_request_counts;
+                on_request_at  <= none;
+                off_request_at <= none;
+                if use_on and on_at < switch_times.period then
+                    on_request_at <= on_at;
                 end if;
-                if at >= switch_times.period then
-                    at := switch_times.period - 1;
+                -- the last period's carried request, and this one's into the next
+                carried_at <= carry_next;
+                carry_next <= none;
+                if use_off then
+                    if off_at < switch_times.period then
+                        off_request_at <= off_at;
+                    else
+                        carry_next <= off_at - switch_times.period;
+                    end if;
                 end if;
-                if mid >= switch_times.period then
-                    mid := switch_times.period - 1;
-                end if;
-                request_at <= at;
-                mid_at     <= mid;
-            elsif bridge_in.enable then
-                -- registered: on at the counts request_at and mid_at
-                requesting     <= carrier_out.counter + 1 = request_at;
-                mid_requesting <= carrier_out.counter + 1 = mid_at;
+                start_mid_at  <= bridge_in.mid_delay;
+                middle_mid_at <= switch_times.period / 2 + bridge_in.mid_delay;
+            else
+                -- registered: on at the counts
+                requesting <= carrier_out.counter + 1 = on_request_at or carrier_out.counter + 1 = off_request_at
+                              or carrier_out.counter + 1 = carried_at;
+                mid_requesting <= carrier_out.counter + 1 = start_mid_at or carrier_out.counter + 1 = middle_mid_at;
+                mid_middle     <= carrier_out.counter + 1 = middle_mid_at;
             end if;
         end if;
     end process;

@@ -66,9 +66,9 @@ package output_bridge_driver_pkg is
     type output_bridge_driver_out_record is record
         leg1, leg2        : dhb_leg_gates;
         sample            : boolean;        -- the carrier's (each period's start and middle), a timer's when off
-        adc_request       : boolean;        -- 5 us after the edge starting the period's longer part, a timer's when off
-        mid_request       : boolean;        -- that part's middle and 2.4 us (the current's filter), a timer's when off
-        mid_at_middle     : boolean;        -- the mid request at the period's middle (else its start)
+        adc_request       : boolean;        -- 5 us after each of leg 1's edges (full_bridge), a timer's when off
+        mid_request       : boolean;        -- the period's start and middle and the current filter's delay, a timer's when off
+        mid_is_middle     : boolean;        -- with mid_request: the period's middle one (else its start's)
         period_start      : boolean;
         running           : boolean;        -- the bridge switching
         armed             : boolean;

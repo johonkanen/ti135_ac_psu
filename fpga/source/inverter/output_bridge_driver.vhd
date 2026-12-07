@@ -43,11 +43,12 @@ architecture rtl of output_bridge_driver is
     signal timer_request : boolean := false;
     signal adc_request  : boolean;
     signal timer_mid    : boolean := false;
+    signal timer_mid_middle : boolean := false;
     signal mid_request  : boolean;
-    -- the filtered currents' sample: the longer part's middle (the period's average current) and the sigma-delta
-    -- filter's delay (driver_in.mid_delay); the timer's at a duty of 0.5's place with it
-    -- the board ADC's synchronous conversion: requested 5 us after the edge that starts the longer part of
-    -- the period, converted 3 us later (board_adc's lead): 8 us after the edge, away from the edges
+    -- the filtered currents' samples: the period's start and middle (the middles of its two parts) and the
+    -- sigma-delta filter's delay (driver_in.mid_delay); the timer's at the same counts
+    -- the board ADC's synchronous conversions: requested 5 us after each of leg 1's edges, converted 3 us
+    -- later (board_adc's lead): 8 us after the edges; the timer's as at a duty of 0.5
     constant adc_request_counts : natural := 625;
     signal armed, running, ramping_down : boolean := false;
     signal ramp_count   : natural range 0 to ramp_down_periods := 0;
@@ -72,7 +73,7 @@ begin
 
     driver_out <= (leg1 => bridge_out.leg1, leg2 => bridge_out.leg2,
                    sample => sample, adc_request => adc_request, mid_request => mid_request,
-                   mid_at_middle => bridge_out.mid_at_middle or not enable,
+                   mid_is_middle => (bridge_out.mid_is_middle and enable) or (timer_mid_middle and not enable),
                    period_start => bridge_out.period_start, running => enable, armed => armed,
                    active => armed or running, run_state => running, closed_loop => closed_loop,
                    ramping_down => ramping_down, applied_reference => applied_r,
@@ -134,8 +135,10 @@ begin
                 timer_sample <= true;
             end if;
             -- as the bridge at a duty of 0.5: leg 1 high from a quarter period, the middle at half
-            timer_request <= timer_count = period / 4 + adc_request_counts;
-            timer_mid     <= timer_count = period / 2 + driver_in.mid_delay;
+            timer_request <= timer_count = period / 4 + adc_request_counts
+                             or timer_count = 3 * period / 4 + adc_request_counts;
+            timer_mid     <= timer_count = driver_in.mid_delay or timer_count = period / 2 + driver_in.mid_delay;
+            timer_mid_middle <= timer_count = period / 2 + driver_in.mid_delay;
         end if;
     end process;
 
