@@ -17,23 +17,32 @@ Written 2026-12-05, brought up to date 2026-12-06. `issues.md` has the card's st
   default since 096f7aa, which the card runs (installed and confirmed 2026-12-06; register 787 reads 1). Next
   with the user: the DHB's wider limits and a load (PLAN.md, section 1). The bench was left with the gate
   supplies off and the secondary DC link still charged (78 V, draining slowly).
-- Stopped 2026-12-07 morning. The card runs c79dfb6 (192.168.1.108; gate supplies off at the stop): the boot
-  console on the LCD (SPI at 62.5 MHz), the center aligned output bridge, the sync voltage and mid current
-  samples, the observer once a period. Not yet built: the mid sample's delay as a register (1154, default 170
-  clocks = 1.36 us, the commit after c6a1660): build and install it first.
-- The output current's zeros were calibrated (psud's scaling, kept: output -340.6, DHB -192.8, input -169.2:
-  each within ~10 mA at 0 A). The voltage's zero is not: vfilt_out reads ~2.5 V at 0 V (needs a known 0 V).
-- The mid sample's delay: the adaptive midpoint sampler settled at 27.2 bits (1.36 us) at 0 V, not the 2.4 us
-  assumed; at 2.4 us the mid sample read +75 mA too much while switching. Check with the new image: at 0 V open
-  loop the mid sample's mean ~0 A; tune register 1154 if not.
-- The closed loop (+-10 V square wave, 2026-12-07): stable, ~1 A peaks, but the observer's du ran to +-9 V
-  with the output voltage (the current loop integrating a small current error: 0.06 A over 5 ms is 9 V), so
-  the control held the observer's estimate at +-10 V while the real output overshot to ~20 V and decayed to
-  ~3 V. Redo it after the delay fix and the voltage zero; if du still wanders, slow the observer's current
-  loop or strengthen its voltage loop.
-- The eMMC hang (12-06 night, "Card stuck being busy" at the root file system's journal recovery) and the
-  network drops (issues.md 13, again 12-07: link up, rx in-errors rising) are open.
-- Then the DAB at 160 kHz (the plan below).
+- Stopped 2026-12-07 evening. The card runs 260ce4b (192.168.1.108), gate supplies off at the stop, the
+  secondary precharged earlier (drains). Built and installed but NOT yet run with the bridges switching: the
+  per-edge offsets of the sync voltage reading (registers 1155 / 1156, -68 / +68 counts = -+4.15 V).
+- Done today (issues.md 21): the sync voltage and the mid current were each read after one of leg 1's edges and
+  jumped at a duty of 0.5 (8.3 V, 0.19 A); beaecb9 reads after both edges (two sync conversions a period, the
+  mid current (a + 2b + c) / 4 of the start's and middle's samples, the observer comparing at the period's
+  start). Open loop -15 .. +15 V then one line, v = 1.064 u - 1.01 V; the +-10 V closed loop settles at +-10 V.
+- Tuned (psud's defaults, cff8d52 and ff4a890; also saved on the card): the observer's model fitted to the bench
+  (0.873 mH, 18.75 uF, 0.83 ohm), its voltage loop 200 Hz; the control 2000 / 1500 Hz, the voltage PI's zero 0.3,
+  prefilter 1000 Hz. +-10 V: to 9 V in 425 us, the reading's peak ~10.3 V (9 edge average).
+- +-30 V (before 260ce4b): stable, 375 us to 27 V, current peaks 4.2 A, but where a part of the period is under
+  10 us one edge's reading is left out: du +2.7 / -5.1 V, the output likely ~+27 / -25 V (a meter would tell);
+  with 50 ms halves the observer's error settles to the noise in ~10 ms. 260ce4b's per-edge offsets should fix
+  both (a replay: du +0.5 / -0.2 V).
+- Next, with the user at the bench:
+  1. Open loop steps at +-10, +-30, +-50 V: the readings one line through the one edge region (the offsets'
+     -+4.15 V right away from 0 V? they may depend on the duty, current or link voltage).
+  2. The +-30 V closed loop (5 ms halves): du alike at both polarities, the observer settled in each half.
+  3. Before going past +-30 V: control_i_max from 5 to 4 A (it equals the 5 A trip; +-30 V edges peaked 4.2 A).
+  4. The voltage zero: the reading ~1 V low (needs a meter or a known 0 V on the output).
+  5. psud doesn't set the offset registers 1155 / 1156 yet (the FPGA's defaults); into scaling.rs once known.
+- Tools (scratchpad, may be gone): ws.py (psud /ws config/run), lastcap.py (the last capture to npz: keep it at
+  4 MB, 16 MB fetches dropped the network, issue 13 again at 20:31), replay2.py (the observer replayed over a
+  capture). output_voltage_control_tb's the_bench (the plant and the readings fitted to the bench) and
+  the_bench_control_sweep model the bench; its one edge readings are the pre-beaecb9 errors.
+- Still open: the eMMC hang (12-06 night), the network drops (issue 13), then the DAB at 160 kHz (the plan below).
 - The bench has the ADP3450 scope on USB (attached to WSL with `usbipd bind --force` and `attach`); CH1 is on the
   card's 5 V input; the skill `adp3450-scope` drives it.
 
