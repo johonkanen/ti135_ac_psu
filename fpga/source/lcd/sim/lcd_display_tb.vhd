@@ -18,16 +18,20 @@ context vunit_lib.vunit_context;
 -- a draw asked for during a draw following it; chip select high when idle. height: the screen's rows of
 -- pixels, 320 as the panel's (the first text, the STOP button); vunit_run.py draws the tests of
 -- several screens on 96 (three rows of text), each screen then 2.2 M clocks instead of 7.4 M.
+-- shows_the_console (scale_g 1 and console true: the console's 48 columns are the checker's): the
+-- console's text from bytes on its line, the software's text once register 14 is written 0, the
+-- console again, cleared, after a SoC reset.
 entity lcd_display_tb is
-  generic (runner_cfg : string; height : natural := 320);
+  generic (runner_cfg : string; height : natural := 320; scale_g : natural := 2; console : boolean := false);
 end;
 
 architecture vunit_simulation of lcd_display_tb is
 
     constant base   : natural := 1300;
     constant width  : natural := 480;
-    constant scale  : natural := 2;
-    constant cols   : natural := 24;
+    constant scale  : natural := scale_g;
+    constant cols   : natural := width / (10 * scale);
+    constant bit_clocks : natural := 16;   -- the console's line, a bit
     constant rows   : natural := height / (16 * scale);
     constant clocks_a_ms : natural := 20;
 
@@ -36,7 +40,7 @@ architecture vunit_simulation of lcd_display_tb is
     signal lcd_cs, lcd_reset, lcd_dc, lcd_sck, lcd_mosi, lcd_led : std_logic;
 
     -- the text the screen should show
-    type text_array is array (0 to cols * 10 - 1) of character;   -- the panel's 10 rows
+    type text_array is array (0 to cols * (320 / (16 * scale)) - 1) of character;   -- the panel's rows
     function blank_text return text_array is
         variable t : text_array := (others => ' ');
         constant title : string := "Ti135 AC PSU";
@@ -73,6 +77,8 @@ architecture vunit_simulation of lcd_display_tb is
     signal reset_low_clocks : natural := 0;
 
     signal pins : lcd_display_out_record;
+    signal console_rx : std_logic := '1';
+    signal soc_reset  : std_logic := '0';
 
 begin
 
@@ -80,8 +86,8 @@ begin
 
     dut : entity work.lcd_display
     generic map(g_base_address => base, g_half_period => 1, g_clocks_a_ms => clocks_a_ms, g_scale => scale,
-                g_height => height)
-    port map(clock, bus_in, bus_out, pins);
+                g_height => height, g_console => console, g_console_bit_clocks => bit_clocks)
+    port map(clock, bus_in, bus_out, pins, console_rx, soc_reset);
     lcd_cs <= pins.cs;  lcd_reset <= pins.reset;  lcd_dc <= pins.dc;
     lcd_sck <= pins.sck;  lcd_mosi <= pins.mosi;  lcd_led <= pins.led;
 
@@ -213,6 +219,24 @@ begin
             end loop;
         end procedure;
 
+        -- a byte on the console's line, 8N1
+        procedure send(b : natural) is
+            variable v : std_logic_vector(7 downto 0) := std_logic_vector(to_unsigned(b, 8));
+        begin
+            console_rx <= '0';
+            for n in 1 to bit_clocks loop wait until rising_edge(clock); end loop;
+            for i in 0 to 7 loop
+                console_rx <= v(i);
+                for n in 1 to bit_clocks loop wait until rising_edge(clock); end loop;
+            end loop;
+            console_rx <= '1';
+            for n in 1 to 2 * bit_clocks loop wait until rising_edge(clock); end loop;
+        end procedure;
+        procedure send(s : string) is
+        begin
+            for i in s'range loop send(character'pos(s(i))); end loop;
+        end procedure;
+
         variable t : text_array;
         variable frames_before : natural;
         type natural_list is array (0 to 5) of natural;
@@ -223,7 +247,39 @@ begin
         wait for 100 ns;
 
         while test_suite loop
-            if run("sets_up_and_draws_the_first_text") then
+            if run("shows_the_console") then
+                -- the console from power up: blank, no buttons
+                expected_text <= (others => ' ');
+                buttons(0) <= (1023, 0, 1023, 0, x"FFFFFF", x"C00000");
+                wait until frames = 1 or pixel_errors > 0 for 200 ms;
+                check_equal(frames, 1, "the console's first screen, blank");
+                -- its text: screens drawn while it comes may show a part, so a correct screen after it
+                send("hi"); send(13); send(10); send("there");
+                t := (others => ' ');
+                t(0 to 1) := "hi";
+                t(cols to cols + 4) := "there";
+                expected_text <= t;
+                frames_before := frames;
+                wait until frames > frames_before for 200 ms;
+                check(frames > frames_before, "a screen of the console's text");
+                -- the software's screen
+                bus_write(base + 14, x"00");
+                expected_text <= blank_text;
+                buttons(0) <= (330, 469, 236, 309, x"FFFFFF", x"C00000");
+                frames_before := frames;
+                wait until frames > frames_before for 200 ms;
+                check(frames > frames_before, "the software's text after register 14 written 0");
+                -- a SoC reset: the console again, cleared
+                soc_reset <= '1';
+                wait for 1 us;
+                soc_reset <= '0';
+                expected_text <= (others => ' ');
+                buttons(0) <= (1023, 0, 1023, 0, x"FFFFFF", x"C00000");
+                frames_before := frames;
+                wait until frames > frames_before + 1 for 300 ms;
+                check(frames > frames_before, "the console, cleared, after a SoC reset");
+
+            elsif run("sets_up_and_draws_the_first_text") then
                 wait until frames = 1 or pixel_errors > 0 for 200 ms;
                 info("the reset low " & integer'image(reset_low_clocks) & " clocks, " &
                      integer'image(commands) & " commands, pixel errors " & integer'image(pixel_errors));

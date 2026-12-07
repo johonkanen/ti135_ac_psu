@@ -123,6 +123,9 @@ lib.test_bench("dhb_test_tb").test("the_run_limited").set_generic("max_run_perio
 # the LCD's tests of several screens on a screen of 96 rows, each 2.2 M clocks (the panel's 320: 7.4 M)
 for test in ("draws_written_text_in_its_colours", "draws_the_other_buttons", "a_draw_asked_for_during_a_draw_follows_it"):
     lib.test_bench("lcd_display_tb").test(test).set_generic("height", 96)
+# the console: the font unscaled (48 columns, the checker's at scale 1), on 96 rows (six of text)
+for name, value in (("height", 96), ("scale_g", 1), ("console", True)):
+    lib.test_bench("lcd_display_tb").test("shows_the_console").set_generic(name, value)
 
 update_tb = lib.test_bench("remote_update_tb")
 update_tb.test("commands_reconfigure").add_config(name="no_fallback", generics=dict(fallback_seconds=0))

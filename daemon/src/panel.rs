@@ -223,6 +223,8 @@ impl Panel {
 
     /// the panel's thread: a tick every 50 ms
     pub fn start(mut self) {
+        // the screen from the console (the boot's messages) to the panel's own
+        self.scope.fpga.lcd_console(false);
         thread::Builder::new().name("panel".into()).spawn(move || loop {
             thread::sleep(TICK);
             self.tick();

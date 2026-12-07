@@ -638,6 +638,7 @@ architecture rtl of tz100_soc_top is
     -- any reset of the SoC (its own request, the watchdog's) and the memory port's, in io_ddrMasters_0_clk's
     -- domain: the ring writers drop their rings with it (issues.md 12)
     signal soc_reset_request : std_logic;
+    signal uart_txd          : std_logic;   -- the SoC's console: to its pin and to the LCD's console
     signal soc_reset_sync    : std_logic_vector(2 downto 0) := (others => '1');
     signal ring_reset        : std_logic := '1';
     attribute async_reg : boolean;
@@ -830,7 +831,7 @@ begin
             userInterruptW              => userInterruptW,
             userInterruptX              => userInterruptX,
             system_uart_0_io_rxd               => system_uart_0_io_rxd,
-            system_uart_0_io_txd               => system_uart_0_io_txd,
+            system_uart_0_io_txd               => uart_txd,
             system_spi_0_io_sclk_write         => system_spi_0_io_sclk_write,
             system_spi_0_io_ss                 => system_spi_0_io_ss,
             system_spi_0_io_data_0_read        => system_spi_0_io_data_0_read,
@@ -1126,5 +1127,9 @@ begin
     cfg_ENA    <= pins_out.cfg.ena;
     cfg_CONFIG <= pins_out.cfg.config;
     pins_in.cfg.error <= cfg_ERROR;
+    -- the SoC's console to its pin and to the LCD (lcd_display's console while it starts)
+    system_uart_0_io_txd <= uart_txd;
+    pins_in.console_rx   <= uart_txd;
+    pins_in.soc_reset    <= soc_reset_request or io_systemReset;
 
 end architecture rtl;

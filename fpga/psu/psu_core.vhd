@@ -418,12 +418,15 @@ u_input_boost : entity work.input_boost_control
     pins_out.lcd.mosi  <= lcd_out.mosi;
     pins_out.lcd.led   <= lcd_out.led;
 u_lcd : entity work.lcd_display
-    generic map(g_base_address => lcd_registers.base, g_buttons_address => lcd_button_registers.base)
+    generic map(g_base_address => lcd_registers.base, g_buttons_address => lcd_button_registers.base,
+                g_console => true)
     port map(
         clock      => clock
         ,bus_in    => bus_to_slaves
         ,bus_out   => bus_from_lcd
         ,pins => lcd_out
+        ,console_rx => pins_in.console_rx
+        ,soc_reset  => pins_in.soc_reset
     );
 
     -- the commit this image was built from (build_info_pkg, written by fpga/tz100_soc/build.sh), register 1335:

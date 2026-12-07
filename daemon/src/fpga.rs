@@ -436,6 +436,12 @@ impl Fpga {
         self.write(LCD, 2);
     }
 
+    /// the SoC's console on the LCD (lcd_display's register 14): shown from power up and each SoC reset until
+    /// psud takes the screen
+    pub fn lcd_console(&self, shown: bool) {
+        self.write(LCD + 14, shown as u32);
+    }
+
     pub fn lcd_cols(&self) -> u32 {
         self.read(LCD + 7) & 0xff
     }

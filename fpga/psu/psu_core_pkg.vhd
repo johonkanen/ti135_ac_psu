@@ -19,6 +19,8 @@ package psu_core_pkg is
         adc        : ad_pins_in_record;   -- the two muxed ADCs' and the three current modulators' data
         touch_dout : std_logic;           -- the touch controller's data
         cfg        : reconfiguration_in_record;   -- the FPGA's reconfiguration interface
+        console_rx : std_logic;           -- the SoC's console (its UART's transmit line), for the LCD
+        soc_reset  : std_logic;           -- the SoC in reset (any clock): the LCD's console again
     end record;
 
     type psu_pins_out_record is record

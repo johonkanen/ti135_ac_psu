@@ -23,6 +23,12 @@ library ieee;
 -- SPI mode 0, most significant bit first; data/command low for a command byte, high for its
 -- parameters and the pixels; chip select low while a sequence runs.
 --
+-- The console (g_console): the SoC's console line (console_rx) through console_terminal into a
+-- text of its own, 48 x 20 characters of the font unscaled, drawn instead of the text above from
+-- power up and from each SoC reset (soc_reset, a level: the console mode again and its text
+-- cleared when it falls) until the software writes register 14's bit 0 low; a draw follows each
+-- change of its text (a screen 0.3 s), no buttons drawn. The software's screen keeps its text.
+--
 -- register map, offsets from g_base_address
 --   0  W  bit0 init (reset, set up, draw), bit1 draw
 --      R  bit0 busy, bit1 set up, bit2 a draw pending
@@ -36,6 +42,7 @@ library ieee;
 --   8  RW button 0's area, pixels: X from (330)   9 RW to (469)
 --   10 RW Y from (236)                             11 RW to (309)
 --   12 RW its text colour (white)                  13 RW its background (red, 0xC00000)
+--   14 RW bit0 the console shown (1 at power up and after a SoC reset with g_console)
 -- and from g_buttons_address (1360: past touch_reader's at 1320 and the sequencer's at 1340)
 --   0..5    button 1, as 8..13 (none: X from 1023 to 0)
 --   6..11   button 2, as 8..13 (none)
@@ -50,14 +57,19 @@ entity lcd_display is
         g_clocks_a_ms  : natural := 125000;
         g_scale        : natural := 2;
         g_height       : natural := 320;        -- the screen's rows of pixels (a testbench's fewer)
-        g_buttons_address : natural := 1360     -- buttons 1 and 2's registers
+        g_buttons_address : natural := 1360;    -- buttons 1 and 2's registers
+        g_console      : boolean := false;      -- the SoC's console shown while it starts
+        g_console_bit_clocks : positive := 1085 -- 115200 baud at 125 MHz
     );
     port(
         clock    : in std_logic;
         bus_in   : in fpga_interconnect_record;
         bus_out  : out fpga_interconnect_record;
         -- lcd_display_pkg's records
-        pins : out lcd_display_out_record
+        pins : out lcd_display_out_record;
+        -- the console's line, the SoC's reset (any clock: synchronized here)
+        console_rx : in std_logic := '1';
+        soc_reset  : in std_logic := '0'
     );
 end entity lcd_display;
 
@@ -67,6 +79,9 @@ architecture rtl of lcd_display is
     constant height : natural := g_height;
     constant cols   : natural := width / (lcd_font_width * g_scale);
     constant rows   : natural := height / (lcd_font_height * g_scale);
+    -- the console's text: the font unscaled
+    constant c_cols : natural := width / lcd_font_width;
+    constant c_rows : natural := height / lcd_font_height;
 
     function to_slv(n : natural) return std_logic_vector is
     begin
@@ -148,7 +163,9 @@ architecture rtl of lcd_display is
             text(2 * cols + i - 1) := std_logic_vector(to_unsigned(character'pos(ip(i)), 8));
         end loop;
         for i in stop'range loop
-            text(8 * cols + 17 + i) := std_logic_vector(to_unsigned(character'pos(stop(i)), 8));
+            if 8 * cols + 17 + i < text_size then   -- (the buffer is the scale 2 screen's)
+                text(8 * cols + 17 + i) := std_logic_vector(to_unsigned(character'pos(stop(i)), 8));
+            end if;
         end loop;
         return text;
     end function;
@@ -160,6 +177,28 @@ architecture rtl of lcd_display is
     signal text_a_out, text_b_out : text_subtype.ram_out'subtype;
     signal font_a_in, font_b_in : font_subtype.ram_in'subtype;
     signal font_a_out, font_b_out : font_subtype.ram_out'subtype;
+
+    -- the console
+    constant console_bits : natural := 10;
+    constant console_subtype : dpram_ref_record := create_ref_subtypes(datawidth => 8, addresswidth => console_bits);
+    constant console_spaces  : ram_array(0 to 2**console_bits - 1)(7 downto 0) := (others => x"20");
+    signal console_a_in, console_b_in : console_subtype.ram_in'subtype;
+    signal console_a_out, console_b_out : console_subtype.ram_out'subtype;
+    signal console_r       : std_logic_vector(31 downto 0) := (0 => bit_of(g_console), others => '0');
+    signal console_shown   : boolean := false;    -- as drawn last
+    signal frame_console   : boolean := false;    -- the draw under way the console's
+    signal console_dirty   : boolean := g_console;
+    signal reset_sync      : std_logic_vector(2 downto 0) := "000";
+    signal restart         : boolean := false;
+    signal term_write      : boolean;
+    signal term_address    : natural range 0 to c_cols * c_rows - 1;
+    signal term_data       : std_logic_vector(7 downto 0);
+    signal term_top        : natural range 0 to c_rows - 1;
+    signal term_changed    : boolean;
+    signal phys_row        : natural range 0 to c_rows - 1 := 0;
+    signal beyond_text     : boolean := false;    -- the software's text read past its buffer: a space
+    attribute async_reg : boolean;
+    attribute async_reg of reset_sync : signal is true;
 
     ------------------------------------------------------------------------
     signal foreground_r : std_logic_vector(31 downto 0) := x"00FFFFFF";
@@ -198,11 +237,14 @@ architecture rtl of lcd_display is
     signal x_count : natural range 0 to width - 1 := 0;
     signal y_count : natural range 0 to height - 1 := 0;
     signal sx, sy  : natural range 0 to g_scale - 1 := 0;
+    signal scale_now : natural range 1 to g_scale := g_scale;   -- the draw's: 1 for the console
+    signal cols_now  : natural range 0 to c_cols := cols;
+    signal rows_now  : natural range 0 to c_rows := rows;
     signal fx      : natural range 0 to lcd_font_width - 1 := 0;
     signal fy      : natural range 0 to lcd_font_height - 1 := 0;
-    signal col     : natural range 0 to cols := 0;
-    signal row     : natural range 0 to rows := 0;
-    signal row_base   : natural range 0 to text_size - 1 := 0;
+    signal col     : natural range 0 to c_cols := 0;
+    signal row     : natural range 0 to c_rows := 0;
+    signal row_base   : natural range 0 to 2**console_bits - 1 := 0;
     signal colour     : std_logic_vector(23 downto 0) := (others => '0');
     signal byte_index : natural range 0 to 3 := 0;
 
@@ -219,6 +261,16 @@ begin
     generic map(g_dpram_subtype => text_subtype, g_ram_init_values => initial_text, g_output_register => false)
     port map(clock => clock, ram_a_in => text_a_in, ram_a_out => text_a_out,
              ram_b_in => text_b_in, ram_b_out => text_b_out);
+
+    u_console : entity work.dual_port_ram
+    generic map(g_dpram_subtype => console_subtype, g_ram_init_values => console_spaces, g_output_register => false)
+    port map(clock => clock, ram_a_in => console_a_in, ram_a_out => console_a_out,
+             ram_b_in => console_b_in, ram_b_out => console_b_out);
+
+    u_terminal : entity work.console_terminal
+    generic map(g_clocks_a_bit => g_console_bit_clocks, g_cols => c_cols, g_rows => c_rows)
+    port map(clock => clock, rx => console_rx, restart => restart, write_enable => term_write,
+             write_address => term_address, write_data => term_data, top => term_top, changed => term_changed);
 
     u_font : entity work.dual_port_ram
     generic map(g_dpram_subtype => font_subtype, g_ram_init_values => lcd_font, g_output_register => false)
@@ -245,6 +297,7 @@ begin
             connect_data_to_address(bus_in, bus_out, g_base_address + 5, madctl_r);
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 6, std_logic_vector(screens));
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 7, to_slv(rows * 256 + cols));
+            connect_data_to_address(bus_in, bus_out, g_base_address + 14, console_r);
             for r in 0 to 5 loop
                 connect_data_to_address(bus_in, bus_out, g_base_address + 8 + r, button_r(0)(r));
             end loop;
@@ -258,6 +311,25 @@ begin
             init_ram(text_b_in);
             init_ram(font_a_in);
             init_ram(font_b_in);
+            init_ram(console_a_in);
+            init_ram(console_b_in);
+
+            -- the console: the terminal's characters into its text; a SoC reset's end shows it again,
+            -- cleared; a change of its text or of what is shown a draw
+            if term_write then
+                write_data_to_ram(console_a_in, term_address, term_data);
+            end if;
+            reset_sync <= reset_sync(1 downto 0) & soc_reset;
+            restart    <= g_console and reset_sync(2) = '1' and reset_sync(1) = '0';
+            if restart then
+                console_r(0) <= '1';
+            end if;
+            if term_changed and g_console then
+                console_dirty <= true;
+            end if;
+            if (console_r(0) = '1' and g_console) /= console_shown then
+                pending <= true;
+            end if;
 
             -- a character into the text
             if write_is_requested_to_address(bus_in, g_base_address + 4) then
@@ -349,6 +421,21 @@ begin
                                 x_count <= 0; sx <= 0; fx <= 0; col <= 0;
                                 y_count <= 0; sy <= 0; fy <= 0; row <= 0;
                                 row_base <= 0;
+                                -- the console's text or the software's, as shown now
+                                frame_console <= g_console and console_r(0) = '1';
+                                console_shown <= g_console and console_r(0) = '1';
+                                if g_console and console_r(0) = '1' then
+                                    console_dirty <= false;
+                                    scale_now <= 1;
+                                    cols_now  <= c_cols;
+                                    rows_now  <= c_rows;
+                                    phys_row  <= term_top;
+                                    row_base  <= term_top * c_cols;
+                                else
+                                    scale_now <= g_scale;
+                                    cols_now  <= cols;
+                                    rows_now  <= rows;
+                                end if;
                                 pc       <= pc + 1;
                                 state    <= s_text;
                             when k_end =>
@@ -371,11 +458,21 @@ begin
                 -- a pixel: its character, then its glyph's row, then its three bytes
                 when s_text =>
                     if not requested then
-                        request_data_from_ram(text_b_in, row_base + col);
+                        if frame_console then
+                            request_data_from_ram(console_b_in, row_base + col);
+                        else
+                            request_data_from_ram(text_b_in, (row_base + col) mod text_size);
+                        end if;
+                        beyond_text <= not frame_console and row_base + col >= text_size;
                         requested <= true;
-                    elsif ram_read_is_ready(text_b_out) then
-                        code := to_integer(unsigned(get_ram_data(text_b_out)));
-                        if row >= rows or code < lcd_font_first or code > lcd_font_last then
+                    elsif (frame_console and ram_read_is_ready(console_b_out)) or
+                          (not frame_console and ram_read_is_ready(text_b_out)) then
+                        if frame_console then
+                            code := to_integer(unsigned(get_ram_data(console_b_out)));
+                        else
+                            code := to_integer(unsigned(get_ram_data(text_b_out)));
+                        end if;
+                        if beyond_text or row >= rows_now or col >= cols_now or code < lcd_font_first or code > lcd_font_last then
                             code := lcd_font_first;     -- a space
                         end if;
                         request_data_from_ram(font_b_in, (code - lcd_font_first) * lcd_font_height + fy);
@@ -394,7 +491,8 @@ begin
                         button_fg := (others => '0');
                         button_bg := (others => '0');
                         for b in buttons - 1 downto 0 loop
-                            if x_count >= to_integer(unsigned(button_r(b)(0)(9 downto 0)))
+                            if not frame_console
+                                and x_count >= to_integer(unsigned(button_r(b)(0)(9 downto 0)))
                                 and x_count <= to_integer(unsigned(button_r(b)(1)(9 downto 0)))
                                 and y_count >= to_integer(unsigned(button_r(b)(2)(9 downto 0)))
                                 and y_count <= to_integer(unsigned(button_r(b)(3)(9 downto 0)))
@@ -404,7 +502,7 @@ begin
                                 button_bg := button_r(b)(5)(23 downto 0);
                             end if;
                         end loop;
-                        if glyph(lcd_font_width - 1 - fx) = '1' and row < rows and col < cols then
+                        if glyph(lcd_font_width - 1 - fx) = '1' and row < rows_now and col < cols_now then
                             if in_button then
                                 colour <= button_fg;
                             else
@@ -430,7 +528,7 @@ begin
                             state <= s_text;
                             if x_count < width - 1 then
                                 x_count <= x_count + 1;
-                                if sx < g_scale - 1 then
+                                if sx < scale_now - 1 then
                                     sx <= sx + 1;
                                 else
                                     sx <= 0;
@@ -445,7 +543,7 @@ begin
                                 x_count <= 0; sx <= 0; fx <= 0; col <= 0;
                                 if y_count < height - 1 then
                                     y_count <= y_count + 1;
-                                    if sy < g_scale - 1 then
+                                    if sy < scale_now - 1 then
                                         sy <= sy + 1;
                                     else
                                         sy <= 0;
@@ -454,7 +552,16 @@ begin
                                         else
                                             fy  <= 0;
                                             row <= row + 1;
-                                            if row_base + cols <= text_size - 1 then
+                                            if frame_console then
+                                                -- the console's next row of text, wrapping
+                                                if phys_row < c_rows - 1 then
+                                                    phys_row <= phys_row + 1;
+                                                    row_base <= row_base + c_cols;
+                                                else
+                                                    phys_row <= 0;
+                                                    row_base <= 0;
+                                                end if;
+                                            elsif row_base + cols <= text_size - 1 then
                                                 row_base <= row_base + cols;
                                             end if;
                                         end if;
@@ -469,7 +576,7 @@ begin
 
                 when s_idle =>
                     cs_r <= '1';
-                    if pending then
+                    if pending or (console_dirty and g_console and console_r(0) = '1') then
                         pending <= false;
                         pc      <= draw_start;
                         cs_r  <= '0';
