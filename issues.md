@@ -108,6 +108,13 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    no restart (uptime went on), psud's log quiet; it came back by itself. A script's commands in flight
    then partly applied (the gate supplies 4..6 switched off, 1..3 left on; the unpowered current
    modulators' readings tripped the overcurrent latch, harmless with the bridges idle).
+   Again 2026-12-07 07:45 on c79dfb6, about 4 minutes, no restart: the panel showed psud's screen with the
+   voltages changing and STOP answering, pings unanswered; the link stayed up (no Link Down, 1 Gb/s), no
+   "receive DMA had stopped" (patch 0006's watchdog) and no transmit timeout in the kernel's log. The MAC's
+   in-errors counter (TSEMAC_IF_IN_ERRORS, the driver's rx_errors) at 397 and rx_dropped at 443 after 13
+   minutes, still rising at idle (~11 a minute), the categories all zero. Both drops of 12-06 and 12-07 came
+   right as a script opened a /ws connection, which psud sends the last scope capture (16 MB at 1 M samples):
+   a heavy transmit burst. To look at: the receive path under transmit load, what the MAC counts as in-errors.
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
    from dhb_test's old default. Not inverted, a run's first period at phase 0 drew -50 A (the current reading's
