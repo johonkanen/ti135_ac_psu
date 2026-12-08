@@ -30,6 +30,9 @@ library ieee;
 --   6  RW run time after the precharge in carrier periods, 0..1500000 (0: stop when charged; at most 9.4 s)
 --   7  RW bit0 the secondary leg inverted (its high and low side gates swapped), 1 by default
 --   8  R  carrier periods run in the last burst (the held ones too)
+--   9  RW the start's place in the 40 kHz period: bit 12 aligned (1: a start waits for the sample timer's
+--         period end, then bits 11:0 clocks, 0..3124 (0), before it crosses to dhb_clock; the DHB's edges are
+--         then at the same places of the 40 kHz bridges' period in every run), 0: a start at once
 entity dhb_test is
     generic(
         g_base_address : natural := 780;
@@ -82,6 +85,7 @@ architecture rtl of dhb_test is
     signal margin_r  : std_logic_vector(31 downto 0) := to_slv(84);
     signal run_r     : std_logic_vector(31 downto 0) := to_slv(0);
     signal invert_r  : std_logic_vector(31 downto 0) := to_slv(1);   -- inverted: this transformer's winding
+    signal align_r   : std_logic_vector(31 downto 0) := to_slv(4096);   -- aligned, no offset
     signal stop_in_d, start_in_d : boolean := false;
 
     signal driver_in  : dhb_driver_in_record := dhb_driver_in_init;
@@ -96,14 +100,16 @@ begin
     -- settings as the registers have them now, limited
     commands : process(all)
     begin
-        driver_in <= (start => false, stop => false, hold => test_in.hold, trip => test_in.trip,
+        driver_in <= (start => false, stop => false, align => test_in.align, hold => test_in.hold, trip => test_in.trip,
                       phase => test_in.phase, primary_voltage => test_in.primary_voltage,
                       secondary_voltage => test_in.secondary_voltage,
                       settings => (pulse => limit(pulse_r, 1, max_pulse),
                                    burst_periods => limit(periods_r, 1, g_max_periods),
                                    ramp_periods => 0, margin => limit(margin_r, 0, 1000),
                                    run_periods => limit(run_r, 0, g_max_run_periods),
-                                   inverted => invert_r(0) = '1'));
+                                   inverted => invert_r(0) = '1',
+                                   aligned => align_r(12) = '1',
+                                   start_offset => limit(align_r(11 downto 0), 0, 3124)));
         if unsigned(ramp_r) /= 0 then
             driver_in.settings.ramp_periods <= limit(ramp_r, min_ramp_periods, 2**16-1);
         end if;
@@ -136,6 +142,7 @@ begin
             connect_data_to_address(bus_in, bus_out, g_base_address + 6, run_r);
             connect_data_to_address(bus_in, bus_out, g_base_address + 7, invert_r);
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 8, to_slv(driver_out.run_count));
+            connect_data_to_address(bus_in, bus_out, g_base_address + 9, align_r);
             stop_in_d  <= test_in.stop;
             start_in_d <= test_in.start;
         end if;

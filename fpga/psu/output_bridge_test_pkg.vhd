@@ -35,6 +35,7 @@ package output_bridge_test_pkg is
         adc_after_rising  : boolean;        -- with it: after leg 1's rising edge (else its falling one)
         sync_offset_rising  : signed(15 downto 0);  -- counts taken off a reading after leg 1's rising edge (register 15)
         sync_offset_falling : signed(15 downto 0);  -- after its falling edge (register 16)
+        timer_period_end  : boolean;        -- the 40 kHz sample timer's last clock of a period (the DHB's starts' mark)
         mid_request       : boolean;        -- the filtered currents' samples, twice a period (output_bridge_driver)
         mid_is_middle     : boolean;        -- with mid_request: the period's middle one
         running           : boolean;

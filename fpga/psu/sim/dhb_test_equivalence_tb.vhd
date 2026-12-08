@@ -55,7 +55,7 @@ begin
     test_in <= (phase => phase, trip => trip,
                 primary_voltage => std_logic_vector(to_unsigned(1600, 16)),
                 secondary_voltage => std_logic_vector(to_unsigned(secondary, 16)),
-                hold => hold, stop => stop, start => start);
+                hold => hold, stop => stop, start => start, align => false);
 
     -- the gates in dhb_clock's domain
     compare_gates : process(dhb_clock)
@@ -155,6 +155,7 @@ begin
         test_runner_setup(runner, runner_cfg);
         while test_suite loop
             if run("random_runs") then
+                bus_write(9, 0);      -- the starts at once (the reference has no alignment)
                 for step in 1 to 1500 loop
                     draw  := random;
                     value := random;

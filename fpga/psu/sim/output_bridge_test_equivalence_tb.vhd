@@ -63,6 +63,7 @@ begin
             new_out.adc_after_rising := test_out_reference.adc_after_rising;
             new_out.sync_offset_rising := test_out_reference.sync_offset_rising;
             new_out.sync_offset_falling := test_out_reference.sync_offset_falling;
+            new_out.timer_period_end := test_out_reference.timer_period_end;
             if new_out /= test_out_reference or bus_out_new /= bus_out_reference then
                 mismatches <= mismatches + 1;
                 if mismatches < 5 then

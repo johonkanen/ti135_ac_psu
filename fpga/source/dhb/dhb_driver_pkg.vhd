@@ -24,14 +24,18 @@ package dhb_driver_pkg is
         margin        : natural range 0 to 1000;      -- charged within this many ADC counts of the primary
         run_periods   : natural;                      -- the run after the precharge, carrier periods
         inverted      : boolean;                      -- the secondary leg's gates swapped
+        aligned       : boolean;                      -- a start waits for align, then start_offset clocks
+        start_offset  : natural range 0 to 4095;      -- clocks from align to the start (its crossing to dhb_clock)
     end record;
 
     constant dhb_driver_settings_init : dhb_driver_settings :=
-        (pulse => 40, burst_periods => 3000, ramp_periods => 0, margin => 84, run_periods => 0, inverted => false);
+        (pulse => 40, burst_periods => 3000, ramp_periods => 0, margin => 84, run_periods => 0, inverted => false,
+         aligned => false, start_offset => 0);
 
     type dhb_driver_in_record is record
         start             : boolean;        -- a clock's pulse: a burst from off
         stop              : boolean;        -- a clock's pulse: everything off
+        align             : boolean;        -- a clock's pulse a 40 kHz period (the sample timer's): an aligned start's mark
         hold              : boolean;        -- the bridge kept running past its run time
         trip              : boolean;        -- the protection's: all gates off at once
         phase             : dhb_phase;      -- from the voltage controller, carrier clock counts
@@ -41,7 +45,7 @@ package dhb_driver_pkg is
     end record;
 
     constant dhb_driver_in_init : dhb_driver_in_record :=
-        (start => false, stop => false, hold => false, trip => false, phase => 0,
+        (start => false, stop => false, align => false, hold => false, trip => false, phase => 0,
          primary_voltage => (others => '0'), secondary_voltage => (others => '0'),
          settings => dhb_driver_settings_init);
 

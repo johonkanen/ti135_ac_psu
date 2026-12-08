@@ -59,6 +59,9 @@ architecture vunit_simulation of dhb_test_tb is
     signal first_width   : natural := 0;
     signal narrower      : natural := 0;   -- pulses narrower than the one before
 
+    signal align       : boolean := false;
+    signal align_count : natural := 0;
+    signal align_at    : time := 0 ns;
     signal test_in  : dhb_test_in_record := dhb_test_in_init;
     signal test_out : dhb_test_out_record;
 
@@ -71,7 +74,22 @@ begin
     generic map(g_base_address => base, g_max_periods => max_periods, g_max_run_periods => max_run_periods)
     port map(clock, bus_in, bus_out, dhb_clock, test_in, test_out);
     test_in <= (phase => phase, trip => trip, primary_voltage => primary_voltage,
-                secondary_voltage => secondary_voltage, hold => hold, stop => false, start => false);
+                secondary_voltage => secondary_voltage, hold => hold, stop => false, start => false, align => align);
+
+    -- the 40 kHz sample timer's mark: a clock's pulse every 3125 clocks
+    mark : process(clock)
+    begin
+        if rising_edge(clock) then
+            align <= false;
+            if align_count < 3124 then
+                align_count <= align_count + 1;
+            else
+                align_count <= 0;
+                align <= true;
+                align_at <= now;
+            end if;
+        end if;
+    end process;
     probe           <= test_out.probe;
     bridge_running  <= test_out.bridge_running;
     primary_gates   <= test_out.primary_gates;
@@ -155,11 +173,35 @@ begin
 
         variable v : natural;
         variable started : time;
+        type place_array is array (0 to 1, 0 to 2) of time;
+        variable place : place_array;
     begin
         test_runner_setup(runner, runner_cfg);
 
         while test_suite loop
-            if run("the_default_burst") then
+            -- the starts at once, as before the alignment, but in its own test
+            bus_write(base + 9, 0);
+            if run("an_aligned_start_at_the_same_place_of_the_40_khz_period") then
+                bus_write(base + 1, 20);          -- 20 periods
+                for c in 0 to 1 loop
+                    bus_write(base + 9, 4096 + 100 * c);      -- aligned, the offset 0 and 100 clocks
+                    for k in 0 to 2 loop
+                        wait for (7 * k + 3) * 1.37 us;        -- starts anywhere in the 40 kHz period
+                        bus_write(base, 1);
+                        wait until (primary_gates.high or primary_gates.low) = '1' for 100 us;
+                        check((primary_gates.high or primary_gates.low) = '1', "the burst started");
+                        place(c, k) := now - align_at;
+                        wait until probe(0) = '0' for 1 ms;
+                        wait for 20 us;
+                    end loop;
+                    info("offset " & integer'image(100 * c) & ": the first gate " & time'image(place(c, 0)) & ", " &
+                         time'image(place(c, 1)) & ", " & time'image(place(c, 2)) & " after the mark");
+                    check(abs(place(c, 1) - place(c, 0)) <= 5 ns and abs(place(c, 2) - place(c, 0)) <= 5 ns,
+                          "the same place in every start");
+                end loop;
+                check(abs(place(1, 0) - place(0, 0) - 800 ns) <= 5 ns, "100 clocks of offset: 800 ns later");
+
+            elsif run("the_default_burst") then
                 wait for 10 us;
                 check_equal(high_pulses, 0, "nothing before a start");
                 bus_write(base, 1);

@@ -20,6 +20,12 @@ library ieee;
 -- when the secondary is within margin counts of the primary (charged); without a run time the burst ends there.
 -- A precharge also ends after its burst periods, and everything on stop.
 --
+-- An aligned start (settings.aligned): the carrier starts with the burst and runs on through the run, so where
+-- its periods lie against the 40 kHz bridges' period (four of its periods, dhb_period_counts) is set by when
+-- the start crosses to dhb_clock. The start then waits for align (a pulse a 40 kHz period, the sample timer's
+-- last clock) and start_offset clocks more: the DHB's edges at the same places of the 40 kHz period in every
+-- run (to within a dhb_clock's period, the crossing's), and the offset moves them. A stop ends the wait.
+--
 -- The precharge compares averages: the readings carry the switching's noise, so each voltage is read every 64
 -- clocks and 4096 readings averaged (2.1 ms); the averages cross to dhb_clock together, a toggle telling dhb_clock,
 -- which takes them when it sees it, the latch then long stable. The phase crosses the same way, latched every 16
@@ -57,6 +63,9 @@ architecture rtl of dhb_driver is
     signal readings       : natural range 0 to 2**average_bits-1 := 0;
     signal primary_sum, secondary_sum : unsigned(16 + average_bits - 1 downto 0) := (others => '0');
     signal start_toggle   : std_logic := '0';
+    type start_wait_type is (w_none, w_align, w_offset);
+    signal start_wait     : start_wait_type := w_none;
+    signal offset_left    : natural range 0 to 4095 := 0;
     signal stop_toggle    : std_logic := '0';
     signal status_sync    : std_logic_vector(7 downto 0) := (others => '0');   -- 2 x (mode, burst, charged)
     signal count_sync     : natural range 0 to max_periods := 0;
@@ -142,11 +151,32 @@ begin
                 end if;
             end if;
 
-            if driver_in.start then
-                start_toggle <= not start_toggle;
-            end if;
+            -- a start: at once, or aligned to the 40 kHz period's mark and the offset
+            case start_wait is
+                when w_none =>
+                    if driver_in.start then
+                        if driver_in.settings.aligned then
+                            start_wait <= w_align;
+                        else
+                            start_toggle <= not start_toggle;
+                        end if;
+                    end if;
+                when w_align =>
+                    if driver_in.align then
+                        offset_left <= driver_in.settings.start_offset;
+                        start_wait  <= w_offset;
+                    end if;
+                when w_offset =>
+                    if offset_left = 0 then
+                        start_toggle <= not start_toggle;
+                        start_wait   <= w_none;
+                    else
+                        offset_left <= offset_left - 1;
+                    end if;
+            end case;
             if driver_in.stop then
                 stop_toggle <= not stop_toggle;
+                start_wait  <= w_none;
             end if;
 
             -- back from dhb_clock: the mode and the burst flag, and the counts, which change once a period

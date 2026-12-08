@@ -10,7 +10,7 @@
 --   720..739        20      board ADC, primary side     source/adc/board_adc.vhd
 --   740..759        20      sigma-delta currents        source/adc/sdm_adc.vhd
 --   760..765         6      gate driver supplies        psu/gate_power.vhd
---   780..788         9      the DHB's bursts and runs   psu/dhb_test.vhd
+--   780..789        10      the DHB's bursts and runs   psu/dhb_test.vhd
 --   800..803         4      remote update               psu/remote_update/remote_update.vhd
 --   900..995        96      measurement scaler          source/measurements/measurement_scaler.vhd
 --   1100..1111      12      DHB voltage control         source/control/dhb_voltage_controller.vhd
@@ -45,7 +45,7 @@ package fpga_registers_pkg is
     constant primary_adc_registers      : register_block := (720, 20);
     constant sdm_adc_registers          : register_block := (740, 20);
     constant gate_power_registers       : register_block := (760, 6);
-    constant dhb_test_registers         : register_block := (780, 9);
+    constant dhb_test_registers         : register_block := (780, 10);
     constant remote_update_registers    : register_block := (800, 4);
     constant scaler_registers           : register_block := (900, 96);
     constant dhb_control_registers      : register_block := (1100, 12);

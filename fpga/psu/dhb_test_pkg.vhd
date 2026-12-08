@@ -15,11 +15,12 @@ package dhb_test_pkg is
         hold              : boolean;        -- the bridge kept running past its run time
         stop              : boolean;        -- pulses
         start             : boolean;
+        align             : boolean;        -- a pulse a 40 kHz period (the sample timer's last clock): the starts' mark
     end record;
 
     constant dhb_test_in_init : dhb_test_in_record :=
         (phase => 0, trip => false, primary_voltage => (others => '0'), secondary_voltage => (others => '0'),
-         hold => false, stop => false, start => false);
+         hold => false, stop => false, start => false, align => false);
 
     type dhb_test_out_record is record
         probe           : scope_sample;

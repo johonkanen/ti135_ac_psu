@@ -203,7 +203,8 @@ begin
                primary_voltage => adc_scope.pri_positions(1),     -- vdc_in
                secondary_voltage => adc_scope.sec_positions(0),   -- vdc_out, the same scaling
                hold => sequencer_out.dhb.hold or output_active, stop => panel_stop_dhb,
-               start => sequencer_out.dhb.start);
+               start => sequencer_out.dhb.start,
+               align => output_out.timer_period_end);   -- the 40 kHz sample timer's (the boost's period is the same count)
     dhb_probe           <= dhb_out.probe;
     dhb_running         <= dhb_out.bridge_running;
     dhb_primary_gates   <= dhb_out.primary_gates;

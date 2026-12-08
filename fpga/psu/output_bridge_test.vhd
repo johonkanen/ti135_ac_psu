@@ -156,6 +156,7 @@ begin
     test_out.adc_after_rising  <= driver_out.adc_after_rising;
     test_out.sync_offset_rising  <= signed(offset_rising_r(15 downto 0));
     test_out.sync_offset_falling <= signed(offset_falling_r(15 downto 0));
+    test_out.timer_period_end  <= driver_out.timer_period_end;
     test_out.mid_request       <= driver_out.mid_request;
     test_out.mid_is_middle     <= driver_out.mid_is_middle;
     test_out.running           <= output_is_running(driver_out);
