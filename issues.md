@@ -175,6 +175,33 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    /tmp/storage_check_fail: restarted, start-000208 has the console to the pretimeout's panic); while at the
    bench, an SSH session that follows the kernel's messages (`card.sh 'dmesg -w'`) keeps them on the PC. If it
    freezes again: don't power cycle before two minutes are over, and read /data/log/starts' newest.
+23. **The face panel's button colours flicker while the input boost runs** (2026-12-08, 030bf21f; not a problem
+   now, to fix later): the backgrounds of START, OUTPUT and STOP change colour while the boost switches; the
+   text and the voltages on the screen stay right, and nothing of it with the DHB alone or the supply off.
+   Ruled out: psud and the FPGA's registers (the buttons' colour and area registers polled 4 times a second
+   through a start held idle 12 s: constant, changing only with the supply's state), the SPI's speed (the same
+   at 12.5 MHz and at 62.5 MHz, register 1315), the touch screen (no touch, no press counted in 39 looks at
+   idle), the FPGA's timing (the report's slacks all positive). Most likely: a glitch on the LCD's SCK from
+   the boost's switching, an edge gained or lost, which shifts the rest of the transfer by a bit: black and
+   white (the text, the background: all zeros and ones) read the same shifted, the buttons' colours do not;
+   lcd_display sends a whole screen in one transfer, so a slip spoils every button after it until the next
+   draw. Not measured (the scope on the panel's SCK and MOSI during a boost run would show it); what the wrong
+   colours look like was not noted (a whole button or all below a line in another colour fits a slip, dots do
+   not). Fixes: hardware (the panel cable's routing and ground against the input bridge, a series resistor on
+   SCK at the FPGA); a mitigation in lcd_display, each row a transfer of its own (chip select high after a
+   row, the addresses and memory write sent again: a slip then spoils one row): a draft with its testbench (the
+   panel's model with the window and a slip) is in the git stash "lcd_display: each row a transfer of its
+   own", not finished (its step counter runs past its range in simulation).
+24. **vac_in reads with heavy noise while the DHB and the boost switch** (2026-12-08; not a problem now): the
+   input voltage's single readings scatter 80 .. 180 V around a steady mean (121 V): sd 1.1 V with the supply
+   off, 6.4 V with the boost alone (through the precharge resistor), 14.3 V at idle (the boost and the DHB, the
+   bypass relay closed), where vfilt_in (the same node past the relay) has 1.9 V and vdc_in 1.2 V. Sorted by
+   the switching phase (a 12.5 MS/s capture at idle) the reading's mean moves 101 .. 139 V over the DHB's
+   period and 116 .. 126 V over the boost's: mostly the DHB's switching. Likely common mode pickup in the
+   bipolar (AC) measurement of the input, not a real swing (vfilt_in would show it). The boost uses the
+   reading only for the input's polarity before it starts; an AC input's control will need it clean (a period
+   mean, or the channel's filter looked at).
+
 
 ## Bench setup (differs from the board repo's notes)
 

@@ -52,6 +52,9 @@ Written 2026-12-05, brought up to date 2026-12-06. `issues.md` has the card's st
   issue 16's sag). Idle held 6.5 s, both links 130 V, the boost's duty ~0.1. Settings: boost_v_ref 130,
   boost_limit 140, boost_d_max 0.2, dhb_overvoltage 150 (saved on the card); the DHB's margin was 252 by hand,
   the default (84, 5 V) not yet tried with the relay.
+- 030bf21f: the relay pins named (precharge_bypass_relay on gpio_bypass_rly_isolated, unused_relay), psud's
+  dhb_margin (15 V: register 785 read 253 in a start). Seen with the boost running, both for later: the panel's
+  button colours flicker (issues.md 23), vac_in's readings noisy (issues.md 24).
 - The card froze once (issues.md 22); the watchdog now tests the eMMC's writes, to catch the next one.
 - Next, with the user at the bench:
   1. +-50 V closed loop (control_i_max 4 A).
