@@ -40,12 +40,15 @@ package ad_subsystem_pkg is
         sync_offset_falling : signed(15 downto 0);   -- after the falling edge
         mid_request      : boolean;     -- the filtered currents' samples, twice a period (output_bridge_driver)
         mid_is_middle    : boolean;     -- with mid_request: the period's middle one
+        link_request     : boolean;     -- the primary board ADC's synchronous conversion (link_sync: vdc_in)
+        link_to_secondary : boolean;    -- the secondary ADC's sync requests link_request's, not adc_request's
     end record;
 
     constant ad_sync_init : ad_sync_record := (sdm_sample => false, sdm_marker => '0', sdm_period_start => false,
                                                adc_request => false, adc_after_edge => false, adc_after_rising => false,
                                                sync_offset_rising => (others => '0'), sync_offset_falling => (others => '0'),
-                                               mid_request => false, mid_is_middle => false);
+                                               mid_request => false, mid_is_middle => false,
+                                               link_request => false, link_to_secondary => false);
 
     -- to the scope, synchronous to clock
     type ad_scope_record is record
@@ -61,6 +64,7 @@ package ad_subsystem_pkg is
         sdm_midpoint  : scope_sample;                 -- the output current's midpoint sampler
         sec_sync      : scope_sample;                 -- the secondary ADC's synchronous conversion (vfilt_out)
         sdm_mids      : scope_sample_array(0 to 2);   -- the filtered currents at the output bridge's mid sample
+        pri_sync      : scope_sample;                 -- the primary ADC's synchronous conversion (vdc_in, link_sync)
     end record;
 
     -- Every measurement for the scaler, raw counts, synchronous to clock: 0..7 the sec mux positions, 8..15 the pri

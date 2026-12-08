@@ -130,6 +130,8 @@ architecture rtl of psu_core is
     signal bus_from_log         : fpga_interconnect_record := init_fpga_interconnect;
     signal bus_from_update      : fpga_interconnect_record := init_fpga_interconnect;
     signal gates_all_on, boost_at_reference : boolean;
+    signal bus_from_link_sync : fpga_interconnect_record := init_fpga_interconnect;
+    signal link_request, link_to_secondary : boolean;
     signal sequencer_in       : supply_sequencer_in_record := supply_sequencer_in_init;
     signal sequencer_out      : supply_sequencer_out_record;
     signal scope_probes       : scope_probes_record;
@@ -257,7 +259,7 @@ begin
                        and bus_from_waveform and bus_from_boost
                        and bus_from_lcd and bus_from_touch and bus_from_version
                        and bus_from_sequencer and bus_from_update and bus_from_memory
-                       and bus_from_log;
+                       and bus_from_log and bus_from_link_sync;
 ------------------------------------------------------------------------
     u_scope : entity work.scope_subsystem
     generic map(g_first_address => g_ring_first_address, g_last_address => g_ring_last_address)
@@ -301,7 +303,8 @@ begin
                      adc_after_rising => output_out.adc_after_rising,
                      sync_offset_rising => output_out.sync_offset_rising,
                      sync_offset_falling => output_out.sync_offset_falling,
-                     mid_request => output_mid_request, mid_is_middle => output_mid_is_middle);
+                     mid_request => output_mid_request, mid_is_middle => output_mid_is_middle,
+                     link_request => link_request, link_to_secondary => link_to_secondary);
 ------------------------------------------------------------------------
     -- every measurement scaled to fixed point as it arrives (registers 900..)
     scaler_inputs : for c in 0 to scaler_channels - 1 generate
@@ -473,6 +476,19 @@ u_touch : entity work.touch_reader
         ,sequencer_out  => sequencer_out
     );
     panel_stop <= touch_stop or sequencer_out.stop;
+
+    -- the DC links' readings at a set place of the DHB's period (a prototype, off by default); the probe's
+    -- lane 1 is the DHB primary's high side gate, in this clock's domain
+    u_link_sync : entity work.link_sync
+    generic map(g_base_address => link_sync_registers.base)
+    port map(
+        clock         => clock
+        ,bus_in       => bus_to_slaves
+        ,bus_out      => bus_from_link_sync
+        ,gate         => dhb_probe(1)
+        ,request      => link_request
+        ,to_secondary => link_to_secondary
+    );
 
     -- the face panel's stop, whatever the software does: the output stopped, the DHB once the output has
     -- stopped (or after 50 ms at most), the input boost held off for 100 ms

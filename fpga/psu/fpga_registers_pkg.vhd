@@ -29,6 +29,7 @@
 --   1380..1389      10      memory access (AXI master)  psu/memory_access_test.vhd
 --   1390..1393       4      the scope's ring in memory  psu/scope/scope_subsystem.vhd
 --   1400..1407       8      the measurement log         source/measurements/measurement_logger.vhd
+--   1420..1422       3      the links' sync sampling    psu/link_sync.vhd
 --
 -- The PSU daemon has the same numbers (daemon/src/fpga.rs, capture.rs, programs.rs, update.rs).
 package fpga_registers_pkg is
@@ -63,6 +64,7 @@ package fpga_registers_pkg is
     constant memory_access_registers    : register_block := (1380, 10);
     constant scope_ring_registers       : register_block := (1390, 4);
     constant measurement_log_registers  : register_block := (1400, 8);
+    constant link_sync_registers        : register_block := (1420, 3);
 
     -- the version block's: the image's commit (psu_core), and the image's capabilities, read by psud: bit 0 the
     -- Ethernet transmit checksum inserter (Linux then leaves the checksums to the FPGA), bit 1 the TCP segmenter
@@ -79,7 +81,8 @@ package fpga_registers_pkg is
         dhb_control_registers, dhb_protection_registers, output_bridge_registers,
         observer_registers, output_control_registers, waveform_registers, program_loader_registers, input_boost_registers,
         lcd_registers, touch_registers, version_registers, sequencer_registers,
-        lcd_button_registers, memory_access_registers, scope_ring_registers, measurement_log_registers);
+        lcd_button_registers, memory_access_registers, scope_ring_registers, measurement_log_registers,
+        link_sync_registers);
 
     -- the blocks' names, in all_register_blocks' order, for messages
     function register_block_name(index : natural) return string;
@@ -113,6 +116,8 @@ package body fpga_registers_pkg is
             when 19 => return "LCD buttons";
             when 20 => return "memory access";
             when 21 => return "scope ring";
+            when 22 => return "measurement log";
+            when 23 => return "link sync";
             when others => return "block " & integer'image(index);
         end case;
     end function;
