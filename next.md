@@ -31,13 +31,21 @@ Written 2026-12-05, brought up to date 2026-12-06. `issues.md` has the card's st
   10 us one edge's reading is left out: du +2.7 / -5.1 V, the output likely ~+27 / -25 V (a meter would tell);
   with 50 ms halves the observer's error settles to the noise in ~10 ms. 260ce4b's per-edge offsets should fix
   both (a replay: du +0.5 / -0.2 V).
+- 2026-12-08 at the bench (260ce4b): the per-edge offsets work. Open loop -50 .. +50 V: v = 0.998 u - 0.96 V, every
+  point within 1.1 V, no jump where one edge's reading is left out (from about +-20 V at a 98 V link). The +-30 V
+  closed loop (5 ms halves): du -0.99 / -0.86 V in the two halves (before +5.8 / -7.9 V), the reading's peak
+  31.6 V (before 36.3), to 27 V in 425 us, current peaks 4.3 A. control_i_max is now 4 A on the card (saved).
+  Open loop runs leave the filter charged (a stopped bridge does not discharge it): a run after one that ended
+  at 30 V tripped at -9.6 A; a discharge run (half the end voltage, then 0 V) before each run, steps of 25 V at
+  most. The precharge registers are the FPGA's defaults after a start (20 ms, 200 ns, 5 V: not enough from 0 V;
+  psud does not set them): 781 = 75000, 785 = 252 as on 12-07, and the user wants the ramp: a short pulse
+  widening until charged (782 = 10, 784 = 75 set, not yet seen from a discharged link).
+- The card froze once (issues.md 22); the watchdog now tests the eMMC's writes, to catch the next one.
 - Next, with the user at the bench:
-  1. Open loop steps at +-10, +-30, +-50 V: the readings one line through the one edge region (the offsets'
-     -+4.15 V right away from 0 V? they may depend on the duty, current or link voltage).
-  2. The +-30 V closed loop (5 ms halves): du alike at both polarities, the observer settled in each half.
-  3. Before going past +-30 V: control_i_max from 5 to 4 A (it equals the 5 A trip; +-30 V edges peaked 4.2 A).
-  4. The voltage zero: the reading ~1 V low (needs a meter or a known 0 V on the output).
-  5. psud doesn't set the offset registers 1155 / 1156 yet (the FPGA's defaults); into scaling.rs once known.
+  1. +-50 V closed loop (control_i_max 4 A).
+  2. The precharge's ramp from a discharged link; then psud to set the precharge registers (781, 782, 784, 785).
+  3. The voltage zero: the reading ~1 V low (needs a meter or a known 0 V on the output).
+  4. psud doesn't set the offset registers 1155 / 1156 yet (the FPGA's defaults); into scaling.rs.
 - Tools (scratchpad, may be gone): ws.py (psud /ws config/run), lastcap.py (the last capture to npz: keep it at
   4 MB, 16 MB fetches dropped the network, issue 13 again at 20:31), replay2.py (the observer replayed over a
   capture). output_voltage_control_tb's the_bench (the plant and the readings fitted to the bench) and

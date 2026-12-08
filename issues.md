@@ -162,6 +162,19 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    the +-10 V closed loop settles at +-10 V (the observer within 0.5 V of the reading, du a constant -0.6 ..
    -1.7 V, peaks ~2 V over in the readings' 4 sample mean). Left: one edge's reading again where a part of the
    period is under 10 us (above ~+-20 V out at 107 V); the voltage reading's -1 V zero.
+22. **The card's userspace froze** (2026-12-08, on 260ce4b, the bridges idle, the gate supplies on, 110 V in): right
+   after a /ws config message (control_i_max 4.0) psud's port refused connections, SSH connections were closed at
+   once, pings were answered, the panel's screen stood still; a power cycle brought it back. Like issue 19's (there
+   with the input at 91 V) and perhaps the eMMC hang of 12-06 night ("Card stuck being busy"). What is known: the
+   settings file was not written (still 5.0, its directory's time the freeze's), the root file system needed its
+   journal recovered at the next start, psud's log on /data has nothing after its start lines, the watchdog did
+   not bite (its daemon only fed it), and the kernel's messages went with the power cycle. Not reproduced: 3000
+   synced writes on both file systems idle, 12,000 with the gate supplies on, the same config message again.
+   To catch the next one: the watchdog daemon now runs storage_check every 25 s (a synced write on both file
+   systems, 20 s to do it), so a stalled eMMC restarts the card with the kernel's messages kept (tried with
+   /tmp/storage_check_fail: restarted, start-000208 has the console to the pretimeout's panic); while at the
+   bench, an SSH session that follows the kernel's messages (`card.sh 'dmesg -w'`) keeps them on the PC. If it
+   freezes again: don't power cycle before two minutes are over, and read /data/log/starts' newest.
 
 ## Bench setup (differs from the board repo's notes)
 

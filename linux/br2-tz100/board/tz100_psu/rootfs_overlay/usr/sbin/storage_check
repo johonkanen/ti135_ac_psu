@@ -1,0 +1,8 @@
+#!/bin/sh
+# The watchdog daemon's test (/etc/watchdog.conf): a write through to the eMMC on both file systems. A stall (the
+# test's timeout) or an error fails it and the card restarts, the kernel's messages kept in the memory for the next
+# start. /tmp/storage_check_fail: fails (to try it: the card restarts within about two minutes).
+[ -e /tmp/storage_check_fail ] && exit 1
+dd if=/dev/zero of=/data/log/.storage_check bs=512 count=1 conv=fsync 2>/dev/null || exit 1
+dd if=/dev/zero of=/var/lib/psud/.storage_check bs=512 count=1 conv=fsync 2>/dev/null || exit 1
+exit 0
