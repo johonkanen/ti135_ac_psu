@@ -55,6 +55,17 @@ Written 2026-12-05, brought up to date 2026-12-06. `issues.md` has the card's st
 - 030bf21f: the relay pins named (precharge_bypass_relay on gpio_bypass_rly_isolated, unused_relay), psud's
   dhb_margin (15 V: register 785 read 253 in a start). Seen with the boost running, both for later: the panel's
   button colours flicker (issues.md 23), vac_in's readings noisy (issues.md 24).
+- link_sync (bd23775, off by default: registers 1420..1422), swept on the bench at idle (130 V, the boost and
+  the DHB): single readings' sd, V: vdc_in 1.18 free -> 0.26 .. 0.45 synchronous (0.65 on an edge), vdc_out
+  1.06 -> 0.20 .. 0.26. With it on the free running positions are as quiet (0.36 .. 0.46): each sync
+  conversion restarts the round, so the whole round follows the DHB. The reading's mean moves with its place
+  in the DHB's period, 126.5 .. 134.1 V around 130 V (vdc_out 127.0 .. 132.1 V): two plateaus within 0.6 V
+  (1.3 .. 3.0 us and 5.2 .. 6.3 us after the gate's rise, the lead's 3 us counted), the edges' pickup at ~0.5
+  and ~3.8 us. A delay of 416 clocks (6.33 us): vdc_in 130.03 V sd 0.31, vdc_out 129.96 V sd 0.21. The cost:
+  the free running readings 103 k -> ~68 k a second a position (the secondary ~48 k). Not yet: the readings
+  the control and the protection use taken from it, the output bridge's requests beside it (bit 1 replaces
+  them), the DHB at 160 kHz. The network dropped twice in the sweep (issue 13: 25 captures of 1 MB over one
+  /ws, then a new /ws connection); the supply is then powered off by register (1340 = 4, 760 = 0).
 - The card froze once (issues.md 22); the watchdog now tests the eMMC's writes, to catch the next one.
 - Next, with the user at the bench:
   1. +-50 V closed loop (control_i_max 4 A).
