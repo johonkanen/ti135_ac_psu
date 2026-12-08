@@ -40,6 +40,18 @@ Written 2026-12-05, brought up to date 2026-12-06. `issues.md` has the card's st
   most. The precharge registers are the FPGA's defaults after a start (20 ms, 200 ns, 5 V: not enough from 0 V;
   psud does not set them): 781 = 75000, 785 = 252 as on 12-07, and the user wants the ramp: a short pulse
   widening until charged (782 = 10, 784 = 75 set, not yet seen from a discharged link).
+- 2026-12-08 evening: the +-50 V closed loop runs with control_i_max 3.3 A (saved on the card; at 4 A the first
+  reversal tripped at 5.23 A: the mid current 4.6 A plus the ripple): to 45 V in 600 / 650 us, the reading's peak
+  52 V, level 49.2 V, du -1.2 / -2.0 V, current peak 3.84 A.
+- The input boost works on this card (leg 2 switching): 110 -> 118 V through the precharge resistor at a duty of
+  0.047, and the supply's start (0d54d03): the boost to 130 V through the resistor (250 ms), off, the bypass
+  relay closed (gpio_bypass_rly_isolated: it is the one over the precharge resistor, between vac_in and
+  vfilt_in; gpio_bypass_rly_iso changed nothing), 100 ms (the link 130 -> 123.5 V, the input 121 V), the boost
+  again, the DHB. With the relay closed the primary held 129.2 .. 130.5 V through the DHB's precharge (112 V
+  without) and the secondary charged 84 -> 130 V in 200 ms, to within 0.1 V of the primary (8 V short without:
+  issue 16's sag). Idle held 6.5 s, both links 130 V, the boost's duty ~0.1. Settings: boost_v_ref 130,
+  boost_limit 140, boost_d_max 0.2, dhb_overvoltage 150 (saved on the card); the DHB's margin was 252 by hand,
+  the default (84, 5 V) not yet tried with the relay.
 - The card froze once (issues.md 22); the watchdog now tests the eMMC's writes, to catch the next one.
 - Next, with the user at the bench:
   1. +-50 V closed loop (control_i_max 4 A).
