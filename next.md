@@ -85,6 +85,8 @@ Written 2026-12-05, brought up to date 2026-12-06. `issues.md` has the card's st
   links' synchronous readings to the DHB's controller and the protection (link_sync beside the output bridge's
   requests). On the card only, not psud's defaults: boost_v_ref 130, boost_limit 140, boost_d_max 0.2,
   dhb_overvoltage 150, control_i_max 3.3, dhb_kp 0.128, dhb_ki 0.00128.
+- HRPWM_PLAN.md (2026-12-08): the DHB has no high resolution PWM (5 ns steps); a plan in five steps, the pad's
+  4:1 output serializer (1.25 ns with the fabric at 200 MHz) its fourth.
 - The card froze once (issues.md 22); the watchdog now tests the eMMC's writes, to catch the next one.
 - Next, with the user at the bench:
   1. +-50 V closed loop (control_i_max 4 A).
