@@ -76,6 +76,15 @@ Written 2026-12-05, brought up to date 2026-12-06. `issues.md` has the card's st
   (the carriers' starts are not aligned). vdc_in's readings still fall all over the period (mean 129.99 V).
   Next: the DHB's carrier started at a set place of the 40 kHz period (a register), then the place chosen so
   that the links' readings fall on a plateau (link_sync's sweep: 1.3 .. 3.0 us and 5.2 .. 6.3 us).
+- Stopped 2026-12-08 late, the lab supply turned off (the card unpowered). The card has 373bdb0 (the DHB at
+  160 kHz, its start not aligned: vdc_out reads a few volts off while the DHB runs). Built but NOT installed:
+  the DHB's start aligned to the 40 kHz period (dhb_test's register 789: bit 12 aligned, bits 11:0 the offset;
+  linux/output/images/update.raucb is that build). Next, with the user at the bench: install it; two starts,
+  the DHB's edges at the same place of the 40 kHz period in both (and the boost's against them); the offset
+  swept over a DHB period (781 clocks) for vdc_out's reading on a plateau, that offset the default; then the
+  links' synchronous readings to the DHB's controller and the protection (link_sync beside the output bridge's
+  requests). On the card only, not psud's defaults: boost_v_ref 130, boost_limit 140, boost_d_max 0.2,
+  dhb_overvoltage 150, control_i_max 3.3, dhb_kp 0.128, dhb_ki 0.00128.
 - The card froze once (issues.md 22); the watchdog now tests the eMMC's writes, to catch the next one.
 - Next, with the user at the bench:
   1. +-50 V closed loop (control_i_max 4 A).
