@@ -407,7 +407,7 @@ impl Scope {
         s.config.dhb_control = true;
         let c = &s.config;
         f.set_dhb_control(true, c.dhb_kp, c.dhb_ki, c.dhb_limit_high, c.dhb_limit_low);
-        f.dhb_prepare(75000, 40, 124, SUPPLY_DHB_RUN_MS * 150, true);
+        f.dhb_prepare(75000, 40, 124, SUPPLY_DHB_RUN_MS * 160, true);
         f.dhb_margin(self.dhb_margin_counts(c.dhb_margin));
         s.power_off_at = None;
         s.config.gate_power = 0x3f;

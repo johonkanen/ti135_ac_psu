@@ -184,7 +184,7 @@ function buildAdcControls() {
   // the DHB precharge test, on the boards with it (its scope probe)
   $('dhb_section').hidden = !sourceNames.includes('dhb test');
   $('dhb_test').onclick = () => {
-    if (confirm('Switch the DHB primary leg for 20 ms (200 ns pulses at 150 kHz)?\n' +
+    if (confirm('Switch the DHB primary leg for 20 ms (200 ns pulses at 160 kHz)?\n' +
                 'The gate driver supplies on, the DC link at the test voltage.')) {
       send({type: 'dhb_test', periods: 3000, pulse: 40});
     }
@@ -222,7 +222,7 @@ function buildAdcControls() {
     if (confirm(`Output bridge closed loop: +-${amplitude} V square wave, ${$('control_cycle_ms').value} ms a cycle, ` +
                 `${ms} ms, after the DHB's precharge (the current limited to ${$('control_i_max').value} A)?`)) {
       send({type: 'output_test', mode: 'control', amplitude, half, periods: Math.round(ms * PERIODS_A_MS)});
-      send({type: 'dhb_test', periods: 75000, pulse: 40, ramp: 124, run: Math.min(75000, Math.round((ms + 100) * 150)),
+      send({type: 'dhb_test', periods: 75000, pulse: 40, ramp: 124, run: Math.min(75000, Math.round((ms + 100) * 160)),
             invert: $('dhb_invert').checked ? 1 : 0});
     }
   };
@@ -252,7 +252,7 @@ function buildAdcControls() {
                 `the voltage control ${$('dhb_control').checked ? 'on' : 'OFF'})?`)) {
       send({type: 'output_test', mode, before, after, step: Math.round(stepMs * PERIODS_A_MS),
             periods: Math.round(ms * PERIODS_A_MS)});
-      send({type: 'dhb_test', periods: 75000, pulse: 40, ramp: 124, run: Math.min(75000, Math.round((ms + 100) * 150)),
+      send({type: 'dhb_test', periods: 75000, pulse: 40, ramp: 124, run: Math.min(75000, Math.round((ms + 100) * 160)),
             invert: $('dhb_invert').checked ? 1 : 0});
     }
   };
@@ -262,7 +262,7 @@ function buildAdcControls() {
     if (confirm(`Precharge the secondary DC link, then run the bridge for ${ms} ms, both legs on the ` +
                 `voltage control's phase${$('dhb_invert').checked ? ', the secondary inverted' : ''}?\n` +
                 'The gate driver supplies on, the trips set.')) {
-      send({type: 'dhb_test', periods: 75000, pulse: 40, ramp: 124, run: Math.round(ms * 150),
+      send({type: 'dhb_test', periods: 75000, pulse: 40, ramp: 124, run: Math.round(ms * 160),
             invert: $('dhb_invert').checked ? 1 : 0});
     }
   };

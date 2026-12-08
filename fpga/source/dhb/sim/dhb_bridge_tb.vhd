@@ -8,7 +8,7 @@ context vunit_lib.vunit_context;
     use work.dhb_modulator_pkg.all;
     use work.dhb_bridge_pkg.all;
 
--- dhb_bridge's sequence at 200 MHz and 150 kHz (1333 counts), 100 ns (20 counts) of dead time
+-- dhb_bridge's sequence at 200 MHz and 160 kHz (1250 counts), 100 ns (20 counts) of dead time
 -- when running: the precharge against a simple model of the secondary DC link (a primary
 -- switch on charges it towards the primary's 400 V), then both legs phase shifted; stop; and
 -- a precharge that cannot charge.
@@ -19,7 +19,7 @@ end;
 architecture vunit_simulation of dhb_bridge_tb is
 
     constant clock_period : time := 5 ns;
-    constant period       : natural := 1333;
+    constant period       : natural := 1250;
     constant half         : natural := period / 2;
     constant run_deadtime : natural := 20;
 
@@ -53,7 +53,7 @@ begin
 
     clock <= not clock after clock_period / 2;
 
-    -- voltages in 0.1 V; the package's settings (150 kHz, 100 ns), the phase up to 600
+    -- voltages in 0.1 V; the package's settings (160 kHz, 100 ns), the phase up to 600
     dhb_in.primary_voltage   <= integer(primary_volts * 10.0);
     dhb_in.secondary_voltage <= integer(secondary_volts * 10.0);
 

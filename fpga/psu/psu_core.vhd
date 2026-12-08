@@ -44,7 +44,7 @@ library ieee;
 -- build_info_pkg's image_role, and switching between them through the FPGA's internal reconfiguration, cfg_*).
 --
 -- Clocks: clock 125 MHz (the scope, the register bus, the controls, as the Ti60's io_tseClk), clock_200 200 MHz
--- from the same PLL (the ADCs, 50 MHz SCLK; the DHB's modulator, 150 kHz with 100 ns dead time).
+-- from the same PLL (the ADCs, 50 MHz SCLK; the DHB's modulator, 160 kHz with 100 ns dead time).
 --
 -- The J3 translators: outputs_enable goes high 10 ms after start, the gate drives driven low by then. The card
 -- holds the translators off (10 k pull-up on OE#) until the FPGA is configured.
@@ -384,7 +384,7 @@ u_gate_power : entity work.gate_power
         clock          => clock
         ,bus_in        => bus_to_slaves
         ,bus_out       => bus_from_dhb
-        ,dhb_clock     => clock_200    -- 150 kHz, 100 ns dead time
+        ,dhb_clock     => clock_200    -- 160 kHz, 100 ns dead time
         ,test_in       => dhb_in
         ,test_out      => dhb_out
     );

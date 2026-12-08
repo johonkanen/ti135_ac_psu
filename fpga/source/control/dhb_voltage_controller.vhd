@@ -16,7 +16,7 @@ library ieee;
 -- scaler has a new secondary value, and gives a normalized command, nominally -1.0 .. 1.0,
 -- kept within the lower and upper limits. A second fixed_dsp scales that to the phase shift in
 -- carrier clock counts for dhb_bridge, rounded: phase = command * scale, the scale a quarter
--- of the carrier period by default (333.25 of 1333 counts), the most power a phase shift moves.
+-- of the carrier period by default (312.5 of 1250 counts), the most power a phase shift moves.
 -- > 0 the primary leads: power to the secondary.
 --
 -- The PI takes the DC links low pass filtered, a first order filter on each new reading,
@@ -34,7 +34,7 @@ library ieee;
 --   2  RW ki, command per volt and update
 --   3  RW upper limit of the command (1.0)
 --   4  RW lower limit of the command (-1.0)
---   5  RW scale, counts of phase per 1.0 of command (333.25)
+--   5  RW scale, counts of phase per 1.0 of command (312.5)
 --   6  R  the phase now, counts (signed integer)
 --   7  R  updates since power up
 --   8  R  the command now
@@ -77,7 +77,7 @@ architecture rtl of dhb_voltage_controller is
     signal ki_r     : std_logic_vector(31 downto 0) := (others => '0');
     signal high_r   : std_logic_vector(31 downto 0) := to_slv(1.0);
     signal low_r    : std_logic_vector(31 downto 0) := to_slv(-1.0);
-    signal scale_r  : std_logic_vector(31 downto 0) := to_slv(1333.0 / 4.0);
+    signal scale_r  : std_logic_vector(31 downto 0) := to_slv(1250.0 / 4.0);
     signal updates  : unsigned(31 downto 0) := (others => '0');
     signal phase_r  : dhb_phase := 0;
     signal command  : fixed_number := fixed_zero;

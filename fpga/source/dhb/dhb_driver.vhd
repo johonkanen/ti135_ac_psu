@@ -14,7 +14,7 @@ library ieee;
 -- same as half a period of phase. trip turns all four gates off at once, ends the burst and keeps it from starting
 -- again until the trip is gone. dhb_test drives it from its registers, the supply sequencer through dhb_test.
 --
--- dhb_bridge runs on dhb_clock (200 MHz: 150 kHz is 1333 counts, 100 ns of dead time 20). The precharge's start
+-- dhb_bridge runs on dhb_clock (200 MHz: 160 kHz is 1250 counts, dhb_bridge_pkg's dhb_period_counts; 100 ns of dead time 20). The precharge's start
 -- dead time is half a period less the pulse; with a ramp it comes down a clock every ramp periods towards the
 -- nominal 20. Its voltages are the measured DC links as ADC counts (the same scaling for both): the precharge ends
 -- when the secondary is within margin counts of the primary (charged); without a run time the burst ends there.
@@ -44,7 +44,7 @@ end entity dhb_driver;
 architecture rtl of dhb_driver is
 
     constant max_periods   : natural := g_max_periods;
-    constant period_counts : natural := 1333;
+    constant period_counts : natural := dhb_period_counts;
 
     -- clock domain
     signal phase_count    : natural range 0 to 15 := 0;

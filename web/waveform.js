@@ -933,7 +933,7 @@ async function measureTone(hz, amplitude) {
     setTimeout(() => reject(new Error('no capture')), 15000);
   });
   send({type: 'waveform_run', periods: passes * tone.length + 10});
-  send({type: 'dhb_test', periods: 75000, pulse: 40, ramp: 124, run: DHB_RUN_MS * 150, invert: 1});
+  send({type: 'dhb_test', periods: 75000, pulse: 40, ramp: 124, run: DHB_RUN_MS * 160, invert: 1});
   const buffer = await captured;
   await sleep(runSeconds * 1000 + 400);       // the run over, the output brought down
   // the capture: a header's length, the header, then 8 channels of 16 bit samples

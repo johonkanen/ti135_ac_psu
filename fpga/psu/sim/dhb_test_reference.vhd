@@ -20,7 +20,7 @@ library ieee;
 -- trip (dhb_protection: overcurrent, overvoltage) turns all four gates off at once, ends the
 -- burst and keeps it from starting again until the trip is cleared.
 --
--- dhb_bridge runs on dhb_clock (200 MHz: 150 kHz is 1333 counts, 100 ns of dead time 20) in its
+-- dhb_bridge runs on dhb_clock (200 MHz: 160 kHz is 1250 counts, 100 ns of dead time 20) in its
 -- precharge: its start dead time is half a period less the pulse width, and with a ramp the
 -- dead time comes down a clock every ramp periods towards the nominal 20 (pulses of half a
 -- period less 100 ns): 124 periods a clock takes the 40 clock (200 ns) start pulse to nominal
@@ -37,7 +37,7 @@ library ieee;
 -- voltage is read every 64 clocks and 4096 readings averaged (2.1 ms, several of the noise's
 -- beats); the averages cross to dhb_clock together, a toggle telling dhb_clock, which takes
 -- them when it sees it, the latch then long stable. The phase crosses the same way, latched
--- every 16 clocks, and the bridge takes it at each carrier period start, within +-333 counts.
+-- every 16 clocks, and the bridge takes it at each carrier period start, within +-312 counts.
 --
 -- register map, offsets from g_base_address
 --   0  W  bit0 start a burst (from off), bit1 stop
@@ -75,7 +75,7 @@ architecture rtl of dhb_test_reference is
 
     constant max_pulse     : natural := 100;
     constant max_periods   : natural := g_max_periods;   -- 75000, 500 ms: the whole 500 ms ramp
-    constant period_counts : natural := 1333;
+    constant period_counts : natural := 1250;
 
     function to_slv(n : natural) return std_logic_vector is
     begin

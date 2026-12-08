@@ -37,14 +37,20 @@ package dhb_bridge_pkg is
                                             -- running follows at the next period start
     end record;
 
-    -- 150 kHz at 200 MHz (1333 counts), 100 ns (20 counts) of dead time, the phase up to a
+    -- The DHB's carrier period in dhb_clock counts: 160 kHz at 200 MHz. Four of them are the output and input
+    -- bridges' period exactly (40 kHz: 3125 counts of 125 MHz, 5000 of 200 MHz, the clocks from one PLL), so
+    -- the three bridges' edges keep their places against each other through a run and a reading can be taken
+    -- at a place quiet for all of them. (150 kHz, 1333 counts, until 2026-12-08.)
+    constant dhb_period_counts : natural := 1250;
+
+    -- 160 kHz, 100 ns (20 counts) of dead time, the phase up to a
     -- quarter period; the precharge from 10 clock pulses, 5 clocks wider a period, charged
     -- within 50 units (5 V in 0.1 V), failing 20 periods after reaching full width
     constant dhb_bridge_settings_init : dhb_bridge_settings := (
-        period       => 1333,
-        max_phase    => 333,
+        period       => dhb_period_counts,
+        max_phase    => dhb_period_counts / 4,
         run_deadtime => 20,
-        precharge    => (deadtime_start => 1333 / 2 - 10, deadtime_final => 20, ramp_step => 5,
+        precharge    => (deadtime_start => dhb_period_counts / 2 - 10, deadtime_final => 20, ramp_step => 5,
                          ramp_periods => 1, margin => 50, timeout_periods => 20));
 
     constant dhb_input_init : dhb_input_record := (

@@ -94,7 +94,7 @@
     </section>
     <section id="dhb_section" hidden>
       <h2>DHB precharge test</h2>
-      <p class="note">A burst of the primary leg alone at 150 kHz from 200 ns pulses (twice the
+      <p class="note">A burst of the primary leg alone at 160 kHz from 200 ns pulses (twice the
         dead time); the FPGA ends it itself. The ramp widens the pulses towards nominal at a
         rate that takes 500 ms the whole way, the burst stopping after 50 ms (500 ns pulses).
         Precharge runs the whole ramp and ends when the secondary DC link is within 5 V of the
@@ -184,7 +184,7 @@
       <label>Overvoltage stop (V) <input id="boost_limit" type="number" step="5" min="0" max="450"></label>
       <h2>DAB voltage control</h2>
       <p class="note">A PI on the scaled DC links: the secondary's voltage to the primary's. Its
-        command, -1.0 .. 1.0 within the limits, is the phase shift, 1.0 a quarter period (333
+        command, -1.0 .. 1.0 within the limits, is the phase shift, 1.0 a quarter period (312
         counts), the bridge's phase when it runs. Off, the phase is 0.</p>
       <label>kp (per volt) <input id="dhb_kp" type="number" step="any"></label>
       <label>ki (per volt and update) <input id="dhb_ki" type="number" step="any"></label>

@@ -10,7 +10,7 @@ library ieee;
 -- link's reading falls anywhere in the DHB's period: on the bench (2026-12-08, idle at 130 V) the primary
 -- link's single readings scatter 1.2 V, 0.3 V taken at the quietest phase and 3.3 V on an edge. board_adc
 -- converts its sync position lead clocks (3 us) after the request: the reading's place in the DHB's period is
--- the delay plus the lead, modulo the period (150 kHz: 833 clocks of 125 MHz).
+-- the delay plus the lead, modulo the period (160 kHz: 781.25 clocks of 125 MHz).
 --
 -- The request goes to the primary ADC (its sync position vdc_in) and, with bit 1, to the secondary ADC in
 -- place of the output bridge's requests (for the prototype, the output bridge off: its sync position set to
@@ -18,7 +18,7 @@ library ieee;
 --
 -- register map, offsets from g_base_address
 --   0  RW bit0 enable (0), bit1 the secondary ADC's sync requests from here too (0),
---         bits 15:8 every n-th period, 1..255 (2: 75,000 a second)
+--         bits 15:8 every n-th period, 1..255 (2: 80,000 a second)
 --   1  RW the delay from the gate's rise to the request, clocks, 0..4095 (0)
 --   2  R  requests made
 --

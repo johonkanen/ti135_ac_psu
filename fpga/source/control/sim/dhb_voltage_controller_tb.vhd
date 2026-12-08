@@ -14,7 +14,7 @@ context vunit_lib.vunit_context;
 
 -- dhb_voltage_controller through its registers, fed like measurement_scaler feeds it: updates
 -- only on a new secondary voltage, the normalized command scaled to rounded counts (1.0 a
--- quarter period, 333.25 counts), the limits from the registers, 0 disabled, and the loop
+-- quarter period, 312.5 counts), the limits from the registers, 0 disabled, and the loop
 -- closed over a simple model of the secondary DC link.
 entity dhb_voltage_controller_tb is
   generic (runner_cfg : string);
@@ -101,9 +101,9 @@ begin
 
         while test_suite loop
             -- the gains of pi_controller_tb's loop, 40 and 0.4 counts a volt, normalized to the
-            -- 333.25 counts of 1.0; the limits and the scale as they start, +-1.0 and 333.25
-            bus_write(base + 1, to_fixed(40.0 / 333.25));
-            bus_write(base + 2, to_fixed(0.4 / 333.25));
+            -- 312.5 counts of 1.0; the limits and the scale as they start, +-1.0 and 312.5
+            bus_write(base + 1, to_fixed(40.0 / 312.5));
+            bus_write(base + 2, to_fixed(0.4 / 312.5));
             bus_write(base + 9, to_signed(0, 32));   -- unfiltered unless a test filters
 
             if run("disabled_holds_zero") then
@@ -127,7 +127,7 @@ begin
                 -- running: from phase 0, the first step kp * error + ki * error only
                 bridge_running <= true;
                 scaler(0, 94.9);
-                -- 0.1 V of error: 4.04 counts, rounded to 4 (wound up, it would be 333)
+                -- 0.1 V of error: 4.04 counts, rounded to 4 (wound up, it would be 312)
                 check_equal(phase, 4, "the first step, nothing wound up before it");
 
             elsif run("the_filter") then
@@ -164,27 +164,27 @@ begin
                 scaler(0, 94.9);
                 bus_read(base + 7, v);
                 check_equal(v, before + 1, "a new secondary value: an update");
-                -- 0.2 V of error: (40 + 0.4) * 0.2 / 333.25 of command, 8.08 counts, rounded to 8
+                -- 0.2 V of error: (40 + 0.4) * 0.2 / 312.5 of command, 8.08 counts, rounded to 8
                 check_equal(phase, 8, "kp * error + integrator, scaled and rounded");
                 bus_read(base + 6, v);
                 check_equal(v, phase, "the phase read back");
                 bus_read(base + 8, v);
-                check(abs(real(v) / 2.0**20 - 40.4 * 0.2 / 333.25) < 1.0e-4, "the command read back");
+                check(abs(real(v) / 2.0**20 - 40.4 * 0.2 / 312.5) < 1.0e-4, "the command read back");
 
             elsif run("phase_within_the_limit") then
                 bus_write(base, to_signed(1, 32));
                 scaler(9, 95.0);
                 scaler(0, 0.0);
-                check_equal(phase, 333, "1.0: a quarter period, 333.25 rounded");
+                check_equal(phase, 313, "1.0: a quarter period, 312.5 rounded");
                 scaler(0, 200.0);
-                check_equal(phase, -333, "-1.0");
+                check_equal(phase, -312, "-1.0: -312.5 rounded up");
                 -- limits of 0 .. 0.5 from the registers
                 bus_write(base + 3, to_fixed(0.5));
                 bus_write(base + 4, to_fixed(0.0));
                 scaler(0, 200.0);
                 check_equal(phase, 0, "held at the lower limit 0");
                 scaler(0, 0.0);
-                check_equal(phase, 167, "the upper limit 0.5: 166.625 rounded");
+                check_equal(phase, 156, "the upper limit 0.5: 156.25 rounded");
                 bus_write(base, to_signed(0, 32));
                 wait for 100 ns;
                 check_equal(phase, 0, "0 once disabled");
@@ -195,8 +195,8 @@ begin
                 -- so slower ones: kp 10 counts a volt (a loop of 200 readings) and ki 0.02 (with it
                 -- a damping of ~0.8)
                 bus_write(base + 9, to_signed(6, 32));
-                bus_write(base + 1, to_fixed(10.0 / 333.25));
-                bus_write(base + 2, to_fixed(0.02 / 333.25));
+                bus_write(base + 1, to_fixed(10.0 / 312.5));
+                bus_write(base + 2, to_fixed(0.02 / 312.5));
                 bus_write(base, to_signed(1, 32));
                 -- the reference through its filter too: enough readings for it to settle
                 for k in 1 to 1000 loop

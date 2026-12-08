@@ -22,12 +22,12 @@ library ieee;
 --   0  W  bit0 start a burst (from off), bit1 stop
 --      R  bits 1:0 the bridge's mode (0 off, 1 precharging, 2 running, 3 failed),
 --         bit 8 a burst running, bit 9 the last burst ended charged
---   1  RW burst length in carrier periods, 1..75000 (3000: 20 ms; at most 500 ms)
+--   1  RW burst length in carrier periods, 1..75000 (3000: 18.75 ms at 160 kHz; at most 469 ms)
 --   2  RW pulse width in dhb_clock counts, 1..100 (40: 200 ns, twice the dead time)
 --   3  R  carrier periods of the last burst
 --   4  RW periods a ramp step of one clock, 0 no ramp (the default), else 20..65535
 --   5  RW charged within this many ADC counts of the primary, 0..1000 (84: 5 V)
---   6  RW run time after the precharge in carrier periods, 0..1500000 (0: stop when charged; at most 10 s)
+--   6  RW run time after the precharge in carrier periods, 0..1500000 (0: stop when charged; at most 9.4 s)
 --   7  RW bit0 the secondary leg inverted (its high and low side gates swapped), 1 by default
 --   8  R  carrier periods run in the last burst (the held ones too)
 entity dhb_test is

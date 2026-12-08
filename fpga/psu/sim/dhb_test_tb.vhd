@@ -11,7 +11,7 @@ context vunit_lib.vunit_context;
     use work.dhb_modulator_pkg.all;
     use work.dhb_test_pkg.all;
 
--- dhb_test through its registers: the default burst (20 ms of 200 ns pulses at 150 kHz on the
+-- dhb_test through its registers: the default burst (18.75 ms of 200 ns pulses at 160 kHz on the
 -- primary alone), a shorter one, the pulse width limit, the burst's limit (max_periods: 1000 in
 -- a_short_burst_and_limits, 6.7 ms; the design's 75000, 500 ms), stop in the middle of a burst,
 -- and the ramp: 1240 periods of it from 200 ns pulses towards nominal, and its speed limit; and a
@@ -169,7 +169,7 @@ begin
                 wait until probe(0) = '0' for 30 ms;
                 info("burst of " & time'image(now - started) & ", " & integer'image(high_pulses) &
                      " high side pulses of " & integer'image(narrowest) & " .. " & integer'image(widest) & " clocks");
-                check(now - started > 19.9 ms and now - started < 20.1 ms, "20 ms");
+                check(now - started > 18.65 ms and now - started < 18.85 ms, "3000 periods of 160 kHz: 18.75 ms");
                 check_equal(high_pulses, 3000, "a pulse a period");
                 check_equal(widest, 40, "200 ns pulses");
                 check_equal(narrowest, 40, "all of them");
@@ -199,7 +199,7 @@ begin
                 started := now;
                 wait until probe(0) = '0' for 20 ms;
                 info("the burst limited: " & time'image(now - started) & ", " & integer'image(high_pulses - 30) & " pulses");
-                check(abs(real((now - started) / 1 ns) - real(max_periods) * 1333.0 * 5.0) < 2000.0,
+                check(abs(real((now - started) / 1 ns) - real(max_periods) * 1250.0 * 5.0) < 2000.0,
                       "the burst limited to max_periods");
                 check_equal(high_pulses - 30, max_periods, "max_periods pulses");
 
@@ -214,7 +214,7 @@ begin
                 wait until probe(0) = '0' for 20 ms;
                 info("burst of " & time'image(now - started) & ", " & integer'image(high_pulses) &
                      " pulses widening from " & integer'image(first_width) & " to " & integer'image(widest) & " clocks");
-                check(abs(real((now - started) / 1 ns) - 1240.0 * 1333.0 * 5.0) < 2000.0, "1240 periods");
+                check(abs(real((now - started) / 1 ns) - 1240.0 * 1250.0 * 5.0) < 2000.0, "1240 periods");
                 check_equal(high_pulses, 1240, "a pulse a period");
                 check_equal(first_width, 40, "from 200 ns");
                 check_equal(widest, 40 + 1240 / 124, "a clock wider every 124 periods");
@@ -271,7 +271,7 @@ begin
                 check_equal(v, 512, "ended charged");
 
             elsif run("runs_after_the_precharge") then
-                -- precharge on the ramp, then 3000 periods (20 ms) of both legs at a phase of 100
+                -- precharge on the ramp, then 3000 periods (18.75 ms) of both legs at a phase of 100
                 coupling <= 2.0e-5;
                 phase    <= 100;
                 bus_write(base + 1, 75000);
@@ -292,7 +292,7 @@ begin
                 check_equal((now - started) / 5 ns, 100, "the secondary 100 counts behind");
                 started := now;
                 wait until rising_edge(secondary_gates.high);
-                check_equal((now - started) / 5 ns, 1333, "a period");
+                check_equal((now - started) / 5 ns, 1250, "a period");
                 wait until probe(0) = '0' for 50 ms;
                 bus_read(base + 8, v);
                 check_equal(v, 3000, "3000 periods run");
@@ -321,7 +321,7 @@ begin
                 check(not bridge_running, "stopped after the hold");
                 check(now - started > 9.9 ms and now - started < 10.1 ms, "within a period of the hold falling");
                 bus_read(base + 8, v);
-                check(v > 1490 and v < 1510, "the held periods counted: " & integer'image(v));
+                check(v > 1590 and v < 1610, "the held periods counted: " & integer'image(v));
                 wait for 50 us;
                 check(primary_gates = dhb_leg_gates_off and secondary_gates = dhb_leg_gates_off, "all off");
                 -- held again, then a trip
@@ -364,7 +364,7 @@ begin
                 wait until rising_edge(primary_gates.high);
                 started := now;
                 wait until rising_edge(secondary_gates.high);
-                check_equal((now - started) / 5 ns, 100 + 1333 / 2, "half a period further: 100 + 666");
+                check_equal((now - started) / 5 ns, 100 + 1250 / 2, "half a period further: 100 + 625");
                 wait until probe(0) = '0' for 50 ms;
                 check_equal(both_on, 0, "clocks with both switches of a leg on");
 
