@@ -15,7 +15,8 @@ package supply_sequencer_pkg is
     end record;
 
     type sequencer_boost_command is record
-        start : boolean;          -- a clock's pulse
+        start    : boolean;       -- a clock's pulse
+        hold_off : boolean;       -- a level: the boost stopped and kept off (while the bypass relay closes)
     end record;
     type sequencer_dhb_command is record
         start : boolean;          -- a clock's pulse
@@ -46,10 +47,11 @@ package supply_sequencer_pkg is
         dhb        : sequencer_dhb_command;
         output     : sequencer_output_command;
         stop       : boolean;     -- a clock's pulse: everything stopped
+        bypass_relay : boolean;   -- a level: the primary's precharge resistor bypassed (the relay closed)
     end record;
 
     constant supply_sequencer_out_init : supply_sequencer_out_record :=
-        (gates_on => false, clear_trip => false, boost => (start => false), dhb => (others => false),
-         output => (others => false), stop => false);
+        (gates_on => false, clear_trip => false, boost => (others => false), dhb => (others => false),
+         output => (others => false), stop => false, bypass_relay => false);
 
 end package supply_sequencer_pkg;

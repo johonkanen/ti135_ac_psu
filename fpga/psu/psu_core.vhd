@@ -492,7 +492,7 @@ u_touch : entity work.touch_reader
             panel_stop_dhb <= panel_stopping and (not output_active or panel_count >= panel_hold_clocks / 2);
         end if;
     end process;
-    boost_inhibit <= panel_stopping;
+    boost_inhibit <= panel_stopping or sequencer_out.boost.hold_off;
     input_leg1  <= boost_leg1;
     input_leg2  <= boost_leg2;
     input_probe <= boost_probe;
@@ -544,7 +544,7 @@ u_output_control : entity work.output_control_processor
     pins_out.input_leg1.low         <= input_leg1.low;
     pins_out.input_leg2.high        <= input_leg2.high;
     pins_out.input_leg2.low         <= input_leg2.low;
-    pins_out.primary_bypass_relay   <= '0';
+    pins_out.primary_bypass_relay   <= '1' when sequencer_out.bypass_relay else '0';
     pins_out.secondary_bypass_relay <= '0';
 
     -- the J3 translators enabled once every gate drive has been driven (low) for 10 ms

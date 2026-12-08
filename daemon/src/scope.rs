@@ -294,7 +294,7 @@ impl Scope {
     pub fn supply_state(&self) -> &'static str {
         let f = &self.fpga;
         match f.sequencer_state() & 0xf {
-            1..=5 => return "starting",
+            1..=5 | 10..=12 => return "starting",
             6 => return "idle",
             7 | 8 => return "running",
             9 => return "stopping",

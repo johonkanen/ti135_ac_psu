@@ -24,7 +24,7 @@
 --   1300..1315      16      LCD (button 0: STOP)        source/lcd/lcd_display.vhd
 --   1320..1331      12      touch screen                source/lcd/touch_reader.vhd
 --   1335..1336       2      version, capabilities       psu/psu_core.vhd
---   1340..1343       4      supply sequencer            psu/supply_sequencer.vhd
+--   1340..1344       5      supply sequencer            psu/supply_sequencer.vhd
 --   1360..1371      12      LCD buttons 1 and 2         source/lcd/lcd_display.vhd
 --   1380..1389      10      memory access (AXI master)  psu/memory_access_test.vhd
 --   1390..1393       4      the scope's ring in memory  psu/scope/scope_subsystem.vhd
@@ -58,7 +58,7 @@ package fpga_registers_pkg is
     constant lcd_registers              : register_block := (1300, 16);
     constant touch_registers            : register_block := (1320, 12);
     constant version_registers          : register_block := (1335, 2);
-    constant sequencer_registers        : register_block := (1340, 4);
+    constant sequencer_registers        : register_block := (1340, 5);
     constant lcd_button_registers       : register_block := (1360, 12);
     constant memory_access_registers    : register_block := (1380, 10);
     constant scope_ring_registers       : register_block := (1390, 4);

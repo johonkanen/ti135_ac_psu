@@ -12,8 +12,18 @@ library ieee;
 --          while they were off (the modulators' nonsense) cleared, and 10 ms later, still no
 --          trip, the input boost started (its reference, ramp and limits as its registers have
 --          them); once the primary DC link is at the reference (boost_at_reference for 50 ms),
+--          the precharge resistor's bypass relay closed, so that it closes on no current: the
+--          reference is above the input's voltage, so with the link there the input bridge's
+--          diodes block. The boost stopped and held off (boost.hold_off), and once it no longer
+--          runs the relay closed (bypass_relay); relay_ms later (its contacts closed, the link
+--          still above the input: the auxiliary supply alone discharges it) the boost started
+--          again, now through the relay, and once the link is at the reference again (50 ms),
 --          the DHB started (its precharge, as dhb_test's registers have it), held running from
 --          then on (dhb_hold); once it runs: idle, the boost and the DHB up, the output off.
+--          The relay stays closed through a stop and a start's end (a start with it closed
+--          goes from the boost straight to the DHB) and opens at power off, once everything
+--          has stopped (the auxiliary supply's current alone to break). relay_ms 0: the relay
+--          not used (never closed).
 --   output on (from idle): the output bridge armed (as output_bridge_test's registers have it);
 --          once it runs: running. Output off: the output stopped (a closed loop brought down
 --          first, output_stop), back to idle once it is no longer active; so too when it finishes
@@ -33,13 +43,17 @@ library ieee;
 --         bit4 output off
 --      R  bits 3:0 the state (0 off, 1 the supplies coming on, 2 settling, 3 the trip checked,
 --         4 the boost starting, 5 the DHB starting, 6 idle, 7 the output starting, 8 running,
---         9 stopping), bit 8 the supplies held on, bits 15:12 why the last start ended (0 none
+--         9 stopping, 10 the boost stopping for the relay, 11 the relay closing, 12 the boost
+--         starting again), bit 8 the supplies held on, bit 9 the bypass relay closed,
+--         bits 15:12 why the last start ended (0 none
 --         or a stop, 1 a trip, 2 the supplies not on in time, 3 the DHB not running in time,
 --         4 the output not running in time, 6 the boost not at its reference in time, 7 the
---         boost stopped by itself, 8 the DHB stopped by itself)
+--         boost stopped by itself, 8 the DHB stopped by itself, 9 the boost not stopped for the
+--         relay in 100 ms)
 --   1  RW settle time after the supplies are on, ms (200)
 --   2  RW the DHB's time to run, ms (2000)
---   3  RW the boost's time to the reference, ms (3000)
+--   3  RW the boost's time to the reference, ms (3000), each time
+--   4  RW the bypass relay's time to close, ms (100); 0: the relay not used
 entity supply_sequencer is
     generic(
         g_base_address : natural := 1340;
@@ -57,8 +71,9 @@ end entity supply_sequencer;
 
 architecture rtl of supply_sequencer is
 
+    -- the register's state numbers: new states at the end
     type state_type is (s_off, s_gates, s_settle, s_check, s_boost, s_dhb, s_idle, s_output, s_running,
-                        s_stopping);
+                        s_stopping, s_boost_off, s_relay, s_boost_again);
     signal state : state_type := s_off;
 
     function to_slv(n : natural) return std_logic_vector is
@@ -77,6 +92,8 @@ architecture rtl of supply_sequencer is
     signal settle_r   : std_logic_vector(31 downto 0) := to_slv(200);
     signal dhb_ms_r   : std_logic_vector(31 downto 0) := to_slv(2000);
     signal boost_ms_r : std_logic_vector(31 downto 0) := to_slv(3000);
+    signal relay_ms_r : std_logic_vector(31 downto 0) := to_slv(100);
+    signal relay_on   : boolean := false;
     signal hold      : boolean := false;
     signal why       : natural range 0 to 15 := 0;
     signal ms_count  : natural range 0 to g_clocks_a_ms - 1 := 0;
@@ -85,17 +102,21 @@ architecture rtl of supply_sequencer is
     signal pulse_clear, pulse_boost, pulse_dhb, pulse_arm, pulse_output_stop, pulse_stop : boolean := false;
 
     -- sequencer_out's fields: registers, false at power up
-    signal gates_on, clear_trip, boost_start, dhb_start, dhb_hold, output_arm, output_stop, stop_out : boolean := false;
+    signal gates_on, clear_trip, boost_start, boost_hold_off, dhb_start, dhb_hold, output_arm, output_stop,
+           stop_out : boolean := false;
 
 begin
 
-    sequencer_out <= (gates_on => gates_on, clear_trip => clear_trip, boost => (start => boost_start),
+    sequencer_out <= (gates_on => gates_on, clear_trip => clear_trip,
+                      boost => (start => boost_start, hold_off => boost_hold_off),
                       dhb => (start => dhb_start, hold => dhb_hold),
-                      output => (arm => output_arm, stop => output_stop), stop => stop_out);
+                      output => (arm => output_arm, stop => output_stop), stop => stop_out,
+                      bypass_relay => relay_on);
 
     gates_on    <= hold;
     clear_trip  <= pulse_clear;
     boost_start <= pulse_boost;
+    boost_hold_off <= state = s_boost_off or state = s_relay;
     dhb_start   <= pulse_dhb;
     dhb_hold    <= state = s_dhb or state = s_idle or state = s_output or state = s_running;
     output_arm  <= pulse_arm;
@@ -140,11 +161,12 @@ begin
         if rising_edge(clock) then
             init_bus(bus_out);
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 0,
-                x"0000" & std_logic_vector(to_unsigned(why, 4)) & "000" & bit_of(hold)
+                x"0000" & std_logic_vector(to_unsigned(why, 4)) & "00" & bit_of(relay_on) & bit_of(hold)
                 & x"0" & std_logic_vector(to_unsigned(state_type'pos(state), 4)));
             connect_data_to_address(bus_in, bus_out, g_base_address + 1, settle_r);
             connect_data_to_address(bus_in, bus_out, g_base_address + 2, dhb_ms_r);
             connect_data_to_address(bus_in, bus_out, g_base_address + 3, boost_ms_r);
+            connect_data_to_address(bus_in, bus_out, g_base_address + 4, relay_ms_r);
 
             pulse_clear       <= false;
             pulse_boost       <= false;
@@ -175,6 +197,10 @@ begin
 
             case state is
                 when s_off =>
+                    -- power off, everything stopped: the relay opened
+                    if not hold then
+                        relay_on <= false;
+                    end if;
                     if command = "00001" then
                         why  <= 0;
                         hold <= true;
@@ -211,6 +237,45 @@ begin
                     elsif elapsed >= 2 and not sequencer_in.boost.running then
                         fail(7);
                     elsif at_reference_count >= at_reference_ms then
+                        if relay_on or unsigned(relay_ms_r(15 downto 0)) = 0 then
+                            pulse_dhb <= true;
+                            go(s_dhb);
+                        else
+                            go(s_boost_off);
+                        end if;
+                    elsif elapsed >= to_integer(unsigned(boost_ms_r(15 downto 0))) then
+                        fail(6);
+                    end if;
+
+                when s_boost_off =>
+                    -- the boost held off: once it no longer runs, the relay closed
+                    if sequencer_in.trip then
+                        fail(1);
+                    elsif not sequencer_in.boost.running and elapsed >= 1 then
+                        relay_on <= true;
+                        go(s_relay);
+                    elsif elapsed >= 100 then
+                        fail(9);
+                    end if;
+
+                when s_relay =>
+                    if sequencer_in.trip then
+                        fail(1);
+                    elsif elapsed >= to_integer(unsigned(relay_ms_r(15 downto 0))) then
+                        at_reference_count <= 0;
+                        go(s_boost_again);
+                    end if;
+
+                when s_boost_again =>
+                    -- the boost started a ms after its hold off went (once: the ms's first clock)
+                    if elapsed = 1 and ms_count = 0 then
+                        pulse_boost <= true;
+                    end if;
+                    if sequencer_in.trip then
+                        fail(1);
+                    elsif elapsed >= 4 and not sequencer_in.boost.running then
+                        fail(7);
+                    elsif elapsed >= 4 and at_reference_count >= at_reference_ms then
                         pulse_dhb <= true;
                         go(s_dhb);
                     elsif elapsed >= to_integer(unsigned(boost_ms_r(15 downto 0))) then

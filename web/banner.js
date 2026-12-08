@@ -122,7 +122,8 @@ const Banner = (() => {
     const ended = last.sequencer != null ? (last.sequencer >> 12) & 15 : 0;
     const reasons = {1: 'a trip', 2: 'the gate driver supplies not on in time', 3: 'the DHB not running in time',
                      4: 'the output not running in time', 6: 'the boost not at its reference in time',
-                     7: 'the boost stopping', 8: 'the DHB stopping'};
+                     7: 'the boost stopping', 8: 'the DHB stopping',
+                     9: 'the boost not stopping for the bypass relay'};
     if (reasons[ended] && supply !== 'running' && supply !== 'starting' && supply !== 'idle') {
       parts.push(`the last start ended by ${reasons[ended]}`);
     }
