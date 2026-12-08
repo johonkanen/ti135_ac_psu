@@ -385,6 +385,13 @@ impl Scope {
         }
     }
 
+    /// the precharge's margin in the primary DC link's ADC counts (the FPGA compares the two links' counts, the
+    /// same scaling for both), from volts by the scaling
+    fn dhb_margin_counts(&self, volts: f64) -> u32 {
+        let (_, per_unit) = self.scaling.of("pri 1 vdc_in");
+        (volts * per_unit.abs()).round().clamp(0.0, 1000.0) as u32
+    }
+
     /// start from off or stopped: the boost and the DHB's control set up, then the sequencer brings up the
     /// supplies, the boost to its reference, the DHB: idle, the output off
     fn supply_run(&self, s: &mut State) {
@@ -401,6 +408,7 @@ impl Scope {
         let c = &s.config;
         f.set_dhb_control(true, c.dhb_kp, c.dhb_ki, c.dhb_limit_high, c.dhb_limit_low);
         f.dhb_prepare(75000, 40, 124, SUPPLY_DHB_RUN_MS * 150, true);
+        f.dhb_margin(self.dhb_margin_counts(c.dhb_margin));
         s.power_off_at = None;
         s.config.gate_power = 0x3f;
         f.set_gate_power(0x3f);
@@ -475,9 +483,12 @@ impl Scope {
                 s.state = "stopped";
             }
             "force" => s.force = true,
-            "dhb_test" => f.dhb_test(number("periods", 3000.0) as u32, number("pulse", 40.0) as u32,
+            "dhb_test" => {
+                f.dhb_margin(self.dhb_margin_counts(s.config.dhb_margin));
+                f.dhb_test(number("periods", 3000.0) as u32, number("pulse", 40.0) as u32,
                                      number("ramp", 0.0) as u32, number("run", 0.0) as u32,
-                                     number("invert", 1.0) != 0.0), // inverted unless told: this transformer's winding
+                                     number("invert", 1.0) != 0.0) // inverted unless told: this transformer's winding
+            }
             "waveform_load" => {
                 let passes = number("passes", 1.0).max(0.0) as u32;
                 let (mut volts, mut periods) = (Vec::new(), Vec::new());

@@ -58,6 +58,8 @@ pub struct ScopeConfig {
     pub dhb_control: bool,
     pub dhb_overcurrent: f64,
     pub dhb_overvoltage: f64,
+    /// the precharge's margin, V: the secondary DC link charged when within this of the primary's
+    pub dhb_margin: f64,
     pub dhb_overvoltage_readings: u32,
     pub dhb_filter: u32,
     pub observer: bool,
@@ -107,6 +109,7 @@ impl Default for ScopeConfig {
             dhb_control: false,
             dhb_overcurrent: 15.0,
             dhb_overvoltage: 120.0,
+            dhb_margin: 15.0,
             dhb_overvoltage_readings: 8,
             dhb_filter: 6,
             observer: true,
@@ -207,13 +210,14 @@ impl ScopeConfig {
         if let Some(v) = number(fields, "sdm_phase") {
             self.sdm_phase = clamp_u32(v, 0, 255);
         }
-        let reals: [(&str, &mut f64, f64, f64); 24] = [
+        let reals: [(&str, &mut f64, f64, f64); 25] = [
             ("dhb_kp", &mut self.dhb_kp, f64::MIN, f64::MAX),
             ("dhb_ki", &mut self.dhb_ki, f64::MIN, f64::MAX),
             ("dhb_limit_high", &mut self.dhb_limit_high, -2.0, 2.0),
             ("dhb_limit_low", &mut self.dhb_limit_low, -2.0, 2.0),
             ("dhb_overcurrent", &mut self.dhb_overcurrent, 0.0, 30.0),
             ("dhb_overvoltage", &mut self.dhb_overvoltage, 0.0, 450.0),
+            ("dhb_margin", &mut self.dhb_margin, 0.0, 50.0),
             ("boost_v_ref", &mut self.boost_v_ref, 0.0, 400.0),
             ("boost_d_max", &mut self.boost_d_max, 0.0, 0.4),
             ("boost_limit", &mut self.boost_limit, 0.0, 450.0),
@@ -284,6 +288,7 @@ impl ScopeConfig {
             "dhb_control": self.dhb_control as u32,
             "dhb_overcurrent": self.dhb_overcurrent,
             "dhb_overvoltage": self.dhb_overvoltage,
+            "dhb_margin": self.dhb_margin,
             "dhb_overvoltage_readings": self.dhb_overvoltage_readings,
             "dhb_filter": self.dhb_filter,
             "observer": self.observer as u32,

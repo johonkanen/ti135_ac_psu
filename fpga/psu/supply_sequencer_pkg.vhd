@@ -47,7 +47,7 @@ package supply_sequencer_pkg is
         dhb        : sequencer_dhb_command;
         output     : sequencer_output_command;
         stop       : boolean;     -- a clock's pulse: everything stopped
-        bypass_relay : boolean;   -- a level: the primary's precharge resistor bypassed (the relay closed)
+        bypass_relay : boolean;   -- a level: the input's precharge resistor bypassed (the relay closed)
     end record;
 
     constant supply_sequencer_out_init : supply_sequencer_out_record :=

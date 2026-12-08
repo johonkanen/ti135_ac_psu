@@ -1086,8 +1086,8 @@ begin
     pwm_g2_iso <= pins_out.input_leg1.low;
     pwm_g3_iso <= pins_out.input_leg2.high;
     pwm_g4_iso <= pins_out.input_leg2.low;
-    gpio_bypass_rly_iso      <= pins_out.primary_bypass_relay;
-    gpio_bypass_rly_isolated <= pins_out.secondary_bypass_relay;
+    gpio_bypass_rly_iso      <= pins_out.unused_relay;
+    gpio_bypass_rly_isolated <= pins_out.precharge_bypass_relay;
     -- the gate driver supplies 1 to 6
     pwm_trans1_iso <= pins_out.gate_power_pwm(1);
     pwm_trans2_iso <= pins_out.gate_power_pwm(2);

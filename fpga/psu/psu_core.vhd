@@ -544,10 +544,9 @@ u_output_control : entity work.output_control_processor
     pins_out.input_leg1.low         <= input_leg1.low;
     pins_out.input_leg2.high        <= input_leg2.high;
     pins_out.input_leg2.low         <= input_leg2.low;
-    -- the precharge resistor's bypass relay: tried on gpio_bypass_rly_iso (primary_bypass_relay) on 2026-12-08, the
-    -- drops over the resistor did not change; now on gpio_bypass_rly_isolated (secondary_bypass_relay)
-    pins_out.primary_bypass_relay   <= '0';
-    pins_out.secondary_bypass_relay <= '1' when sequencer_out.bypass_relay else '0';
+    -- the precharge resistor's bypass relay, the sequencer's
+    pins_out.precharge_bypass_relay <= '1' when sequencer_out.bypass_relay else '0';
+    pins_out.unused_relay           <= '0';
 
     -- the J3 translators enabled once every gate drive has been driven (low) for 10 ms
     process(clock)

@@ -137,6 +137,11 @@ impl Fpga {
         self.write(DHB + 7, inverted as u32);
     }
 
+    /// the precharge's margin: charged with the secondary within this many ADC counts of the primary (0..1000)
+    pub fn dhb_margin(&self, counts: u32) {
+        self.write(DHB + 5, counts.min(1000));
+    }
+
     pub fn dhb_test(&self, periods: u32, pulse_clocks: u32, ramp_periods: u32, run_periods: u32, inverted: bool) {
         self.dhb_prepare(periods, pulse_clocks, ramp_periods, run_periods, inverted);
         self.write(DHB, 1);

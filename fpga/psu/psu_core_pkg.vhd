@@ -32,8 +32,10 @@ package psu_core_pkg is
         output_leg2            : dhb_leg_gates;
         input_leg1             : dhb_leg_gates;
         input_leg2             : dhb_leg_gates;
-        primary_bypass_relay   : std_logic;
-        secondary_bypass_relay : std_logic;
+        -- the relays, '1' closed: the one over the input's precharge resistor (gpio_bypass_rly_isolated: found on
+        -- the bench, 2026-12-08), and gpio_bypass_rly_iso's, which did not change the resistor's drops (held off)
+        precharge_bypass_relay : std_logic;
+        unused_relay           : std_logic;
         gate_power_pwm         : std_logic_vector(1 to 6);   -- the gate driver supplies' transformer drives
         lcd                    : lcd_display_out_record;     -- the face panel's LCD
         touch_cs               : std_logic;                  -- and its touch controller

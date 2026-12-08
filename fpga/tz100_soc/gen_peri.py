@@ -226,8 +226,8 @@ PSU_PINS = [
     ("pwm_trans4",               "GPIOT_P_04",  "out"),     # gate_power_pwm(4)
     ("pwm_trans5",               "GPIOT_P_23",  "out"),     # gate_power_pwm(5)
     ("pwm_trans6",               "GPIOT_N_01",  "out"),     # gate_power_pwm(6)
-    ("gpio_bypass_rly_iso",      "GPIOT_N_24",  "out"),     # primary_bypass_relay (held off)
-    ("gpio_bypass_rly_isolated", "GPIOT_P_39",  "out"),     # secondary_bypass_relay (held off)
+    ("gpio_bypass_rly_iso",      "GPIOT_N_24",  "out"),     # unused_relay (held off)
+    ("gpio_bypass_rly_isolated", "GPIOT_P_39",  "out"),     # precharge_bypass_relay (the supply sequencer's)
     ("adclk_iso",                "GPIOT_P_34",  "out"),     # sdm_clock: the grid current's modulator
     ("inu_adclk",                "GPIOT_P_25",  "out"),     # sdm_clock: the output current's
     ("adclk_dab",                "GPIOT_P_18",  "out"),     # sdm_clock: the DHB current's
