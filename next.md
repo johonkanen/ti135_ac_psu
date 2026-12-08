@@ -66,6 +66,16 @@ Written 2026-12-05, brought up to date 2026-12-06. `issues.md` has the card's st
   the control and the protection use taken from it, the output bridge's requests beside it (bit 1 replaces
   them), the DHB at 160 kHz. The network dropped twice in the sweep (issue 13: 25 captures of 1 MB over one
   /ws, then a new /ws connection); the supply is then powered off by register (1340 = 4, 760 = 0).
+- The DHB at 160 kHz (373bdb0), a start to idle on the bench: the gate's period 6.2500 us, 4.0000 to the boost's,
+  the boost gate's rise 4.80 .. 4.88 us after the DHB gate's through the capture; both links up, no trip, i_dab
+  +-0.6 A, the boost's duty ~0.1. But the secondary's reading (vdc_out) is now 126.7 V with the primary at
+  130.0 V (129.75 V once the DHB stops), and the DHB's controller sits at its limit (+0.05, 16 counts): the
+  secondary ADC's round is restarted by the output bridge's sync requests (40 kHz, also with the output off),
+  so at 160 kHz every vdc_out reading falls at one place of the DHB's period (0.6 .. 1.25 us after the gate's
+  rise in this run: sd 0.23 V, but on the edge's pickup, 3.3 V low), and that place changes from run to run
+  (the carriers' starts are not aligned). vdc_in's readings still fall all over the period (mean 129.99 V).
+  Next: the DHB's carrier started at a set place of the 40 kHz period (a register), then the place chosen so
+  that the links' readings fall on a plateau (link_sync's sweep: 1.3 .. 3.0 us and 5.2 .. 6.3 us).
 - The card froze once (issues.md 22); the watchdog now tests the eMMC's writes, to catch the next one.
 - Next, with the user at the bench:
   1. +-50 V closed loop (control_i_max 4 A).
