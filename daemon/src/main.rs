@@ -142,6 +142,32 @@ fn seconds_since_reset() -> Option<f64> {
     None
 }
 
+/// What an open page compares with the hello after a reconnect to know that it runs scripts of another build
+/// (it then loads itself again): psud itself, the pages' files (names, sizes, times) and the FPGA image.
+fn build_id(web_dir: &std::path::Path, fpga_version: u32) -> String {
+    use std::os::unix::fs::MetadataExt;
+    let mut files: Vec<(String, u64, i64)> = Vec::new();
+    let mut add = |path: &std::path::Path| {
+        if let Ok(m) = std::fs::metadata(path) {
+            files.push((path.file_name().unwrap_or_default().to_string_lossy().into_owned(), m.len(), m.mtime()));
+        }
+    };
+    if let Ok(exe) = std::env::current_exe() {
+        add(&exe);
+    }
+    if let Ok(entries) = std::fs::read_dir(web_dir) {
+        for entry in entries.flatten() {
+            add(&entry.path());
+        }
+    }
+    files.sort();
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325; // FNV-1a
+    for byte in format!("{files:?}").bytes() {
+        hash = (hash ^ byte as u64).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{hash:016x}-{fpga_version:08x}")
+}
+
 #[tokio::main]
 async fn main() {
     let o = options();
@@ -193,6 +219,7 @@ async fn main() {
     // the control programs: the uploaded ones or those of this Linux, before anything runs them
     let programs = Arc::new(programs::Loaded::new(&o.files_dir, &o.web_dir));
     programs.start(&|p| scope.load_programs(p));
+    scope.set_build(build_id(&o.web_dir, scope.fpga.fpga_version()));
     scope.start_threads();
     panel::Panel::new(scope.clone(), Some(update.clone()), o.files_dir.join(".touch_calibration"), panel::card_net)
         .start();

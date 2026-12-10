@@ -14,6 +14,12 @@
 // A page with a waveform of its own (the waveform page) gives it to Output on (Banner.runSource):
 // Output on then loads that waveform first and runs it.
 //
+// The board's hello (after every connect) carries its build: psud, the pages' files, the FPGA image. When a
+// reconnect brings another one (an update was installed, the card restarted), the page loads itself again, to
+// run the scripts of the build it now talks to; what it shows is kept by the board (its session) and by the
+// pages themselves (localStorage, sessionStorage), so it comes back as it was. Banner.hello(message) from a
+// page with its own connection.
+//
 // A page with its own /ws connection hands it over (Banner.useSocket(send), and each status to
 // Banner.status), so the banner takes no client of the board's few; a page without one gets the
 // banner's own, with the heartbeat the board's watchdog wants.
@@ -33,6 +39,13 @@ const Banner = (() => {
   let element = null;
   let runSource = null;   // {check: () => problem or null, describe: () => text, load: () => {}}
   let notice = null;      // {text, until}: a message shown in the status line for a while
+  let boardBuild = null;  // the board's build at this page's first hello
+
+  function hello(message) {
+    if (!message.build) return;
+    if (boardBuild === null) boardBuild = message.build;
+    else if (message.build !== boardBuild) location.reload();
+  }
 
   function note(text) {
     notice = {text, until: Date.now() + 5000};
@@ -142,6 +155,7 @@ const Banner = (() => {
       if (typeof event.data !== 'string') return;
       const message = JSON.parse(event.data);
       if (message.type === 'status') status(message);
+      else if (message.type === 'hello') hello(message);
     };
     own.onclose = () => { last = null; show(); setTimeout(connect, 1000); };
   }
@@ -161,6 +175,7 @@ const Banner = (() => {
 
   return {
     useSocket: sender => { send = sender; },
+    hello,
     runSource: source => { runSource = source; },
     status,
     disconnected: () => { last = null; show(); },

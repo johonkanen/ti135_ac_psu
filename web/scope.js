@@ -263,7 +263,7 @@ function buildAdcControls() {
                 `voltage control's phase${$('dhb_invert').checked ? ', the secondary inverted' : ''}?\n` +
                 'The gate driver supplies on, the trips set.')) {
       send({type: 'dhb_test', periods: 75000, pulse: 40, ramp: 124, run: Math.round(ms * 160),
-            invert: $('dhb_invert').checked ? 1 : 0});
+            invert: $('dhb_invert').checked ? 1 : 0, run_ms: ms});
     }
   };
   $('gate_power_none').onclick = () => setAll(false);
@@ -435,6 +435,7 @@ function showScaling() {
 
 // the plots again, for other channels, sources or units
 function replot() {
+  saveView();
   showScaling();
   area.rebuild();
   plotCapture();
@@ -576,7 +577,53 @@ function plotValues(entry, idx, hovering) {
 let zoom = null;            // [from, to] of the x axis, s, or null for all of the capture
 function zoomTo(range) {
   zoom = range;
+  saveView();
   plotCapture();
+}
+
+// What this tab shows, kept for its own reload or reconnect (sessionStorage: this tab alone, the layout is
+// every tab's in localStorage): the channels shown and the zoom.
+const VIEW_KEY = 'scope.view';
+function saveView() {
+  if (!area) return;
+  try { sessionStorage.setItem(VIEW_KEY, JSON.stringify({visible: area.visible, zoom})); } catch { /* not kept */ }
+}
+function restoreView() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null');
+    if (!saved) return;
+    if (Array.isArray(saved.visible) && saved.visible.length === CHANNELS) {
+      saved.visible.forEach((v, c) => { area.visible[c] = !!v; });
+    }
+    if (Array.isArray(saved.zoom) && saved.zoom.length === 2 && saved.zoom.every(Number.isFinite)) zoom = saved.zoom;
+  } catch { /* none kept */ }
+}
+
+// The tests' fields from the parameters the board last ran them with (its session, kept over a restart):
+// the fields are this page's alone otherwise, and a page opened or loaded again would show their defaults.
+function showTests(tests) {
+  if (!tests) return;
+  const ms = periods => +(periods / PERIODS_A_MS).toFixed(3);
+  const o = tests.output_test;
+  if (o && o.mode === 'control') {
+    if (Number.isFinite(o.amplitude)) $('control_amplitude').value = o.amplitude;
+    if (o.half > 0) $('control_cycle_ms').value = ms(2 * o.half);
+    if (o.periods > 0) $('control_run_ms').value = ms(o.periods);
+  } else if (o) {
+    $('output_mode').value = o.mode === 'voltage' ? 'voltage' : 'duty';
+    if ($('output_mode').selectedIndex < 0) $('output_mode').selectedIndex = 0;
+    $('output_mode').onchange();
+    if (Number.isFinite(o.before)) $('output_before').value = o.before;
+    if (Number.isFinite(o.after)) $('output_after').value = o.after;
+    if (o.periods > 0) $('output_ms').value = ms(o.periods);
+    if (o.step > 0) $('output_step_ms').value = ms(o.step);
+  }
+  const d = tests.dhb_test;
+  if (d) {
+    if (d.invert != null) $('dhb_invert').checked = d.invert !== 0;
+    // the DHB's own run (run_ms: the output's tests send a run too, 100 ms longer than theirs)
+    if (d.run_ms > 0) $('dhb_run_ms').value = d.run_ms;
+  }
 }
 
 // the zoom for the capture, or null when the capture has nothing in it
@@ -997,6 +1044,7 @@ function connect() {
     }
     const message = JSON.parse(event.data);
     if (message.type === 'hello') {
+      Banner.hello(message);    // another build than this page's: the page loads itself again
       sourceNames = message.source_names;
       clockHz = message.clock_hz;
       config = message.config;
@@ -1007,7 +1055,9 @@ function connect() {
                              timeFormat: formatTime, values: plotValues, draw: drawMarkers,
                              onSelect: (from, to) => zoomTo([from, to]), onReset: () => zoomTo(null)});
         area.visible.fill(false, 4);
+        restoreView();
         buildControls();
+        showTests(message.session && message.session.tests);
         built = true;
       }
       showConfig(config);

@@ -1,4 +1,4 @@
 #!/bin/sh
-# Nothing: the network is S00network's, started first. This file stands in for the one Buildroot's
+# Nothing: the network is S01network's, started first. This file stands in for the one Buildroot's
 # ifupdown-scripts package installs under this name, which would bring the network up a second time.
 exit 0

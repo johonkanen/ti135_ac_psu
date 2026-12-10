@@ -169,6 +169,24 @@ The network: issues.md 26.
 - The PC's clock stepped back several times this evening (Buildroot's clock skew errors, ping's "time of day
   goes back"): two ping traces of a reboot were useless for it; the figures above are the card's own.
 
+## The card and its pages after a restart (2026-12-10, faster_boot)
+
+What an FPGA or Linux install's restart loses less of now (the user's steps 1, 2, 3 and 5 of the plan; the kept
+registers by name and the supply's resume were left out):
+
+- psud keeps a session beside the settings (/data/psud/.session.json): whether the scope ran, the loaded output
+  waveform, the last parameters of dhb_test, output_test and waveform_run. At its start the scope runs again and
+  the waveform is written to the FPGA again; the hello carries the session. The supply stays off.
+- The hello carries a build (psud, the pages' files, the FPGA version): a page that reconnects to another build
+  loads itself again (banner.js). The scope page keeps its shown channels and zoom for the tab (sessionStorage)
+  and fills the tests' fields from the session; the waveform page knows the board's waveform as its own when the
+  points are the same; the collect page starts its collection again (its points begin anew).
+- The last lease's address is asked for again (udhcpc -r, /data/lease.eth0), the network started after /data is
+  mounted (S01network). Before, the router gave a new address at an update (.115 to .116).
+- Checked on the card over an update to the other slot: the same address, the scope running, the 3 point
+  waveform loaded again, another build in the hello; psud serving 8.1 s after the reset, the lease 4.6 s into
+  the kernel. NOT checked: the pages' side in a browser (the scripts only pass node --check).
+
 ## Where it stands
 
 The first card (Ti135N484C4) runs this repository's images and is worked with over the network only: the pages

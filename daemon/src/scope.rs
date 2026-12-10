@@ -46,8 +46,50 @@ pub enum Out {
     Binary(Bytes),
 }
 
+/// What a restart would otherwise lose, kept on the data partition beside the settings (.session.json) and
+/// taken up again at psud's start: whether the scope ran, the output's loaded waveform (written to the FPGA
+/// again) and the last parameters of the tests (for the pages' fields). Nothing of the supply: a restart
+/// leaves it off.
+#[derive(Clone, Default, PartialEq)]
+struct Session {
+    running: bool,
+    waveform: Option<(Vec<(f64, u32)>, u32)>, // the points (volts, periods) and the passes
+    tests: serde_json::Map<String, Value>,
+}
+
+impl Session {
+    fn load(file: &std::path::Path) -> Session {
+        let Some(v) = fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else {
+            return Session::default();
+        };
+        let waveform = v.get("waveform").and_then(|w| {
+            let points: Vec<(f64, u32)> = w.get("points")?.as_array()?.iter()
+                .filter_map(|p| Some((p.get(0)?.as_f64()?, p.get(1)?.as_u64()? as u32)))
+                .collect();
+            (!points.is_empty()).then(|| (points, w.get("passes").and_then(Value::as_u64).unwrap_or(1) as u32))
+        });
+        Session {
+            running: v.get("running").and_then(Value::as_bool).unwrap_or(false),
+            waveform,
+            tests: v.get("tests").and_then(Value::as_object).cloned().unwrap_or_default(),
+        }
+    }
+
+    fn to_json(&self) -> Value {
+        json!({
+            "running": self.running,
+            "waveform": self.waveform.as_ref().map(|(points, passes)| json!({
+                "points": points.iter().map(|(v, n)| json!([v, n])).collect::<Vec<_>>(), "passes": passes})),
+            "tests": self.tests,
+        })
+    }
+}
+
 struct State {
     config: ScopeConfig,
+    session: Session,
+    session_save_at: Option<Instant>,
+    session_saved: String,
     config_version: u32, // bumped on every config that changes something
     armed_version: u32,  // the config_version the scope last armed with
     running: bool,
@@ -109,6 +151,9 @@ pub struct Scope {
     /// a capture left in the ring for the stream's port to send (stream.rs), until it is sent or given up
     long_capture: Mutex<Option<LongCapture>>,
     settings_file: PathBuf,
+    session_file: PathBuf,
+    /// what the pages compare to know that the card's software or FPGA image changed under them (main.rs)
+    build: Mutex<String>,
     /// the measurements' scaling: the FPGA's scaler has it, the pages get it (/scaling)
     pub scaling: Scaling,
 }
@@ -124,6 +169,10 @@ impl Scope {
             config.apply(&kept, false);
             eprintln!("psud: kept settings from {}", settings_file.display());
         }
+        // the session of before the restart
+        let session_file = settings_file.with_file_name(".session.json");
+        let session = Session::load(&session_file);
+        let session_saved = session.to_json().to_string();
         let (tx, _) = broadcast::channel(64);
         let now = Instant::now();
         let scope = Scope {
@@ -133,15 +182,18 @@ impl Scope {
             capture: Mutex::new(capture),
             state: Mutex::new(State {
                 config,
+                session_save_at: None,
+                session_saved,
                 config_version: 0,
                 armed_version: 0,
-                running: false,
+                running: session.running,
                 single: false,
                 force: false,
                 captures: 0,
                 forced: false,
                 state: "stopped",
-                waveform_loaded: 0,
+                waveform_loaded: session.waveform.as_ref().map_or(0, |(points, _)| points.len() as u32),
+                session,
                 adc_at: None,
                 adc_conversions: [0; ADCS],
                 adc_rates: [0; ADCS],
@@ -165,14 +217,30 @@ impl Scope {
             last_capture: Mutex::new(None),
             long_capture: Mutex::new(None),
             scaling: Scaling::load(settings_file.with_file_name("scaling.json")),
+            session_file,
+            build: Mutex::new(String::new()),
             settings_file,
         };
         scope.scaling.apply(&scope.fpga);
         {
             let s = scope.state.lock().unwrap();
             scope.apply_hardware(&s.config);
+            if let Some((points, passes)) = &s.session.waveform {
+                let volts: Vec<f64> = points.iter().map(|p| p.0).collect();
+                let periods: Vec<u32> = points.iter().map(|p| p.1).collect();
+                scope.fpga.waveform_load(&volts, &periods, *passes);
+                eprintln!("psud: the waveform of before the restart loaded again: {} points", points.len());
+            }
+            if s.session.running {
+                eprintln!("psud: the scope runs again, as before the restart");
+            }
         }
         Arc::new(scope)
+    }
+
+    /// the card's build as the pages see it (main.rs: psud, the pages' files, the FPGA image)
+    pub fn set_build(&self, build: String) {
+        *self.build.lock().unwrap() = build;
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<Out> {
@@ -234,6 +302,9 @@ impl Scope {
             "source_names": self.names,
             "clock_hz": CLOCK_HZ,
             "max_length": max_length,
+            "build": *self.build.lock().unwrap(),
+            // what psud took up again at its start, for the pages' fields (Session)
+            "session": s.session.to_json(),
         });
         hello["waveform"] = json!({"capacity": self.fpga.waveform_points()});
         hello.to_string()
@@ -459,6 +530,14 @@ impl Scope {
             return; // a page still there
         }
         let f = &self.fpga;
+        let session_before = s.session.clone();
+        if matches!(kind, "dhb_test" | "output_test" | "waveform_run")
+            && let Some(parameters) = message.as_object()
+        {
+            let mut parameters = parameters.clone();
+            parameters.remove("type");
+            s.session.tests.insert(kind.to_string(), Value::Object(parameters));
+        }
         match kind {
             "config" => {
                 let before = s.config.clone();
@@ -473,14 +552,17 @@ impl Scope {
             "run" => {
                 s.running = true;
                 s.single = false;
+                s.session.running = true;
             }
             "single" => {
                 s.running = true;
                 s.single = true;
+                s.session.running = false;
             }
             "stop" => {
                 s.running = false;
                 s.state = "stopped";
+                s.session.running = false;
             }
             "force" => s.force = true,
             "dhb_test" => {
@@ -504,6 +586,8 @@ impl Scope {
                     f.waveform_load(&volts, &periods, passes);
                 }
                 s.waveform_loaded = volts.len() as u32;
+                s.session.waveform = (!volts.is_empty())
+                    .then(|| (volts.iter().copied().zip(periods.iter().copied()).collect(), passes));
             }
             "waveform_run" => f.output_waveform_test(number("periods", 4000.0).clamp(0.0, 1073741824.0) as u32),
             "boost_start" | "boost_set" => {
@@ -552,6 +636,9 @@ impl Scope {
             "dhb_stop" => f.dhb_stop(),
             "touch_calibrate" => self.touch.request_calibration(),
             _ => {}
+        }
+        if s.session != session_before {
+            s.session_save_at = Some(Instant::now() + Duration::from_millis(300));
         }
         drop(s);
         if configured {
@@ -610,7 +697,7 @@ impl Scope {
         loop {
             thread::sleep(Duration::from_millis(20));
             let now = Instant::now();
-            let (status_due, save) = {
+            let (status_due, save, save_session) = {
                 let mut s = self.state.lock().unwrap();
                 if now - last_kick >= WATCHDOG_KICK {
                     last_kick = now;
@@ -641,14 +728,46 @@ impl Scope {
                 } else {
                     None
                 };
-                (now - s.last_status >= STATUS_IDLE, save)
+                let save_session = if s.session_save_at.is_some_and(|at| now >= at) {
+                    s.session_save_at = None;
+                    let text = s.session.to_json().to_string();
+                    if text != s.session_saved { Some(text) } else { None }
+                } else {
+                    None
+                };
+                (now - s.last_status >= STATUS_IDLE, save, save_session)
             };
             if let Some(text) = save {
                 self.save_settings(text);
             }
+            if let Some(text) = save_session {
+                self.write_session(text);
+            }
             if status_due {
                 self.broadcast_status();
             }
+        }
+    }
+
+    fn write_session(&self, text: String) {
+        let new = self.session_file.with_extension("json.new");
+        match fs::write(&new, &text).and_then(|_| fs::rename(&new, &self.session_file)) {
+            Ok(()) => self.state.lock().unwrap().session_saved = text,
+            Err(e) => eprintln!("psud: the session not kept: {e}"),
+        }
+    }
+
+    /// The session written now if it has changed: before a restart psud itself asks for (an update's), which
+    /// would not wait for the housekeeping's turn.
+    pub fn flush_session(&self) {
+        let text = {
+            let mut s = self.state.lock().unwrap();
+            s.session_save_at = None;
+            let text = s.session.to_json().to_string();
+            (text != s.session_saved).then_some(text)
+        };
+        if let Some(text) = text {
+            self.write_session(text);
         }
     }
 
@@ -810,7 +929,7 @@ pub fn capture_message(header: &str, samples: &[i16]) -> Bytes {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bus::SimBus;
+    use crate::bus::{RegisterBus, SimBus};
     use crate::capture::SimCapture;
 
     fn scope() -> Arc<Scope> {
@@ -828,6 +947,47 @@ mod tests {
         let header: Value = serde_json::from_slice(&m[4..4 + len]).unwrap();
         assert_eq!(header["type"], "capture");
         assert_eq!(&m[4 + len..], &[1, 0, 0xfe, 0xff]);
+    }
+
+    #[test]
+    fn a_restart_takes_up_the_session() {
+        let dir = std::env::temp_dir().join(format!("psud-session-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let start = || {
+            let bus = Arc::new(SimBus::default());
+            let scope = Scope::new(Fpga::new(bus.clone()), Box::new(SimCapture::default()),
+                                   dir.join(".scope_settings.json"));
+            (scope, bus)
+        };
+        let (scope, _) = start();
+        let hello: Value = serde_json::from_str(&scope.hello()).unwrap();
+        assert_eq!(hello["session"]["running"], false);
+        assert_eq!(hello["session"]["waveform"], Value::Null);
+        scope.handle_command(r#"{"type":"run"}"#);
+        scope.handle_command(r#"{"type":"waveform_load","points":[[10.5,40],[-10.5,40]],"passes":3}"#);
+        scope.handle_command(r#"{"type":"output_test","mode":"voltage","before":0,"after":20,"step":1100,"periods":2200}"#);
+        scope.flush_session();
+
+        let (scope, bus) = start();
+        let hello: Value = serde_json::from_str(&scope.hello()).unwrap();
+        assert_eq!(hello["session"]["running"], true);
+        assert_eq!(hello["session"]["waveform"]["points"][1][0], -10.5);
+        assert_eq!(hello["session"]["waveform"]["passes"], 3);
+        assert_eq!(hello["session"]["tests"]["output_test"]["after"], 20);
+        {
+            let s = scope.state.lock().unwrap();
+            assert!(s.running);
+            assert_eq!(s.waveform_loaded, 2);
+        }
+        assert_eq!(bus.read(760), 0, "the gate driver supplies stay off");
+        assert_eq!(scope.supply_state(), "off");
+        // stopped: the next start stays stopped
+        scope.handle_command(r#"{"type":"stop"}"#);
+        scope.flush_session();
+        let (scope, _) = start();
+        assert!(!scope.state.lock().unwrap().running);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

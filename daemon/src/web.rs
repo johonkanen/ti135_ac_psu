@@ -437,9 +437,11 @@ async fn bundle_upload(web: Web, head: Vec<u8>, mut stream: axum::body::BodyData
     let _ = tokio::fs::remove_file(&path).await;
     match result {
         Ok(message) => {
-            tokio::spawn(async {
+            let scope = web.scope.clone();
+            tokio::spawn(async move {
                 tokio::time::sleep(Duration::from_secs(1)).await;
                 eprintln!("psud: rebooting into the new Linux slot");
+                scope.flush_session();
                 // SAFETY: sync takes no arguments and cannot fail
                 unsafe { libc::sync() };
                 let _ = tokio::process::Command::new("reboot").status().await;
@@ -493,8 +495,10 @@ async fn fpga_upload(web: Web, body: Bytes) -> Response {
         Ok((installed, fell_back)) => {
             if !fell_back {
                 let update = web.update.clone();
+                let scope = web.scope.clone();
                 tokio::spawn(async move {
                     tokio::time::sleep(Duration::from_secs(1)).await;
+                    scope.flush_session();
                     let _ = tokio::task::spawn_blocking(move || update.switch()).await;
                 });
             }

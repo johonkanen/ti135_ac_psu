@@ -1,0 +1,13 @@
+#!/bin/sh
+# udhcpc's hook (default.script runs it with the event; the lease in the environment): eth0's address kept on
+# the data partition (/data/lease.eth0), written only when it changes. S01network asks for it again at the next start
+# (udhcpc -r), so that the card comes back at the address the open pages talk to.
+[ "$interface" = eth0 ] || exit 0
+case "$1" in
+bound|renew)
+	KEPT=/data/lease.eth0
+	[ -d /data/log ] || exit 0      # the data partition not mounted
+	[ -n "$ip" ] && [ "$(cat "$KEPT" 2> /dev/null)" != "$ip" ] && echo "$ip" > "$KEPT.new" && mv "$KEPT.new" "$KEPT"
+	;;
+esac
+exit 0

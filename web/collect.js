@@ -37,6 +37,7 @@ let config = null;
 let sourceNames = [];
 let clockHz = 125e6;
 let stream = null;
+let boardStatusAt = 0;          // when the board's last status came (performance.now())
 let recording = null;           // raw samples
 let pointRecording = null;      // 1 ms points to CSV
 let built = false;
@@ -203,18 +204,30 @@ function zoomTo(from, to) {
 }
 
 // ------------------------------------------------------------------ the stream
+// Whether this tab collects, kept for its reload or the board's restart (sessionStorage: this tab alone): set
+// by Start, cleared by Stop and by a stream the board ended for a reason of its own.
+const COLLECTING_KEY = 'collect.collecting';
+function collecting() {
+  try { return sessionStorage.getItem(COLLECTING_KEY) === '1'; } catch { return false; }
+}
+function setCollecting(on) {
+  try { sessionStorage.setItem(COLLECTING_KEY, on ? '1' : '0'); } catch { /* not kept */ }
+}
+
 function start() {
   if (stream) return;
+  setCollecting(true);
   sendConfig();
   const rate = sampleRate();
   // the socket and the samples in a worker (collect_worker.js): this page's work cannot hold
   // the reading up
-  const s = {worker: new Worker('collect_worker.js'), rate, bytes: 0, started: 0};
+  const s = {worker: new Worker('collect_worker.js'), rate, bytes: 0, started: 0, last: performance.now()};
   points.count = 0;
   s.worker.onmessage = event => {
     const m = event.data;
     if (stream !== s) return;
     if (m.type === 'points') {
+      s.last = performance.now();
       s.bytes = m.bytes;
       addPoints(m.count, m.values);
     } else if (m.type === 'raw') {
@@ -237,6 +250,7 @@ function start() {
 
 // the stream closed by the board
 function ended(s) {
+  const endedAt = performance.now();
   s.worker.terminate();
   stream = null;
   stopped();
@@ -252,9 +266,14 @@ function ended(s) {
       'new client': 'the stream was taken over by another connection (another page, tab or program: the board serves one at a time)',
       'client reset': 'the browser reset the stream connection',
       'client closed': 'the browser closed the stream connection',
-    }[boardStatus.stream_end];
+    }[boardStatusAt > endedAt ? boardStatus.stream_end : ''];
+    // the board's own reasons (told in a status after the end) end the collection for good; without one the
+    // board itself went away (a restart) and the collection starts again when it is back
+    if (why) setCollecting(false);
+    if (stream) return;     // already started again
     $('status').textContent = why ||
-      `the stream ended (${boardStatus.stream_end || 'no reason given by the board'})`;
+      (collecting() ? 'the board went away: collecting again when it is back…'
+                    : `the stream ended (${boardStatus.stream_end || 'no reason given by the board'})`);
     $('status').classList.add('error');
   }, 600);
 }
@@ -270,6 +289,7 @@ function stopped() {
 }
 
 function stop() {
+  setCollecting(false);
   if (!stream) return;
   const worker = stream.worker;
   worker.onmessage = event => { if (event.data.type === 'closed') worker.terminate(); };
@@ -545,6 +565,7 @@ function connect() {
     const message = JSON.parse(event.data);
     if (message.type === 'status') {
       boardStatus = message;
+      boardStatusAt = performance.now();
       Banner.status(message);
       // a scope left running when this page opened stops: its capture stays for the scope page
       if (message.running && !scopeStopped) {
@@ -560,6 +581,7 @@ function connect() {
         if (JSON.stringify(config.sources) !== sourcesBefore) rebuildPlots();
       }
     } else if (message.type === 'hello') {
+      Banner.hello(message);    // another build than this page's: the page loads itself again
       sourceNames = message.source_names;
       clockHz = message.clock_hz;
       config = message.config;
@@ -573,6 +595,16 @@ function connect() {
       showConfig(config);
       rebuildPlots();
       if (!stream) $('status').textContent = 'ready';
+      // a collection that ran when the board went away (its restart) or when this tab loaded itself again:
+      // started again, with the settings it had
+      // (a stream that has brought nothing for 2 s is the old board's: its end never reached this page)
+      if (collecting()) {
+        if (stream && performance.now() - stream.last > 2000) {
+          stream.worker.terminate();
+          stream = null;
+        }
+        if (!stream) start();
+      }
     }
   };
   control.onclose = () => {

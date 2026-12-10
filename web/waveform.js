@@ -1128,6 +1128,13 @@ function connect() {
     }
     const message = JSON.parse(event.data);
     if (message.type === 'hello') {
+      Banner.hello(message);    // another build than this page's: the page loads itself again
+      // the waveform the board holds (kept and loaded again over its restart): this page's own when the points
+      // are the same, and then not "changed since"
+      const held = message.session && message.session.waveform;
+      if (held && JSON.stringify(held.points) === JSON.stringify(points.map(p => [+p.v.toFixed(4), p.n]))) {
+        loadedText = JSON.stringify(points);
+      }
       config = message.config;
       sourceNames = message.source_names || [];
       waveformSupport = message.waveform || null;

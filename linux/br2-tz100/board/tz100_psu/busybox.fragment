@@ -2,7 +2,7 @@
 CONFIG_NTPD=y
 CONFIG_FEATURE_NTPD_SERVER=n
 CONFIG_FEATURE_NTPD_CONF=y
-# ifup's udhcpc (rootfs_overlay/etc/init.d/S00network runs it in the background): a discover every second, twelve
+# ifup's udhcpc (rootfs_overlay/etc/init.d/S01network runs it in the background): a discover every second, twelve
 # of them, before it gives up for a link-local address, then again every 3 s. Buildroot's "-t1 -A3" sent one
 # discover, before the link was up, and went on to avahi-autoipd's 10 s.
 CONFIG_IFUPDOWN_UDHCPC_CMD_OPTIONS="-T1 -t12 -A3 -b -R -O search -O staticroutes"
