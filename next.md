@@ -256,7 +256,7 @@ branch is built and not installed.
   without tries falls to the other, saveenv, the watchdog's reset from U-Boot, tftpboot (the Ethernet's delays),
   an eMMC read at HS200.
 
-## The boot code in two slots (branch kernel_update, 2026-12-10): the boot loader and psud on the card, no boot code tried yet
+## The boot code in two slots (branch kernel_update, 2026-12-10): on the card, the fallback and a new boot code tried
 
 So that a boot code installed over the network cannot leave a card for JTAG. Built and unit tested; nothing of
 it runs on a card, and it needs a new FPGA application image (the boot loader is part of the image).
@@ -271,13 +271,8 @@ it runs on a card, and it needs a new FPGA application image (the boot loader is
   there erases slot B's header and reloads the application image, which starts from slot A again: the card as it
   was, about a minute after the upload (the timer's 30 s and two starts). Slot A is no longer written by psud.
 - psud refuses a boot code when the running application image's boot loader does not know slot B (no record in
-  the memory page): the card's present image. So nothing changes on the card until an application image built
-  from this branch's boot loader is installed (`fpga/tz100_soc/build.sh peri` builds the boot loader into the IP;
-  the FPGA sources of the image on the card were uncommitted in the main checkout on 2026-12-10).
-- To try on the card, in this order: the new application image (the console's "boot code: slot A, no boot code
-  in slot B"; the system page says slot A); boot_update.bin of this branch (U-Boot 2026.10, OpenSBI 1.7: "slot
-  B", confirmed); a boot code that does not start (a file of zeros behind a right header) and the card back by
-  itself; a power cut during the write (the header missing: slot A).
+  the memory page): an image built before 2026-12-10 (`fpga/tz100_soc/build.sh peri` builds the boot loader into
+  the IP).
 - Not covered: a boot code that starts and is confirmed but is wrong in something else (install the one before
   into slot B again); a boot code that damages U-Boot's environment (the redundant copy and the built-in default
   are behind it). Both slots share the environment and the golden image keeps slot A's U-Boot, which must go on
@@ -304,14 +299,25 @@ it runs on a card, and it needs a new FPGA application image (the boot loader is
   with 22 s of the 30 left, the gateway answered, and the timer was stopped with 16 s left, the image confirmed,
   nobody asking the card. The boot loader's record reads "slot A, no boot code in slot B"; psud says two slots.
   The golden image on the card is the old one (its boot loader knows only slot A, which is all it needs).
-  NOT tried: a boot code in slot B (boot_update.bin of this branch), a boot code that does not start and the
-  way back, the timer stopped at psud's start for a confirmed image (needs a power cycle or an FPGA reload).
-- Building the FPGA in a tree without generated IPs (this worktree): the nested submodules are needed
+- A boot code that does not start (2026-12-10, zeros behind a right header): the card silent, the golden image
+  back after the 30 s, psud's "did not bring the card up ... slot B emptied", the application image again from
+  slot A, confirmed 60 s after the upload; the image not marked failed, no power cycle.
+- This branch's boot code (U-Boot 2026.10, OpenSBI 1.7, crc32 fd3b590d) in slot B: back 12 s after the upload,
+  confirmed at 18 s; Linux reports SBI implementation version 1.7; U-Boot counts and saves the slots' tries,
+  fw_printenv agrees, a reboot starts from slot B again. psud serves 7.5 s after the SoC's reset (8.3 s before):
+  slot B is copied in its own size. Slot A keeps U-Boot 2025.01 and OpenSBI 1.6, for the golden image.
+- NOT tried: the timer stopped at psud's start for a confirmed image (a power cycle), a power cut during a
+  write of slot B, a start from the golden image with slot A after a power-up (the golden image on the card is
+  the old one), U-Boot 2026.10's console, tftpboot and watchdog reset (next.md's list above).
+- The FPGA from a tree without generated IPs: builds since 8c2af89. The nested submodules are needed
   (`git submodule update --init --recursive fpga`); gen_ips.py's check for gTSE is fixed; and Efinity 2026.2
-  generates the AXI interconnect IP 5.8, whose m_axi_wlast collides with tseCore.v's own assign (multiple drivers
-  in synthesis), where the main checkout's IPs are 5.7 of 2026-11-20 (Efinity 2026.1). The four IPs beside the
-  hard SoC were copied from the main checkout's ip/ for this build. A card build from a clean clone does not
-  work until that is settled (Efinix's source in the submodule, or the IP's settings).
+  generates the AXI interconnect IP 5.8, which drives m_axi_wlast where 5.7 (the main checkout's IPs, generated
+  2026-11-20 with Efinity 2026.1) left it open, against tseCore.v's own assign: make_project.py builds from a copy
+  of tseCore.v without that line (generated/, not in the repository; nothing reads the signal). The image built
+  that way from nothing (build 08c2af89, all IPs of 2026.2, application image 19) runs on the card: confirmed
+  with the timer's 30 s, eth0 at 1000 Mb/s, the stream at 7.35 MS/s for 20 s at 114 MB/s with every record in
+  place, 48 MB written to the eMMC and read back. The main checkout's ip/ still holds the IPs of November: its
+  next build differs from this one until they are generated again (`./build.sh ips`).
 
 ## Where it stands
 
