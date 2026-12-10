@@ -210,6 +210,23 @@ async fn main() {
     if update.decide() || (bundled && update.running_application()) {
         update.switch();
     }
+    // The network works when the gateway has answered (update.rs): the FPGA image and the boot code on trial are
+    // confirmed and the Linux slot marked good without anybody asking the card. Looked for twice a second for
+    // five minutes; a request served counts all along (web.rs).
+    if !o.sim {
+        let (update, rauc) = (update.clone(), rauc.clone());
+        std::thread::spawn(move || {
+            for _ in 0..600 {
+                if update::gateway_answers() {
+                    eprintln!("psud: the gateway answers: the network works");
+                    update.network_works();
+                    rauc.network_works();
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(500));
+            }
+        });
+    }
 
     // the measurement log after the scope's ring, which comes first in the memory the FPGA may write
     let log = if o.sim {

@@ -64,13 +64,14 @@
     <p class="note">Also takes the FPGA application image alone, fpga/tz100_soc/images/application_update.bin. It goes into
       the flash's application partition and is checked; then the FPGA reloads from it and the card restarts
       (Linux too, about a minute). The golden image at power-up switches to the application image, which an
-      upload replaces. A new application image is tried once and counts as working 10 s after its network has
-      served a request; if it fails to load or hangs, the golden image comes back (by itself within 3 minutes for
-      a hang) and the card takes another upload. The next Linux update brings its own FPGA image back.</p>
+      upload replaces. A new application image is tried once and counts as working 5 s after its network works
+      (the gateway answers, or a request is served); if it fails to load or hangs, the golden image comes back (by
+      itself within the image's fallback time for a hang: 30 s, 3 minutes with images of before 2026-12-10) and
+      the card takes another upload. The next Linux update brings its own FPGA image back.</p>
     <p class="note">The boot code, linux/output/images/boot_update.bin (OpenSBI and U-Boot), goes into a second
       slot of the flash, which only the application image starts from, and is tried at once: the card restarts.
       If it does not come up, the golden image comes back with the first slot's boot code, the second slot is
-      emptied, and the card is back as it was after about 4 minutes. It needs an application image whose boot
+      emptied, and the card is back as it was after about a minute. It needs an application image whose boot
       loader knows the second slot.</p>
     <p class="note">And what nothing stands behind (a card with it broken needs JTAG): the golden FPGA image,
       fpga/tz100_soc/images/golden_update.bin, taken only when the card runs that same build as its confirmed

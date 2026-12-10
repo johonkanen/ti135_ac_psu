@@ -53,7 +53,10 @@ peri() {
 # the image of a role (fpga/psu/remote_update): its build_info_pkg (the commit built, for the version register 1335:
 # 7 hex digits of its hash, dirty when the tree had changes; the role; the application's fallback time), its
 # interface file and project (make_project.py)
-FALLBACK_SECONDS=180    # Linux and psud up and serving within this, or the application image goes back to golden
+# Linux and psud up and the network working within this, or the application image goes back to golden. psud
+# serves about 9 s after the image's start and confirms a new image 5 s after its gateway answered
+# (daemon/src/update.rs); 180 s until 2026-12-10, when only a request served counted.
+FALLBACK_SECONDS=30
 project_of() {
     local role=$1 number=0 fallback=0 hash dirty=0
     [ "$role" = application ] && { number=1; fallback=$FALLBACK_SECONDS; }

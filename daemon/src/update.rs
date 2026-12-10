@@ -15,9 +15,15 @@
 //! that one has been confirmed, or has never been tried (then it is marked tried first). It stays golden if the
 //! application image was tried but never confirmed (it hung: the card was power cycled) or if the FPGA fell back
 //! to golden after the application image failed to load. The application image confirms itself CONFIRM after
-//! its network has worked (a request served), and stops the FPGA's fallback timer then: unless stopped, the
-//! application image reloads the golden image image_fallback_seconds (180 s) after it started, which then stays
-//! (tried, never confirmed). No JTAG or power cycle gets a card with a broken image back.
+//! its network has worked, and stops the FPGA's fallback timer then: unless stopped, the application image
+//! reloads the golden image image_fallback_seconds (30 s, fpga/tz100_soc/build.sh) after it started, which then
+//! stays (tried, never confirmed). No JTAG or power cycle gets a card with a broken image back.
+//! The network has worked when frames have gone both ways through the FPGA's MAC, and psud finds that out by
+//! itself (since 2026-12-10; before, only a request served counted, and somebody had to ask the card within the
+//! fallback time at every power-up): the default gateway has answered the kernel's ARP request
+//! (gateway_answers, asked twice a second from psud's start). A request served counts as before, for a network
+//! without a gateway. And an image that is confirmed already, with no boot code on trial, needs no network at
+//! all: psud stops the timer as it starts, so a card without a cable stays on its application image.
 //!
 //! After a fallback the FPGA loads no other image until it is powered off (its error flag stays set): an image
 //! installed then waits, untried, for the next power cycle.
@@ -132,7 +138,7 @@ const RECORD_SIZE: usize = 44;
 const ASKED: u32 = 44;
 
 /// the network has worked for this long: the application image is confirmed
-const CONFIRM: Duration = Duration::from_secs(10);
+const CONFIRM: Duration = Duration::from_secs(5);
 
 // ------------------------------------------------------------------------------------------------- flash
 
@@ -342,6 +348,46 @@ impl BootInfo {
         File::open("/dev/mem").and_then(|f| f.read_exact_at(&mut record, BOOT_INFO_MEMORY)).ok()?;
         BootInfo::parse(&record)
     }
+}
+
+/// the default route's gateway in /proc/net/route's text (destination 0, the gateway flag; the addresses are
+/// the kernel's words in hexadecimal, so little endian here)
+fn default_gateway(route: &str) -> Option<std::net::Ipv4Addr> {
+    route.lines().skip(1).find_map(|line| {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        let (destination, gateway, flags) = (u32::from_str_radix(f.get(1)?, 16).ok()?,
+                                             u32::from_str_radix(f.get(2)?, 16).ok()?,
+                                             u32::from_str_radix(f.get(3)?, 16).ok()?);
+        (destination == 0 && flags & 2 != 0 && gateway != 0).then(|| std::net::Ipv4Addr::from(gateway.to_le_bytes()))
+    })
+}
+
+/// true when /proc/net/arp's text holds a complete entry (flag 2, a hardware address) for the address
+fn arp_complete(arp: &str, address: std::net::Ipv4Addr) -> bool {
+    arp.lines().skip(1).any(|line| {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        f.first().and_then(|a| a.parse().ok()) == Some(address)
+            && f.get(2).and_then(|x| u32::from_str_radix(x.trim_start_matches("0x"), 16).ok()).is_some_and(|x| x & 2 != 0)
+            && f.get(3).is_some_and(|mac| *mac != "00:00:00:00:00:00")
+    })
+}
+
+/// The network works both ways: the default gateway's hardware address is known, which the kernel asked for
+/// with a frame sent and learned from a frame received, in this start (an FPGA reload starts Linux anew). A
+/// datagram to the gateway's discard port makes the kernel ask. False without a default route.
+pub fn gateway_answers() -> bool {
+    let Some(gateway) = std::fs::read_to_string("/proc/net/route").ok().and_then(|r| default_gateway(&r)) else {
+        return false;
+    };
+    let known = || std::fs::read_to_string("/proc/net/arp").is_ok_and(|a| arp_complete(&a, gateway));
+    if known() {
+        return true;
+    }
+    if let Ok(socket) = std::net::UdpSocket::bind("0.0.0.0:0") {
+        let _ = socket.send_to(&[0], (gateway, 9));
+    }
+    std::thread::sleep(Duration::from_millis(100));
+    known()
 }
 
 // ------------------------------------------------------------------------------------------------- the update
@@ -699,7 +745,7 @@ impl FpgaUpdate {
         }
         match self.read_state() {
             Some(s) if s.confirmed && !s.failed => Ok(()),
-            _ => Err("the running application image is not confirmed yet (10 s after a request)".into()),
+            _ => Err("the running application image is not confirmed yet (5 s after its network works)".into()),
         }
     }
 
@@ -975,8 +1021,8 @@ impl FpgaUpdate {
         }
     }
 
-    /// A request served over the network: frames have gone both ways through the FPGA's MAC. The confirmation
-    /// follows CONFIRM later.
+    /// The network works (a request served, or the gateway's answer: gateway_answers): frames have gone both
+    /// ways through the FPGA's MAC. The confirmation follows CONFIRM later.
     pub fn network_works(self: &Arc<Self>) {
         if self.role() == Some(ROLE_APPLICATION) && !self.network_seen.swap(true, Ordering::SeqCst) {
             let update = self.clone();
@@ -1011,8 +1057,15 @@ impl FpgaUpdate {
                 }
                 let fallback = self.bus.read(REG_FALLBACK);
                 if fallback & FALLBACK_ARMED != 0 {
-                    eprintln!("psud: FPGA fallback timer: the golden image in {} s unless a request is served",
-                              fallback >> 16);
+                    // an image that has worked before, started from a boot code that has: nothing to try
+                    if self.read_state().is_some_and(|s| s.confirmed && !s.failed)
+                        && self.boot_note(BOOT_TRIAL_NOTE).is_none()
+                    {
+                        self.confirm();
+                    } else {
+                        eprintln!("psud: FPGA fallback timer: the golden image in {} s unless the network works",
+                                  fallback >> 16);
+                    }
                 }
                 false
             }
@@ -1287,6 +1340,43 @@ mod tests {
         assert!(c.update.install_boot(&boot_upload(&opensbi, &[])).is_err());
         assert!(c.update.install_boot(&upload(&image())).unwrap_err().contains("header"));
         assert!(c.update.install_boot(&boot_upload(&vec![1; BOOT_OPENSBI_MAX + 1], &uboot)).unwrap_err().contains("larger"));
+    }
+
+    #[test]
+    fn the_gateway_is_read_from_the_kernels_tables() {
+        let route = "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n\
+                     eth0\t00000000\t0101A8C0\t0003\t0\t0\t0\t00000000\t0\t0\t0\n\
+                     eth0\t0001A8C0\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0\n";
+        let gateway = default_gateway(route).unwrap();
+        assert_eq!(gateway, std::net::Ipv4Addr::new(192, 168, 1, 1));
+        assert_eq!(default_gateway(route.lines().filter(|l| !l.contains("0101A8C0")).collect::<Vec<_>>().join("\n").as_str()),
+                   None, "a network without a gateway");
+        let head = "IP address       HW type     Flags       HW address            Mask     Device\n";
+        assert!(arp_complete(&format!("{head}192.168.1.1      0x1         0x2         a4:91:b1:00:11:22     *        eth0\n"), gateway));
+        assert!(!arp_complete(&format!("{head}192.168.1.1      0x1         0x0         00:00:00:00:00:00     *        eth0\n"), gateway),
+                "asked, not answered");
+        assert!(!arp_complete(&format!("{head}192.168.1.175    0x1         0x2         a4:91:b1:00:11:23     *        eth0\n"), gateway));
+        assert!(!arp_complete(head, gateway));
+    }
+
+    #[test]
+    fn a_confirmed_image_stops_the_timer_as_psud_starts() {
+        let c = settled_card("at_start", 0x05b2d671);
+        c.bus.write(REG_FALLBACK, (29 << 16) | FALLBACK_ARMED);
+        assert!(!c.update.decide());
+        assert_eq!(c.bus.read(REG_FALLBACK), FALLBACK_STOP, "no network needed");
+        // an image on its first try, or a boot code: the timer runs until the network works
+        c.update.untried_again().unwrap();
+        c.update.switch();
+        c.bus.write(REG_FALLBACK, (29 << 16) | FALLBACK_ARMED);
+        assert!(!c.update.decide());
+        assert_eq!(c.bus.read(REG_FALLBACK), (29 << 16) | FALLBACK_ARMED);
+        c.update.confirm();
+        assert_eq!(c.bus.read(REG_FALLBACK), FALLBACK_STOP);
+        c.update.set_boot_note(BOOT_TRIAL_NOTE, Some(1));
+        c.bus.write(REG_FALLBACK, (29 << 16) | FALLBACK_ARMED);
+        assert!(!c.update.decide());
+        assert_eq!(c.bus.read(REG_FALLBACK), (29 << 16) | FALLBACK_ARMED, "a boot code on trial");
     }
 
     #[test]

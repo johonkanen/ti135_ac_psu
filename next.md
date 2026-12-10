@@ -269,7 +269,7 @@ it runs on a card, and it needs a new FPGA application image (the boot loader is
   untried and reloads the FPGA. The boot code is then confirmed with the image, 10 s after a request served. If
   nothing comes up, the image's fallback timer brings the golden image back, which starts from slot A; psud
   there erases slot B's header and reloads the application image, which starts from slot A again: the card as it
-  was, about 4 minutes after the upload (180 s of the timer and two starts). Slot A is no longer written by psud.
+  was, about a minute after the upload (the timer's 30 s and two starts). Slot A is no longer written by psud.
 - psud refuses a boot code when the running application image's boot loader does not know slot B (no record in
   the memory page): the card's present image. So nothing changes on the card until an application image built
   from this branch's boot loader is installed (`fpga/tz100_soc/build.sh peri` builds the boot loader into the IP;
@@ -282,10 +282,16 @@ it runs on a card, and it needs a new FPGA application image (the boot loader is
   into slot B again); a boot code that damages U-Boot's environment (the redundant copy and the built-in default
   are behind it). Both slots share the environment and the golden image keeps slot A's U-Boot, which must go on
   starting whatever kernel is installed.
-- The fallback time (FALLBACK_SECONDS, 180 s, fpga/tz100_soc/build.sh) is not the boot's time alone: the timer is
-  stopped 10 s after the first request the card serves, at every load of the application image, a power-up
-  too. 30 s would leave 11 s for somebody to ask the card; 60 s is the least that looks safe as it is. Shorter
-  needs psud to confirm by itself (the link up, an address) instead of waiting for a request.
+- The fallback time is 30 s in the next image (FALLBACK_SECONDS, fpga/tz100_soc/build.sh; 180 s before), and psud
+  confirms by itself: an image that is confirmed already, with no boot code on trial, has its timer stopped as
+  psud starts (about 9 s after the image's start; no network needed, so a card without a cable no longer goes
+  back to the golden image at every power-up); an image or a boot code on trial is confirmed 5 s (10 before)
+  after the default gateway has answered the kernel's ARP request, which psud looks for from its start, or after
+  a request served as before (a network without a gateway: somebody must ask the card within the 30 s). The
+  Linux slot is marked good at the same moment. A bad boot code then costs about a minute, not four.
+  To watch on the card with the new image: the seconds left when the timer stops (psud's log) on a first try;
+  30 s leaves little for a slow start (a Linux slot that hangs to its watchdog takes 60 s: the FPGA then goes back
+  to the golden image first, and comes to the application image again from there).
 
 ## Where it stands
 

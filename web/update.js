@@ -72,8 +72,8 @@ async function waitForFpga(result) {
   const seconds = ((performance.now() - started) / 1000).toFixed(0);
   if (f.role === 'application' && f.image && f.image.crc32 === result.crc32) {
     setStatus('update_status', `done: the FPGA runs the new application image, back after ${seconds} s; ` +
-              'it counts as working after 10 s');
-    setTimeout(showSlots, 11000);
+              'it counts as working after 5 s');
+    setTimeout(showSlots, 6000);
   } else {
     setStatus('update_status', `the FPGA is back on the golden image: the new image did not load ` +
               `(${f.fell_back ? 'it failed its check' : 'see the state below'})`, true);
@@ -103,8 +103,8 @@ async function waitForBoot() {
   const seconds = ((performance.now() - started) / 1000).toFixed(0);
   if (f.role === 'application' && f.boot && f.boot.slot === 'B') {
     setStatus('update_status', `done: the card started from the new boot code, back after ${seconds} s; ` +
-              'it counts as working after 10 s');
-    setTimeout(showSlots, 11000);
+              'it counts as working after 5 s');
+    setTimeout(showSlots, 6000);
   } else {
     setStatus('update_status', `the new boot code did not start the card: after ${seconds} s it is back on ` +
               `the first slot's boot code${f.role === 'golden' ? ', on the golden FPGA image' : ''}`, true);
@@ -228,7 +228,8 @@ $('install').onclick = async () => {
   if (!image) return;
   if (image.kind === BOOT &&
       !confirm(`Install ${image.kind}? It goes into the second slot and the card restarts to try it. If it does ` +
-               'not start, the card comes back by itself with the boot code it has now, after about 4 minutes.')) return;
+               'not start, the card comes back by itself with the boot code it has now, after about a minute ' +
+               '(4 minutes with an FPGA image of before 2026-12-10).')) return;
   if (image.kind === GOLDEN &&
       !confirm(`Write ${image.kind}? The card starts from it and has no second copy: it is checked, written and ` +
                'read back, but if the write fails or the power goes during it, the card needs JTAG. ' +

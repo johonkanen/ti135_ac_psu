@@ -170,10 +170,11 @@ The FPGA's remote update (PLAN.md phase 6b, `daemon/src/update.rs`), in this ord
   reconfiguration restarts the hard SoC. If Linux hangs instead (the SoC not restarted), the scheme needs a
   reset of the SoC around the reconfiguration: stop here.
 - The application image: `curl http://<card>/update` shows `"role":"application"` and the fallback seconds
-  counting down until the first request, then 10 s later the image confirmed and `fallback_s` 0. Time Linux's
-  boot to psud: it must stay well within the 180 s fallback (`FALLBACK_SECONDS` in `fpga/tz100_soc/build.sh`).
+  counting down until the network works (the gateway answers psud, or a request), then 5 s later the image
+  confirmed and `fallback_s` 0. Time Linux's
+  boot to psud: it must stay well within the 30 s fallback (`FALLBACK_SECONDS` in `fpga/tz100_soc/build.sh`).
 - An upload from the update page (`images/application_update.bin`): written, the card restarts on it.
-- A hang: stop psud before its confirmation (`/etc/init.d/S01psud stop` within 10 s of the first request); 180 s
+- A hang: stop psud before its confirmation (`/etc/init.d/S01psud stop` within 5 s of psud's "the network works"); 30 s
   after the start the FPGA goes back to the golden image, which then stays ("tried and never confirmed").
 - A bad image (the application partition corrupted on purpose: zeros over its first 4 kB, `dd if=/dev/zero
   of=/dev/mtdN bs=4k count=1` on fpga_application, mtdN from /proc/mtd):
