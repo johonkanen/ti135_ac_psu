@@ -266,6 +266,9 @@
 		 * from the kernel's contiguous area: linux.dts) */
 		psu_registers: psu@e8100000 {
 			compatible = "generic-uio";
+			/* the UIO device's name, which psud looks for: Linux 7.3 would name it psu@e8100000 (6.6
+			 * named it psu, and does not know this property) */
+			linux,uio-name = "psu";
 			reg = <0xe8100000 0x8000>, <0xe8108000 0x1000>;
 			status = "okay";
 		};

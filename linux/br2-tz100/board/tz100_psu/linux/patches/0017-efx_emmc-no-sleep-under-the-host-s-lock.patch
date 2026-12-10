@@ -1,0 +1,38 @@
+efx_emmc: no sleep under the host's lock
+
+efx_emmc_request and efx_emmc_set_ios hold the host's spinlock with interrupts off, and under it
+efx_emmc_send_command slept 10 ms (msleep, at the CMD6 that switches the timing) and efx_emmc_set_clock slept
+50 .. 1000 us (usleep_range). Linux 6.6 was built without preemption and did not notice; 7.3 on RISC-V is always
+preemptible (PREEMPT_LAZY at the least) and reports each one as "BUG: scheduling while atomic" (seen on the card
+at the first start with 7.3.8, from mmc_power_up and mmc_rescan). Delays in their place: they are made a few
+times when the card is set up, not during transfers.
+
+--- a/drivers/mmc/host/efx_emmc_core.c
++++ b/drivers/mmc/host/efx_emmc_core.c
+@@ -452,7 +452,8 @@
+ 			    "CMD6 mode switch detected (index=%u, value=%u)\n",
+ 		             index, value);
+ 		    efx_emmc_set_timing_config(host, 0, 0, EMMC_BASE_CLK_CAL_PORT);
+-		    msleep(10);
++		    /* under the host's lock (efx_emmc_request): a delay, not a sleep */
++		    mdelay(10);
+ 
+ 		    efx_emmc_writel(host, 0xFFFFFFFF, EFX_EMMC_INT_STATUS);
+ 		}
+@@ -606,12 +607,13 @@
+ 	reg |= EFX_EMMC_BASE_REG0_CLK_EN;
+ 	efx_emmc_writel(host, reg, EFX_EMMC_BASE_REG0);
+ 
++	/* under the host's lock (efx_emmc_set_ios): delays, not sleeps */
+ 	if (clock <= 400000) {
+-		usleep_range(500, 1000);
++		udelay(500);
+ 	} else if (clock <= 25000000) {
+-		usleep_range(100, 200);
++		udelay(100);
+ 	} else {
+-		usleep_range(50, 100);
++		udelay(50);
+ 	}
+ 
+ 	timeout = jiffies + msecs_to_jiffies(50);
