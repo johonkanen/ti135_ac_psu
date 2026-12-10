@@ -25,7 +25,6 @@ BR2_OPTIMIZE_2=y
 BR2_CCACHE=y
 BR2_CCACHE_DIR="$(HOME)/.buildroot-ccache"
 BR2_DL_DIR="$(HOME)/.buildroot-dl"
-BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_EFINIX_PATH)/patches/ $(BR2_EXTERNAL_TZ100_PATH)/patches/"
 
 # ---- system ----
 BR2_TARGET_GENERIC_HOSTNAME="tz100-psu"
@@ -53,11 +52,15 @@ BR2_LINUX_KERNEL_VMLINUX=y
 BR2_LINUX_KERNEL_DTS_SUPPORT=y
 BR2_LINUX_KERNEL_CUSTOM_DTS_PATH="$(BR2_EXTERNAL_TZ100_PATH)/board/tz100_psu/linux/linux.dts $(BR2_EXTERNAL_TZ100_PATH)/board/tz100_psu/tz100_psu.dtsi"
 
-# ---- boot: OpenSBI (the card's platform) and U-Boot 2025.01 ----
+# ---- boot: OpenSBI 1.7 (the card's platform) and U-Boot 2026.10 ----
+# br2-efinix's patches are for OpenSBI 1.6 and U-Boot 2025.01; external.mk applies them here (OpenSBI's as they
+# are, U-Boot's as Linux's: Efinix's own files from them, the rest by the card's patches in
+# board/tz100_psu/u-boot/patches).
+# OpenSBI 1.7 is the newest that fits: the FPGA's boot loader puts U-Boot 256 kB after OpenSBI (0x02040000), and
+# from 1.8 on OpenSBI's code is over 128 kB, which moves its data to that address (post-image.sh checks).
 BR2_TARGET_OPENSBI=y
-# 1.6: the version br2-efinix's patches are for (patches/opensbi/1.6)
 BR2_TARGET_OPENSBI_CUSTOM_VERSION=y
-BR2_TARGET_OPENSBI_CUSTOM_VERSION_VALUE="1.6"
+BR2_TARGET_OPENSBI_CUSTOM_VERSION_VALUE="1.7"
 # the platform's files (board/tz100_psu/opensbi) are copied into OpenSBI's source by external.mk
 BR2_TARGET_OPENSBI_PLAT="tz100_psu"
 BR2_TARGET_OPENSBI_INSTALL_JUMP_IMG=y
@@ -66,7 +69,7 @@ BR2_TARGET_OPENSBI_ADDITIONAL_VARIABLES="FW_OPTIONS=0x2"
 BR2_TARGET_UBOOT=y
 BR2_TARGET_UBOOT_BUILD_SYSTEM_KCONFIG=y
 BR2_TARGET_UBOOT_CUSTOM_VERSION=y
-BR2_TARGET_UBOOT_CUSTOM_VERSION_VALUE="2025.01"
+BR2_TARGET_UBOOT_CUSTOM_VERSION_VALUE="2026.10"
 BR2_TARGET_UBOOT_USE_CUSTOM_CONFIG=y
 BR2_TARGET_UBOOT_CUSTOM_CONFIG_FILE="$(BR2_EXTERNAL_EFINIX_PATH)/boards/efinix/common/u-boot/uboot_base_defconfig"
 BR2_TARGET_UBOOT_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_EFINIX_PATH)/boards/efinix/common/u-boot/uboot_32_defconfig $(BR2_EXTERNAL_EFINIX_PATH)/boards/efinix/common/u-boot/uboot_eth_defconfig $(BR2_EXTERNAL_TZ100_PATH)/board/tz100_psu/u-boot/tz100_psu.config"

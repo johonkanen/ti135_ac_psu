@@ -1,0 +1,289 @@
+Efinix's changes to U-Boot's own files, for U-Boot 2026.10
+
+br2-efinix's patches are for U-Boot 2025.01, and their changes to U-Boot's own files do not apply to 2026.10
+(efinix_patches.py takes only Efinix's own files from them). The same changes for 2026.10: the board and the
+drivers in the Kconfig files and Makefiles, the SD host's workaround in mmc.c, spi-nor's
+disable-auto-4byte-addressing property, the UDP checksum message as a debug message.
+
+--- a/arch/riscv/Kconfig
++++ b/arch/riscv/Kconfig
+@@ -67,6 +67,8 @@
+ config TARGET_ASPEED_AST2700_IBEX
+ 	bool "Support Ibex RISC-V cores on Aspeed AST2700 SoC"
+ 
++config TARGET_VEXRISCV_SAXON
++	bool "Support Saxon Board"
+ endchoice
+ 
+ config SYS_ICACHE_OFF
+@@ -127,6 +129,7 @@
+ source "board/starfive/visionfive2/Kconfig"
+ source "board/thead/th1520_lpi4a/Kconfig"
+ source "board/xilinx/mbv/Kconfig"
++source "board/vexriscv/saxon/Kconfig"
+ 
+ # platform-specific options below
+ source "arch/riscv/cpu/andes/Kconfig"
+--- a/arch/riscv/dts/Makefile
++++ b/arch/riscv/dts/Makefile
+@@ -14,6 +14,7 @@
+ dtb-$(CONFIG_TARGET_XILINX_MBV) += xilinx-mbv64.dtb
+ dtb-$(CONFIG_TARGET_XILINX_MBV) += xilinx-binman.dtb
+ dtb-$(CONFIG_TARGET_ASPEED_AST2700_IBEX) += ast2700-ibex.dtb
++dtb-$(CONFIG_TARGET_VEXRISCV_SAXON) += uboot.dtb
+ 
+ include $(srctree)/scripts/Makefile.dts
+ 
+--- a/drivers/serial/Kconfig
++++ b/drivers/serial/Kconfig
+@@ -631,6 +631,14 @@
+ 	  Note that this does not work for every ns16550-compatible UART and
+ 	  so has to be enabled carefully or you might notice lost characters.
+ 
++config DEBUG_UART_RISCV_SBI
++	bool "RISC-V SBI UART"
++	depends on RISCV_SBI_SERIAL
++	help
++	  Select this to enable a debug UART using the serial_riscv_sbi driver. You
++	  will need to provide parameters to make this work. The driver will
++	  be available until the real driver-model serial is running.
++
+ config ALTERA_JTAG_UART
+ 	bool "Altera JTAG UART support"
+ 	depends on DM_SERIAL
+@@ -1154,6 +1162,12 @@
+ 	  If built without DM support, then requires Xen
+ 	  to be built with CONFIG_VERBOSE_DEBUG.
+ 
++config RISCV_SBI_SERIAL
++	bool "RISC-V SBI UART support"
++	depends on DM_SERIAL
++	help
++	  This driver supports the RISC-V SVI UART. If unsure say N.
++
+ config XTENSA_SEMIHOSTING_SERIAL
+ 	bool "Xtensa Semihosting UART support"
+ 	depends on DM_SERIAL
+--- a/drivers/serial/Makefile
++++ b/drivers/serial/Makefile
+@@ -61,6 +61,7 @@
+ obj-$(CONFIG_XEN_SERIAL) += serial_xen.o
+ obj-$(CONFIG_XTENSA_SEMIHOSTING_SERIAL) += serial_xtensa_semihosting.o
+ obj-$(CONFIG_S5P4418_PL011_SERIAL) += serial_s5p4418_pl011.o
++obj-$(CONFIG_RISCV_SBI_SERIAL) += serial_riscv_sbi.o
+ 
+ obj-$(CONFIG_UART4_SERIAL) += serial_adi_uart4.o
+ obj-$(CONFIG_SERIAL_GOLDFISH) += serial_goldfish.o
+--- a/drivers/spi/Kconfig
++++ b/drivers/spi/Kconfig
+@@ -638,6 +638,14 @@
+ 	  be used to access SPI chips on platforms embedding this
+ 	  UniPhier IP core.
+ 
++config VEXRISCV_SPI
++       bool "Vexriscv SPI driver"
++       help
++         Enable the Vexriscv SPI driver. This SPI
++         controller support 8 bit SPI transfers.
++         For more info on Vexriscv SPI Register
++         see driver file - drivers/spi/vexriscv_spi.c
++
+ config XILINX_SPI
+ 	bool "Xilinx SPI driver"
+ 	help
+--- a/drivers/spi/Makefile
++++ b/drivers/spi/Makefile
+@@ -85,6 +85,7 @@
+ obj-$(CONFIG_TEGRA20_SLINK) += tegra20_slink.o
+ obj-$(CONFIG_TEGRA210_QSPI) += tegra210_qspi.o
+ obj-$(CONFIG_UNIPHIER_SPI) += uniphier_spi.o
++obj-$(CONFIG_VEXRISCV_SPI) += vexriscv_spi.o
+ obj-$(CONFIG_XILINX_SPI) += xilinx_spi.o
+ obj-$(CONFIG_ZYNQ_SPI) += zynq_spi.o
+ obj-$(CONFIG_ZYNQ_QSPI) += zynq_qspi.o
+--- a/drivers/mmc/Kconfig
++++ b/drivers/mmc/Kconfig
+@@ -470,6 +470,24 @@
+ 	  improves build coverage for sandbox and makes it easier to detect
+ 	  MMC build errors with sandbox.
+ 
++config MMC_SDHCI_EFX
++	bool "Efinix SD host controller"
++	help
++	  Enable Efinix SD host controller support
++
++config MMC_EFX_EMMC
++	bool "Efinix eMMC host controller"
++	depends on DM_MMC && BLK && OF_CONTROL
++	select MMC_HS400_SUPPORT
++	help
++	  This enables support for the Efinix eMMC Host Controller.
++	  The controller supports eMMC 5.1 specification with HS200 and HS400 modes.
++	  It includes hardware reset support and is designed for embedded applications.
++
++	  If you have an Efinix platform with an eMMC device, say Y here.
++
++	  If unsure, say N.
++
+ config MMC_SDHCI
+ 	bool "Secure Digital Host Controller Interface support"
+ 	help
+--- a/drivers/mmc/Makefile
++++ b/drivers/mmc/Makefile
+@@ -84,3 +84,5 @@
+ obj-$(CONFIG_MMC_BCM2835)		+= bcm2835_sdhost.o
+ obj-$(CONFIG_MMC_MTK)			+= mtk-sd.o
+ obj-$(CONFIG_MMC_SDHCI_F_SDH30)		+= f_sdh30.o
++obj-$(CONFIG_MMC_SDHCI_EFX)		+= efx_sdhost.o
++obj-$(CONFIG_MMC_EFX_EMMC)		+= efx_emmc.o
+--- a/drivers/watchdog/Kconfig
++++ b/drivers/watchdog/Kconfig
+@@ -91,6 +91,13 @@
+ 	  What exactly happens when the timer expires is up to a particular
+ 	  device/driver.
+ 
++config WDT_EFINIX
++	bool "Efinix watchdog timer support"
++	depends on WDT
++	imply WATCHDOG
++	help
++	  Enable the watchdog driver support on Efinix SoC.
++
+ config WDT_APPLE
+ 	bool "Apple watchdog timer support"
+ 	depends on WDT
+--- a/drivers/watchdog/Makefile
++++ b/drivers/watchdog/Makefile
+@@ -52,6 +52,7 @@
+ obj-$(CONFIG_WDT_SP805) += sp805_wdt.o
+ obj-$(CONFIG_WDT_STARFIVE) += starfive_wdt.o
+ obj-$(CONFIG_WDT_STM32MP) += stm32mp_wdt.o
++obj-$(CONFIG_WDT_EFINIX) += efinix_wdt.o
+ obj-$(CONFIG_WDT_SUNXI) += sunxi_wdt.o
+ obj-$(CONFIG_WDT_TANGIER) += tangier_wdt.o
+ obj-$(CONFIG_WDT_TEGRA) += tegra_wdt.o
+--- a/drivers/timer/Kconfig
++++ b/drivers/timer/Kconfig
+@@ -348,4 +348,16 @@
+ 	  It uses the Goldfish RTC hardware to provide a nanosecond-resolution
+ 	  timer, commonly found in QEMU virt machines.
+ 
++config SIFIVE_CLINT
++	bool "Clint timer"
++	depends on TIMER
++	help
++	  Clint timer for RISC-V platform.
++
++config VEXRISCV_TIMER
++	bool "Vexriscv timer support"
++	depends on TIMER
++	help
++	  Select this to enable support on the timer found on
++	  Vexriscv SoC
+ endmenu
+--- a/drivers/timer/Makefile
++++ b/drivers/timer/Makefile
+@@ -37,3 +37,4 @@
+ obj-$(CONFIG_XILINX_TIMER)	+= xilinx-timer.o
+ obj-$(CONFIG_STARFIVE_TIMER)	+= starfive-timer.o
+ obj-$(CONFIG_GOLDFISH_TIMER)	+= goldfish_timer.o
++obj-$(CONFIG_VEXRISCV_TIMER)	+= vexriscv-timer.o
+--- a/drivers/mmc/mmc.c
++++ b/drivers/mmc/mmc.c
+@@ -1436,6 +1436,8 @@
+ 		mmc->version = SD_VERSION_2;
+ 		if ((mmc->scr[0] >> 15) & 0x1)
+ 			mmc->version = SD_VERSION_3;
++		/* force to use version 2 for efx sd host */
++		mmc->version = SD_VERSION_2;
+ 		break;
+ 	default:
+ 		mmc->version = SD_VERSION_1_0;
+@@ -2650,7 +2652,13 @@
+ 	mmc_select_mode(mmc, MMC_LEGACY);
+ 
+ 	mmc->dsr_imp = ((cmd.response[1] >> 12) & 0x1);
+-	mmc->read_bl_len = 1 << ((cmd.response[1] >> 16) & 0xf);
++	if (IS_SD(mmc)) {
++                if (mmc->high_capacity)
++                        mmc->read_bl_len = 512;
++                else
++                        mmc->read_bl_len = 1 << ((cmd.response[1] >> 16) & 0xf);
++        }
++
+ #if CONFIG_IS_ENABLED(MMC_WRITE)
+ 
+ 	if (IS_SD(mmc))
+@@ -2670,7 +2678,7 @@
+ 	}
+ 
+ 	mmc->capacity_user = (csize + 1) << (cmult + 2);
+-	mmc->capacity_user *= mmc->read_bl_len;
++	mmc->capacity_user *= 4;
+ 	mmc->capacity_boot = 0;
+ 	mmc->capacity_rpmb = 0;
+ 	for (i = 0; i < 4; i++)
+--- a/drivers/mtd/spi/spi-nor-core.c
++++ b/drivers/mtd/spi/spi-nor-core.c
+@@ -4717,11 +4717,18 @@
+ 		shift = 1;
+ 	if (nor->addr_width == 3 && (mtd->size >> shift) > SZ_16M) {
+ #if !CONFIG_IS_ENABLED(SPI_FLASH_BAR)
+-		/* enable 4-byte addressing if the device exceeds 16MiB */
+-		nor->addr_width = 4;
+-		if (JEDEC_MFR(info) == SNOR_MFR_SPANSION ||
+-		    info->flags & SPI_NOR_4B_OPCODES)
+-			spi_nor_set_4byte_opcodes(nor, info);
++
++		/*
++		 * Not to overwrite to 4-byte addressing mode even flash size
++		 * exceeds 16MiB. Otherwise, it cause problem on soft reset.
++		 */
++		if (!dev_read_bool(nor->dev, "disable-auto-4byte-addressing")) {
++			/* enable 4-byte addressing if the device exceeds 16MiB */
++			nor->addr_width = 4;
++			if (JEDEC_MFR(info) == SNOR_MFR_SPANSION ||
++			info->flags & SPI_NOR_4B_OPCODES)
++				spi_nor_set_4byte_opcodes(nor, info);
++		}
+ #else
+ 	/* Configure the BAR - discover bank cmds and read current bank */
+ 	nor->addr_width = 3;
+--- a/drivers/net/Kconfig
++++ b/drivers/net/Kconfig
+@@ -133,6 +133,14 @@
+ 	  This Driver support Airoha Ethernet QDMA Driver
+ 	  Say Y to enable support for the Airoha Ethernet QDMA.
+ 
++config EFINIX_TSE
++	bool "Efinix Triple-Speed Ethernet MAC support"
++	depends on DM_ETH
++	select PHYLIB
++	help
++	  This driver supports the Efinix Triple-Speed Ethernet MAC together
++	  with its integrated MDIO controller and descriptor-based DMA engine.
++
+ config ALTERA_TSE
+ 	bool "Altera Triple-Speed Ethernet MAC support"
+ 	select PHYLIB
+--- a/drivers/net/Makefile
++++ b/drivers/net/Makefile
+@@ -10,6 +10,7 @@
+ obj-$(CONFIG_ASPEED_MDIO) += aspeed_mdio.o
+ obj-$(CONFIG_BCM6348_ETH) += bcm6348-eth.o
+ obj-$(CONFIG_BCM6368_ETH) += bcm6368-eth.o
++obj-$(CONFIG_EFINIX_TSE) += efinix_tse.o
+ obj-$(CONFIG_BCMGENET) += bcmgenet.o
+ obj-$(CONFIG_BNXT_ETH) += bnxt/
+ obj-$(CONFIG_CALXEDA_XGMAC) += calxedaxgmac.o
+--- a/net/net.c
++++ b/net/net.c
+@@ -1415,7 +1415,7 @@
+ 				       ((xsum >> 16) & 0x0000ffff);
+ 			}
+ 			if ((xsum != 0x00000000) && (xsum != 0x0000ffff)) {
+-				printf(" UDP wrong checksum %08lx %08x\n",
++				debug(" UDP wrong checksum %08lx %08x\n",
+ 				       xsum, ntohs(ip->udp_xsum));
+ 				return;
+ 			}

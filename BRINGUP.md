@@ -99,7 +99,7 @@ What the first bring-up found, and what this design does about it:
   moves the sampling point; the PHY's 2 ns on top of it fails. `phy-mode = "rgmii-txid"`: the PHY delays only
   TXC (TXC leaves the FPGA edge-aligned on io_tseClk). The Realtek driver sets both delays from phy-mode, over the
   straps (RXDLY 1, TXDLY 0). U-Boot's efinix_tse forced the RX delay on whatever the mode: patch
-  `linux/br2-tz100/patches/uboot/2025.01/0100-...` (from the first bring-up).
+  `linux/br2-tz100/board/tz100_psu/u-boot/patches/0100-...` (from the first bring-up).
 - **Receive nibble pairing.** The DDIO resync inputs give a byte as {LO(n+1), HI(n)}; with the MAC's
   `RGMII_RXC_EDGE = 1` it took {LO(n), HI(n)} and never saw a frame. This design uses `RGMII_RXC_EDGE = 0`
   (gen_ips.py, as the Ti60 card, which found the same thing), the pairing the first card's fix arrived at.

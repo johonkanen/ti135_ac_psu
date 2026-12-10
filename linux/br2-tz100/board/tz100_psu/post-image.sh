@@ -51,11 +51,17 @@ opensbi_size=$(stat -c %s "${BINARIES_DIR}/fw_jump.bin")
 uboot_size=$(stat -c %s "${BINARIES_DIR}/u-boot.bin")
 [ "$opensbi_size" -le $((0x80000)) ] || { echo "fw_jump.bin ($opensbi_size B) exceeds its 512 kB partition" >&2; exit 1; }
 [ "$uboot_size" -le $((0x100000)) ] || { echo "u-boot.bin ($uboot_size B) exceeds its 1 MB partition" >&2; exit 1; }
+# In memory U-Boot starts 256 kB after OpenSBI (0x02040000: the on-chip boot loader's copy and U-Boot's
+# CONFIG_TEXT_BASE). OpenSBI's data, its harts' stacks (four of 8 kB) and its heap (48 kB) lie behind its code, at
+# the next power of two of the code's size: code over 128 kB (OpenSBI 1.8 and later) puts them on U-Boot.
+opensbi_end=$("${HOST_DIR}/bin/riscv32-buildroot-linux-gnu-nm" "${BINARIES_DIR}/fw_jump.elf" | awk '$3 == "_fw_end" { print $1 }')
+[ $((0x$opensbi_end + 4 * 8192 + 0xc000)) -le $((0x02040000)) ] || {
+    echo "OpenSBI ends at 0x$opensbi_end, with its stacks and heap past U-Boot's start 0x02040000" >&2; exit 1; }
 rm -f "${BINARIES_DIR}/flash_boot.bin"
 dd if=/dev/zero bs=1k count=1536 2>/dev/null | tr '\000' '\377' > "${BINARIES_DIR}/flash_boot.bin"
 dd if="${BINARIES_DIR}/fw_jump.bin" of="${BINARIES_DIR}/flash_boot.bin" conv=notrunc 2>/dev/null
 dd if="${BINARIES_DIR}/u-boot.bin" of="${BINARIES_DIR}/flash_boot.bin" bs=1k seek=512 conv=notrunc 2>/dev/null
-echo "flash_boot.bin: OpenSBI $opensbi_size B, U-Boot $uboot_size B (write at flash 0x600000)"
+echo "flash_boot.bin: OpenSBI $opensbi_size B (ends at 0x$opensbi_end in memory), U-Boot $uboot_size B (write at flash 0x600000)"
 
 # the same for psud's /update (daemon/src/update.rs): "TZ100BOT", the header's size (64), kind 2, the flash address,
 # the size and the CRC-32 of flash_boot.bin behind it, little endian

@@ -1,5 +1,5 @@
-# U-Boot's default environment on the Tz100 card (CONFIG_USE_DEFAULT_ENV_FILE; br2-tz100/external.mk copies this
-# file into U-Boot's source). Stored in the SPI flash at 0x780000, redundant copy at 0x790000; Linux reads and
+# U-Boot's default environment on the Tz100 card (CONFIG_ENV_USE_DEFAULT_ENV_TEXT_FILE; br2-tz100/external.mk
+# copies this file into U-Boot's source). Stored in the SPI flash at 0x780000, redundant copy at 0x790000; Linux reads and
 # writes it with fw_printenv/fw_setenv (/etc/fw_env.config), RAUC through them.
 #
 # The boot: RAUC's A/B slots on the eMMC (genimage.cfg). BOOT_ORDER lists the slots to try, BOOT_x_LEFT the tries

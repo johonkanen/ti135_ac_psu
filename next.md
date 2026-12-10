@@ -200,26 +200,43 @@ browser.
 
 ## Linux 7.3 and Buildroot 2026.11 (branch kernel_update, 2026-12-10): built, NOT installed
 
-The kernel from 6.6.110 to 7.3.8 (the newest stable; Efinix has patches for 6.6 only). `linux/build.sh` passes and
+## Linux 7.3, Buildroot 2026.11, U-Boot 2026.10, OpenSBI 1.7 (branch kernel_update, 2026-12-10): built, NOT installed
+
+Everything of the card's Linux build brought to the newest versions that work here. `linux/build.sh` passes and
 makes all images; nothing has run on a card yet (the card was in use for the boot time work).
-- Efinix's drivers' files are taken from br2-efinix's 6.6 patches (`board/tz100_psu/linux/efinix_drivers.py`);
-  the card's patches 0009 .. 0015 put them into 7.3's Kconfig files and Makefiles and bring the five that did not
-  compile (Ethernet, UART, SPI, GPIO, eMMC) to 7.3's interfaces; perf needed one line for rv32.
+- The kernel from 6.6.110 to 7.3.8. Efinix has patches for 6.6 only: its drivers' files are taken from them
+  (`board/tz100_psu/efinix_patches.py`), and the card's patches 0009 .. 0015 put them into 7.3's Kconfig files
+  and Makefiles and bring the five that did not compile (Ethernet, UART, SPI, GPIO, eMMC) to 7.3's interfaces;
+  perf needed one line for rv32.
 - Buildroot from 2025.02.7 to 2026.11: GCC 15.3, binutils 2.46, glibc 2.44 on 7.3's headers, RAUC 1.15.2, BusyBox
-  1.38, Dropbear 2026.94. OpenSBI stays 1.6 and U-Boot 2025.01 (Efinix's patches are for those), now compiled
-  by GCC 15: flash_boot.bin is a new binary, not tried on a card (it is not in the bundle: the boot code changes
-  only when boot_update.bin is installed). br2-efinix is no longer an external tree (its uthash package stops a
-  newer Buildroot): build.sh names its directory, external.mk copies OpenSBI's platform, Efinix's gpiod LED
-  demo is gone (libgpiod's tools stay).
+  1.38, Dropbear 2026.94. br2-efinix is no longer an external tree (its uthash package stops a newer Buildroot):
+  build.sh names its directory, external.mk applies its patches and copies OpenSBI's platform, Efinix's gpiod
+  LED demo is gone (libgpiod's tools stay).
+- U-Boot from 2025.01 to 2026.10, as the kernel: Efinix's files from its patches, its changes to U-Boot's own files
+  in the card's patch 0102. Efinix's drivers compile as they are. Three settings have new names in 2026.10
+  (the redundant environment, the default environment's file): u-boot/tz100_psu.config.
+- OpenSBI from 1.6 to 1.7, not further: U-Boot is loaded 256 kB after OpenSBI (0x02040000, the FPGA's boot
+  loader), and OpenSBI's data, stacks and heap lie behind its code at the next power of two of the code's size.
+  1.8.1 and 1.9 have over 128 kB of code (1.9 also with every extension off that can be: 131.5 kB), so their data
+  would lie on U-Boot. 1.7 ends at 0x02022000 like 1.6; Efinix's patches apply to it as they are.
+  post-image.sh now stops the build if OpenSBI reaches U-Boot. Newer needs U-Boot's place moved (the boot loader
+  in the FPGA and CONFIG_TEXT_BASE).
+- The boot code (flash_boot.bin, boot_update.bin) is not in the bundle: the card's changes only when
+  boot_update.bin is installed. A boot code that does not start costs a JTAG session, so Linux first (the
+  bundle, with the card's present boot code), the boot code after it, on its own.
 - The first clean build stopped once in glibc's install (sotruss-lib.so linked before libc.so.6 was in place: a
   race of the parallel make); running build.sh again went on, and glibc alone built again from clean without it.
 - Different in 7.3, to look at on the card: no PREEMPT_NONE any more (now PREEMPT_LAZY: the stream's rate again);
   the contiguous memory's heap is /dev/dma_heap/default_cma_region, not linux,cma (psud takes the one that is not
-  "system", so it should find it); Image 12.2 MB (was 10.1).
+  "system", so it should find it); Image 12.4 MB (was 10.1).
 - To check after an install: the console and the boot messages, eth0 at 1000 Mb/s with TSO and checksums on, the
   stream and capture checks, an eMMC write (a second RAUC install), the watchdog (S10watchdog), the SPI flash
   (fw_printenv, mtd), the LEDs' GPIO, pstore, perf. A kernel that hangs before the watchdog runs needs a power
   cycle (then the other slot boots after the tries run out).
+- To check after the boot code's install (at the bench, JTAG at hand): OpenSBI's banner 1.7 and U-Boot 2026.10 on
+  the console, the saved environment read (fw_printenv in Linux still agrees), both slots boot, a slot
+  without tries falls to the other, saveenv, the watchdog's reset from U-Boot, tftpboot (the Ethernet's delays),
+  an eMMC read at HS200.
 
 ## Where it stands
 
