@@ -319,6 +319,47 @@ is at the end of this section.
   place, 48 MB written to the eMMC and read back. The main checkout's ip/ still holds the IPs of November: its
   next build differs from this one until they are generated again (`./build.sh ips`).
 
+## The links' synchronous readings (2026-12-10): clean through a 50 Hz sine on the secondary; off by default, a load not yet tried
+
+The captures and each run's numbers: `bringup/measurements/2026-12-10_link_sync/README.md`. The bench scripts:
+`bringup/bench` (link_sync_idle.py, link_sync_duty.py, sine_50hz.py; each ends with the supply stopped and
+powered off and 1420 = 0x100).
+
+- What it is (04d8845 .. c164a29, on the card in 8c2af89): link_sync asks each board ADC for a reading of its
+  link at a set place of the DHB's period; link_reading hands the scaler that reading while link sync is
+  enabled and one came within the hold window, else the free running one. The primary ADC's first sync is the
+  link (vdc_in); the secondary's first sync stays the output bridge's vfilt_out requests, the link (vdc_out) is
+  its second sync, dropped when another request waits. Scope sources 41 / 42 are the two sync readings.
+- Registers 1420 .. 1427: 1420 bit 0 enables (0), bits 15:8 the primary every n-th DHB period (2), bits 23:16
+  the secondary's (1); 1421 the delay from the DHB gate's rise to the request in clocks (395: the reading at
+  6.16 us, the lead's 3 us counted); 1422 / 1423 requests made; 1424 the blanking after an output gate's edge
+  (625 clocks, 5 us; 0 none); 1425 the hold window (62500 clocks, 500 us); 1426 / 1427 conversions made. psud's
+  kept registers know 1420 and 1421 by name (none kept on the card now), not 1424 and 1425.
+- The primary at idle: a request every DHB period starves the primary ADC's free running positions (vac_in
+  stops); every second period the link reads with an sd of 0.17 .. 0.18 V (1.24 V free running) and vac_in is
+  quieter too. The secondary's free running vfilt_out starves the same way at every period at idle: still open.
+- The secondary's link reading is disturbed by the output bridge's own edges, by the leg and the direction:
+  -17 .. +9 V in the first us after an edge, +-8 V at 1 .. 2 us, +-2.8 V at 2 .. 3, +-1.5 V at 3 .. 4, under
+  1 V from 4 .. 5 us on. Hence the blanking: a second sync whose instant falls within 5 us of an output gate's
+  edge is not made. (I first blamed late conversions; board_adc_tb's
+  the_second_sync_just_after_the_first_on_its_instant shows them all on time.)
+- A 50 Hz sine, 50 V peak, closed loop, no load, the link 130 V (sine_50hz.py): 49.3 .. 49.7 V, the offset ~0,
+  the residual 1.4 .. 1.8 V rms, no trip. The secondary link's readings through it:
+  - free running (what the DHB's controller and the protection use with link sync off): 110 .. 148 V, with
+    dhb_overvoltage at 150 V on the card;
+  - sync, the blanking 5 us, the delay 719 (2.5 us): 129.0 .. 130.5 V, sd 0.27 V, but none while the output is
+    within +-20 V (3.5 ms at each zero crossing: the edges then sit on the reading's place);
+  - sync, the delay 395 (6.16 us): readings through the whole sine, 129.3 .. 130.7 V, sd 0.23 V, the longest
+    stretch without a changed value 287 us (equal readings can't be told from none; a step is 0.24 V). Hence
+    the defaults 395 and 500 us.
+- Not yet run on 8c2af89 (Linux 7.3): the power stage at all.
+- Next, with the user at the bench: the sine again with link sync on, 1423 against 1427 for the share of the
+  secondary's requests that convert (and whether the free running fallback is ever used); then a load on the
+  output; only then link sync on by default.
+- Open: the primary's link reading is not blanked (sd 0.17 -> up to 0.68 V with the output running); a blanked
+  conversion still costs the ADC's time; one run at a duty of 0.69 read the output voltage after both edges
+  with link sync on, not explained; the DHB's controller at its limit at idle.
+
 ## Where it stands
 
 The first card (Ti135N484C4) runs this repository's images and is worked with over the network only: the pages
