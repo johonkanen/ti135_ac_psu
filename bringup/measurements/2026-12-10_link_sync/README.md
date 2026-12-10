@@ -61,3 +61,16 @@ control u_ref, sdm iac_out mid, vdc_in sync, dhb test (bit 1 the primary's high 
   time to 0.64 us): -17 .. +9 V in the first microsecond, by the edge's leg and direction, +-8 V at 1 .. 2 us,
   +-2.8 V at 2 .. 3, +-1.5 V at 3 .. 4, under 1 V from 4 .. 5 us on. No readings 8 .. 10 us after: the output's
   own conversion's place.
+
+## 304ed8a: the secondary's link conversions blanked 5 us after the output's edges (`304ed8a_sine_50hz_*.npz`)
+
+The same 50 Hz sine, 1420 = 0x010201, 1424 = 625, 1425 = 12500.
+
+- vdc_out sync over the whole sine: 129.03 .. 130.46 V, std 0.27 V (before the blanking 107 .. 149 V, std 5.3 V);
+  by the output's voltage its mean stays within 129.5 .. 130.1 V. vdc_in sync std 0.28 V. No trip.
+- But no link readings at all while the output is within about +-20 V (duties 0.42 .. 0.58), 3.5 ms at each zero
+  crossing, and 20 .. 60 a millisecond elsewhere (160 requests): with the legs' edges together every 12.5 us, the
+  5 us blanked and the output's conversion 8 .. 11 us after, the link's four places fall in neither gap. There
+  the scaler has the free running reading after 100 us.
+- The free running reading with link sync on is worse than with it off: its mean 112 V at -49 V of output and
+  143 V at +44 V (it sits at one place of the period).

@@ -1,7 +1,7 @@
 """A 50 Hz sine on the output in closed loop from idle, a capture of a whole cycle with link sync off and one with
 it as given, then stop and power off. One /ws connection; register 1420 by card.sh (SSH).
 
-    sine_50hz.py HOST OUT_PREFIX [--amplitude 50] [--seconds 1.0] [--control 0x010201] [--sources ...]
+    sine_50hz.py HOST OUT_PREFIX [--amplitude 50] [--seconds 1.0] [--control 0x010201] [--regs 1421=395,...] [--sources ...]
 
 The waveform: 400 points of two 25 us periods each (20 ms), repeated for the time. The scope: 1.5625 MS/s, 40000
 samples (25.6 ms), sources output test, sec 0 vdc_out, vdc_out sync, vfilt_out sync, control u_ref, sdm iac_out mid,
@@ -12,7 +12,8 @@ from psud_ws import PsudWs
 
 a = argparse.ArgumentParser(); a.add_argument("host"); a.add_argument("out")
 a.add_argument("--amplitude", type=float, default=50.0); a.add_argument("--seconds", type=float, default=1.0)
-a.add_argument("--control", default="0x010201"); a.add_argument("--sources", default="21,11,42,37,31,39,41,20")
+a.add_argument("--control", default="0x010201")
+a.add_argument("--regs", default="", help="registers set before link sync is enabled: 1421=395,1424=375"); a.add_argument("--sources", default="21,11,42,37,31,39,41,20")
 args = a.parse_args()
 here = os.path.dirname(os.path.abspath(__file__))
 def reg(r, v=None):
@@ -40,6 +41,8 @@ try:
     ws.pump(5, until=lambda: ws.status.get("supply") == "idle"); ws.pump(1.5); show("start")
     if ws.status.get("supply") != "idle": raise SystemExit("not idle")
     if sine("sync_off") and args.control not in ("0", "0x100"):
+        for item in filter(None, args.regs.split(",")):
+            r, v = item.split("="); reg(int(r), v)
         reg(1420, args.control); ws.pump(0.5); show(f"link sync {reg(1420)}")
         sine("sync_on")
 finally:
