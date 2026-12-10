@@ -47,3 +47,17 @@ readings stop. Every second period leaves them running.
   are 1.75 .. 4.75 us after an edge; at 0.5 two are left, one after each kind of edge, reading 126.2 and 132.6 V.
   With one every second period (above) the ones left were further from the edges and read right. Not yet
   measured against the edges: a 50 Hz sine (bringup/bench/sine_50hz.py) passes every duty in one capture.
+
+## A 50 Hz sine in closed loop, 50 V peak, no load (`sine_50hz_*.npz`, bringup/bench/sine_50hz.py; 1.5625 MS/s)
+
+Sources: output test (bit 2 leg 1's high gate, bit 3 leg 2's), sec 0 vdc_out, vdc_out sync, vfilt_out sync,
+control u_ref, sdm iac_out mid, vdc_in sync, dhb test (bit 1 the primary's high gate).
+
+- The sine: 49.4 V peak, offset +0.06 V, the residual to a fitted sine 1.7 V rms (the reading's own noise
+  0.8 V), 5 V at most. No trip, with link sync off and on.
+- The secondary link's free running reading with link sync off: 110 .. 147 V (std 3.0 V), worst near +-20 V of
+  output (std 6 V). This is the reading the DHB controller and the protection use today.
+- The link's sync reading (0x010201) against the output bridge's last edge (`sine_50hz_link_error.png`; the
+  time to 0.64 us): -17 .. +9 V in the first microsecond, by the edge's leg and direction, +-8 V at 1 .. 2 us,
+  +-2.8 V at 2 .. 3, +-1.5 V at 3 .. 4, under 1 V from 4 .. 5 us on. No readings 8 .. 10 us after: the output's
+  own conversion's place.
