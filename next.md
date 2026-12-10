@@ -263,8 +263,7 @@ it runs on a card, and it needs a new FPGA application image (the boot loader is
 - The on-chip boot loader (fpga/tz100_soc/bootloader: boot_slot.h, tried on the PC by its build.sh) reads the
   image's role: the golden image always copies slot A (flash 0x600000, as before), the application image slot B
   (0xe10000, the partition that was "spare", now boot_b) when its header is whole, else slot A. It leaves what it
-  took in a page of the memory (0x1edff000, reserved in linux.dts). 1.2 kB of the 16 kB; compiled against the
-  BSP of the main checkout, not run.
+  took in a page of the memory (0x1edff000, reserved in linux.dts). 1.2 kB of the 16 kB.
 - psud writes boot_update.bin into slot B (the header erased first, written last), marks the application image
   untried and reloads the FPGA. The boot code is then confirmed with the image, 10 s after a request served. If
   nothing comes up, the image's fallback timer brings the golden image back, which starts from slot A; psud
