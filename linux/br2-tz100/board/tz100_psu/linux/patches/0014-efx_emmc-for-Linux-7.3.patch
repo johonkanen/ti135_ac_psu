@@ -1,0 +1,35 @@
+efx_emmc: for Linux 7.3
+
+A platform driver's remove returns nothing.
+
+--- a/drivers/mmc/host/efx_emmc.h
++++ b/drivers/mmc/host/efx_emmc.h
+@@ -250,7 +250,7 @@
+ 	dev_dbg(&(host)->pdev->dev, fmt, ##__VA_ARGS__)
+ 
+ int efx_emmc_probe(struct platform_device *pdev);
+-int efx_emmc_remove(struct platform_device *pdev);
++void efx_emmc_remove(struct platform_device *pdev);
+ int efx_emmc_init_hw(struct efx_emmc_host *host);
+ void efx_emmc_reset_hw(struct efx_emmc_host *host);
+ void efx_emmc_hs400_retune_work(struct work_struct *work);
+--- a/drivers/mmc/host/efx_emmc_platform.c
++++ b/drivers/mmc/host/efx_emmc_platform.c
+@@ -331,7 +331,7 @@
+ 	return ret;
+ }
+ 
+-int efx_emmc_remove(struct platform_device *pdev)
++void efx_emmc_remove(struct platform_device *pdev)
+ {
+ 	struct mmc_host *mmc;
+ 	struct efx_emmc_host *host;
+@@ -359,8 +359,6 @@
+ 
+ 	clk_disable_unprepare(host->clk);
+ 	mmc_free_host(mmc);
+-
+-	return 0;
+ }
+ 
+ static const struct of_device_id efx_emmc_of_match[] = {

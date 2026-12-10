@@ -19,7 +19,8 @@ BR2_RISCV_ABI_ILP32D=y
 BR2_TOOLCHAIN_BUILDROOT_GLIBC=y
 BR2_GCC_VERSION_14_X=y
 BR2_BINUTILS_VERSION_2_44_X=y
-BR2_PACKAGE_HOST_LINUX_HEADERS_CUSTOM_6_6=y
+# the C library is built against 6.6's headers, whatever kernel runs (Buildroot 2025.02 knows none newer than 6.12)
+BR2_KERNEL_HEADERS_6_6=y
 BR2_TOOLCHAIN_BUILDROOT_CXX=y
 BR2_OPTIMIZE_2=y
 BR2_CCACHE=y
@@ -38,11 +39,14 @@ BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_EFINIX_PATH)/boards/efinix/common/p
 BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_TZ100_PATH)/board/tz100_psu/post-image.sh"
 BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_EFINIX_PATH)/configs/busybox-extra.fragment $(BR2_EXTERNAL_TZ100_PATH)/board/tz100_psu/busybox.fragment"
 
-# ---- kernel: Linux 6.6 with Efinix's drivers ----
+# ---- kernel: Linux 7.3 with Efinix's drivers ----
+# Efinix's patches are for 6.6 (br2-efinix has nothing newer) and are not applied as they are
+# (no BR2_LINUX_KERNEL_PATCH): external.mk takes the drivers' files from them
+# (board/tz100_psu/linux/efinix_drivers.py), and the card's patches (board/tz100_psu/linux/patches) add the
+# drivers to 7.3's Kconfig files and Makefiles and bring them to 7.3's interfaces.
 BR2_LINUX_KERNEL=y
 BR2_LINUX_KERNEL_CUSTOM_VERSION=y
-BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="6.6.110"
-BR2_LINUX_KERNEL_PATCH="$(BR2_EXTERNAL_EFINIX_PATH)/patches/linux/6.6"
+BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="7.3.8"
 BR2_LINUX_KERNEL_USE_CUSTOM_CONFIG=y
 BR2_LINUX_KERNEL_CUSTOM_CONFIG_FILE="$(BR2_EXTERNAL_EFINIX_PATH)/boards/efinix/common/kernel/linux.config"
 BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_EFINIX_PATH)/boards/efinix/common/kernel/linux_rv32.config $(BR2_EXTERNAL_EFINIX_PATH)/boards/efinix/common/kernel/spi.config $(BR2_EXTERNAL_EFINIX_PATH)/boards/efinix/common/kernel/gpio.config $(BR2_EXTERNAL_EFINIX_PATH)/boards/efinix/common/kernel/watchdog.config $(BR2_EXTERNAL_EFINIX_PATH)/boards/efinix/common/kernel/ethernet.config $(BR2_EXTERNAL_EFINIX_PATH)/boards/efinix/common/kernel/emmc.config $(BR2_EXTERNAL_TZ100_PATH)/board/tz100_psu/linux/tz100_psu.config"

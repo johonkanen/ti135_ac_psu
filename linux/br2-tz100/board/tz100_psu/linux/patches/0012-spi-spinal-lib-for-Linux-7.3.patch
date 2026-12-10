@@ -1,0 +1,114 @@
+spi-spinal-lib: for Linux 7.3
+
+spi_master is spi_controller (the old names are gone), a device's chip select is read with spi_get_chipselect().
+
+--- a/drivers/spi/spi-spinal-lib.c
++++ b/drivers/spi/spi-spinal-lib.c
+@@ -60,7 +60,7 @@
+ 
+ static inline struct spi_spinal_lib *spi_spinal_lib_to_hw(struct spi_device *sdev)
+ {
+-	return spi_master_get_devdata(sdev->master);
++	return spi_controller_get_devdata(sdev->controller);
+ }
+ 
+ static u32 spi_spinal_lib_cmd_availability(struct spi_spinal_lib *hw){
+@@ -96,10 +96,10 @@
+ static void spi_spinal_lib_set_cs(struct spi_device *spi, bool high)
+ {
+ 	struct spi_spinal_lib *hw = spi_spinal_lib_to_hw(spi);
+-	spi_spinal_lib_cmd(hw, spi->chip_select | ((high != 0) ^ ((spi->mode & SPI_CS_HIGH) != 0) ? 0x00 : 0x80) | SPI_CMD_SS);
++	spi_spinal_lib_cmd(hw, spi_get_chipselect(spi, 0) | ((high != 0) ^ ((spi->mode & SPI_CS_HIGH) != 0) ? 0x00 : 0x80) | SPI_CMD_SS);
+ 	spi_spinal_lib_cmd_wait(hw);
+ 
+-//	printk("CS %d %d\n",spi->chip_select, disable);
++//	printk("CS %d %d\n",spi_get_chipselect(spi, 0), disable);
+ }
+ 
+ static void spi_spinal_lib_speed(struct spi_spinal_lib *hw, u32 speed_hz){
+@@ -175,9 +175,9 @@
+ 	return burst;
+ }
+ 
+-static int spi_spinal_lib_txrx(struct spi_master *master, struct spi_device *spi, struct spi_transfer *t)
++static int spi_spinal_lib_txrx(struct spi_controller *master, struct spi_device *spi, struct spi_transfer *t)
+ {
+-	struct spi_spinal_lib *hw = spi_master_get_devdata(master);
++	struct spi_spinal_lib *hw = spi_controller_get_devdata(master);
+ 
+ 	spi_spinal_lib_speed(hw, t->speed_hz);
+ 
+@@ -222,8 +222,8 @@
+ 
+ //static irqreturn_t spi_spinal_lib_irq(int irq, void *dev)
+ //{
+-//	struct spi_master *master = dev;
+-//	struct spi_spinal_lib *hw = spi_master_get_devdata(master);
++//	struct spi_controller *master = dev;
++//	struct spi_spinal_lib *hw = spi_controller_get_devdata(master);
+ //
+ //	spi_spinal_lib_rx_word(hw);
+ //
+@@ -242,7 +242,7 @@
+ 
+ static int spi_spinal_lib_setup(struct spi_device *spi)
+ {
+-	struct spi_spinal_lib *hw = spi_master_get_devdata(spi->controller);
++	struct spi_spinal_lib *hw = spi_controller_get_devdata(spi->controller);
+ 	u32 config = 0;
+ 
+ 	if (spi_get_csgpiod(spi, 0)) {
+@@ -250,9 +250,9 @@
+ 				spi->mode & SPI_CS_HIGH ? 0 : 1);
+ 	} else {
+ 		if(spi->mode & SPI_CS_HIGH)
+-			hw->ssActiveHigh |= 1 << spi->chip_select;
++			hw->ssActiveHigh |= 1 << spi_get_chipselect(spi, 0);
+ 		else
+-			hw->ssActiveHigh &= ~(1 << spi->chip_select);
++			hw->ssActiveHigh &= ~(1 << spi_get_chipselect(spi, 0));
+ 		writel(hw->ssActiveHigh, hw->base + SPI_SPINAL_LIB_SS_ACTIVE_HIGH);
+ 	}
+ 
+@@ -271,13 +271,13 @@
+ static int spi_spinal_lib_probe(struct platform_device *pdev)
+ {
+ 	struct spi_spinal_lib *hw;
+-	struct spi_master *master;
++	struct spi_controller *master;
+ 	struct resource *res;
+ 	struct clk *clk;
+ 	u32 hz, i;
+ 	int err = -ENODEV;
+ 
+-	master = spi_alloc_master(&pdev->dev, sizeof(struct spi_spinal_lib));
++	master = spi_alloc_host(&pdev->dev, sizeof(struct spi_spinal_lib));
+ 	if (!master)
+ 		return err;
+ 
+@@ -301,7 +301,7 @@
+ 		goto exit;
+ 	}
+ 
+-	hw = spi_master_get_devdata(master);
++	hw = spi_controller_get_devdata(master);
+ 	hw->hz = hz;
+ 	if(of_property_read_u32(pdev->dev.of_node, "rsp_fifo_depth", &hw->rspFifoDepth)){
+ 		dev_info(&pdev->dev, "Missing rsp_fifo_depth in DTS\n");
+@@ -338,14 +338,14 @@
+ 
+ 	/* irq is optional */
+ 	hw->irq = platform_get_irq(pdev, 0);
+-	err = devm_spi_register_master(&pdev->dev, master);
++	err = devm_spi_register_controller(&pdev->dev, master);
+ 	if (err)
+ 		goto exit;
+ 	dev_info(&pdev->dev, "base %p, irq %d\n", hw->base, hw->irq);
+ 
+ 	return 0;
+ exit:
+-	spi_master_put(master);
++	spi_controller_put(master);
+ 	return err;
+ }
+ 

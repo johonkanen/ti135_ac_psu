@@ -1,0 +1,179 @@
+Efinix's drivers in Linux 7.3's Kconfig files and Makefiles
+
+br2-efinix's patches add their drivers to 6.6's Kconfig files and Makefiles, and those parts do not apply to 7.3:
+efinix_drivers.py takes only the drivers' own files from them, and this adds the drivers the card uses to 7.3
+(the UART, SPI, GPIO, Ethernet, the watchdog and the eMMC; the UART's port type as in Efinix's patch).
+
+--- a/drivers/gpio/Kconfig
++++ b/drivers/gpio/Kconfig
+@@ -960,6 +960,12 @@
+ 	  To compile this driver as a module, choose M here: the module will
+ 	  be called gpio-idt3243x.
+ 
++config GPIO_SPINAL_LIB
++	tristate "Spinal lib GPIO"
++	depends on OF_GPIO
++	select GPIOLIB_IRQCHIP
++	help
++	  Say Y or M here to build support for the Spinal Lib GPIO device.
+ endmenu
+ 
+ menu "Port-mapped I/O GPIO drivers"
+--- a/drivers/gpio/Makefile
++++ b/drivers/gpio/Makefile
+@@ -175,6 +175,7 @@
+ obj-$(CONFIG_GPIO_SODAVILLE)		+= gpio-sodaville.o
+ obj-$(CONFIG_GPIO_SPACEMIT_K1)		+= gpio-spacemit-k1.o
+ obj-$(CONFIG_GPIO_SPEAR_SPICS)		+= gpio-spear-spics.o
++obj-$(CONFIG_GPIO_SPINAL_LIB)		+= gpio-spinal-lib.o
+ obj-$(CONFIG_GPIO_SPRD)			+= gpio-sprd.o
+ obj-$(CONFIG_GPIO_STMPE)		+= gpio-stmpe.o
+ obj-$(CONFIG_GPIO_STP_XWAY)		+= gpio-stp-xway.o
+--- a/drivers/mmc/host/Kconfig
++++ b/drivers/mmc/host/Kconfig
+@@ -1144,6 +1144,17 @@
+ config MMC_SDHCI_EXTERNAL_DMA
+ 	bool
+ 
++config MMC_EFX_EMMC
++	tristate "Efinix eMMC host controller support"
++	depends on OF
++	help
++	  This selects support for the Efinix eMMC Host Controller.
++	  The controller supports eMMC 5.1 specification with HS200 and HS400 modes.
++	  It includes hardware reset support and is designed for embedded applications.
++
++	  If you have an Efinix platform with an eMMC device, say Y here.
++	  If unsure, say N.
++
+ config MMC_LITEX
+ 	tristate "LiteX MMC Host Controller support"
+ 	depends on ((PPC_MICROWATT || LITEX) && OF && HAVE_CLK) || COMPILE_TEST
+--- a/drivers/mmc/host/Makefile
++++ b/drivers/mmc/host/Makefile
+@@ -108,6 +108,8 @@
+ cqhci-$(CONFIG_MMC_CRYPTO)		+= cqhci-crypto.o
+ obj-$(CONFIG_MMC_HSQ)			+= mmc_hsq.o
+ obj-$(CONFIG_MMC_LITEX)			+= litex_mmc.o
++obj-$(CONFIG_MMC_EFX_EMMC)		+= efx-emmc.o
++efx-emmc-y				+= efx_emmc_core.o efx_emmc_platform.o efx_emmc_dma.o efx_emmc_tuning.o
+ 
+ ifeq ($(CONFIG_CB710_DEBUG),y)
+ 	CFLAGS-cb710-mmc	+= -DDEBUG
+--- a/drivers/net/ethernet/Kconfig
++++ b/drivers/net/ethernet/Kconfig
+@@ -190,5 +190,6 @@
+ source "drivers/net/ethernet/xilinx/Kconfig"
+ source "drivers/net/ethernet/xircom/Kconfig"
+ source "drivers/net/ethernet/zte/Kconfig"
++source "drivers/net/ethernet/efinix/Kconfig"
+ 
+ endif # ETHERNET
+--- a/drivers/net/ethernet/Makefile
++++ b/drivers/net/ethernet/Makefile
+@@ -104,5 +104,6 @@
+ obj-$(CONFIG_NET_VENDOR_XIRCOM) += xircom/
+ obj-$(CONFIG_NET_VENDOR_SYNOPSYS) += synopsys/
+ obj-$(CONFIG_NET_VENDOR_PENSANDO) += pensando/
++obj-$(CONFIG_NET_VENDOR_EFINIX) += efinix/
+ obj-$(CONFIG_OA_TC6) += oa_tc6.o
+ obj-$(CONFIG_NET_VENDOR_ZTE) += zte/
+--- a/drivers/spi/Kconfig
++++ b/drivers/spi/Kconfig
+@@ -1203,6 +1203,11 @@
+ 	help
+ 	  SPI driver for Freescale MXS devices.
+ 
++config SPI_SPINAL_LIB
++	tristate "Spinal lib SPI Controller"
++	help
++	  This is the driver for the Spinal lib SPI Controller.
++
+ config SPI_TEGRA210_QUAD
+ 	tristate "NVIDIA Tegra QSPI Controller"
+ 	depends on ARCH_TEGRA || COMPILE_TEST
+--- a/drivers/spi/Makefile
++++ b/drivers/spi/Makefile
+@@ -156,6 +156,7 @@
+ obj-$(CONFIG_SPI_SUN6I)			+= spi-sun6i.o
+ obj-$(CONFIG_SPI_SUNPLUS_SP7021)	+= spi-sunplus-sp7021.o
+ obj-$(CONFIG_SPI_SYNQUACER)		+= spi-synquacer.o
++obj-$(CONFIG_SPI_SPINAL_LIB)		+= spi-spinal-lib.o
+ obj-$(CONFIG_SPI_TEGRA210_QUAD)		+= spi-tegra210-quad.o
+ obj-$(CONFIG_SPI_TEGRA114)		+= spi-tegra114.o
+ obj-$(CONFIG_SPI_TEGRA20_SFLASH)	+= spi-tegra20-sflash.o
+--- a/drivers/tty/serial/Kconfig
++++ b/drivers/tty/serial/Kconfig
+@@ -1593,6 +1593,28 @@
+ 	  but you can alter that using a kernel command line option such as
+ 	  "console=ttyNVTx".
+ 
++config SERIAL_SPINAL_LIB_UART
++       tristate "Spinal lib UART support"
++       select SERIAL_CORE
++       help
++         This driver supports the spinal lib UART port.
++
++config SERIAL_SPINAL_LIB_UART_BAUDRATE
++       int "Default baudrate for spinal lib UART ports"
++       depends on SERIAL_SPINAL_LIB_UART
++       default 115200
++       help
++         This setting lets you define what the default baudrate is for the
++         spinal lib UART ports. The usual default varies from board to board,
++         and this setting is a way of catering for that.
++
++config SERIAL_SPINAL_LIB_UART_CONSOLE
++       bool "Spinal lib UART console support"
++       depends on SERIAL_SPINAL_LIB_UART=y
++       select SERIAL_CORE_CONSOLE
++       select SERIAL_EARLYCON
++       help
++         Enable a spinal lib UART port to be the system console.
+ endmenu
+ 
+ config SERIAL_MCTRL_GPIO
+--- a/drivers/tty/serial/Makefile
++++ b/drivers/tty/serial/Makefile
+@@ -88,6 +88,7 @@
+ obj-$(CONFIG_SERIAL_TEGRA_UTC)		+= tegra-utc.o
+ obj-$(CONFIG_SERIAL_TIMBERDALE)		+= timbuart.o
+ obj-$(CONFIG_SERIAL_TXX9)		+= serial_txx9.o
++obj-$(CONFIG_SERIAL_SPINAL_LIB_UART)   += serial_spinal_lib.o
+ obj-$(CONFIG_SERIAL_UARTLITE)		+= uartlite.o
+ obj-$(CONFIG_SERIAL_VT8500)		+= vt8500_serial.o
+ obj-$(CONFIG_SERIAL_XILINX_PS_UART)	+= xilinx_uartps.o
+--- a/drivers/watchdog/Kconfig
++++ b/drivers/watchdog/Kconfig
+@@ -445,6 +445,15 @@
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called sl28cpld_wdt.
+ 
++config EFINIX_WATCHDOG
++	tristate "Efinix Watchdog"
++	select WATCHDOG_CORE
++	help
++	  Say Y here to include suport for the watchdog timer on Efinix boards.
++
++	  To compile this driver as a module, choose M here: the module will be
++	  called efx_wdt.
++
+ # ALPHA Architecture
+ 
+ # ARM Architecture
+--- a/drivers/watchdog/Makefile
++++ b/drivers/watchdog/Makefile
+@@ -244,3 +244,4 @@
+ obj-$(CONFIG_RAVE_SP_WATCHDOG) += rave-sp-wdt.o
+ obj-$(CONFIG_STPMIC1_WATCHDOG) += stpmic1_wdt.o
+ obj-$(CONFIG_SL28CPLD_WATCHDOG) += sl28cpld_wdt.o
++obj-$(CONFIG_EFINIX_WATCHDOG) += efx_wdt.o
+--- a/include/uapi/linux/serial_core.h
++++ b/include/uapi/linux/serial_core.h
+@@ -237,4 +237,6 @@
+ /* Generic type identifier for ports which type is not important to userspace. */
+ #define PORT_GENERIC	(-1)
+ 
++/* Spinal lib UART */
++#define PORT_SPINAL_LIB		124
+ #endif /* _UAPILINUX_SERIAL_CORE_H */

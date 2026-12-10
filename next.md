@@ -196,6 +196,22 @@ link_sync_delay set to 700, "kept registers: link_sync_delay = 700" at the next 
 and forgotten; a value out of range and an unknown name refused. The system page's table not tried in a
 browser.
 
+## Linux 7.3 (branch kernel_update, 2026-12-10): built, NOT installed
+
+The kernel from 6.6.110 to 7.3.8 (the newest stable; Efinix has patches for 6.6 only). `linux/build.sh` passes and
+makes all images; nothing has run on a card yet (the card was in use for the boot time work).
+- Efinix's drivers' files are taken from br2-efinix's 6.6 patches (`board/tz100_psu/linux/efinix_drivers.py`);
+  the card's patches 0009 .. 0015 put them into 7.3's Kconfig files and Makefiles and bring the five that did not
+  compile (Ethernet, UART, SPI, GPIO, eMMC) to 7.3's interfaces; perf needed one line for rv32.
+- The C library stays on 6.6's headers, Buildroot stays 2025.02.7.
+- Different in 7.3, to look at on the card: no PREEMPT_NONE any more (now PREEMPT_LAZY: the stream's rate again);
+  the contiguous memory's heap is /dev/dma_heap/default_cma_region, not linux,cma (psud takes the one that is not
+  "system", so it should find it); Image 12.2 MB (was 10.1).
+- To check after an install: the console and the boot messages, eth0 at 1000 Mb/s with TSO and checksums on, the
+  stream and capture checks, an eMMC write (a second RAUC install), the watchdog (S10watchdog), the SPI flash
+  (fw_printenv, mtd), the LEDs' GPIO, pstore, perf. A kernel that hangs before the watchdog runs needs a power
+  cycle (then the other slot boots after the tries run out).
+
 ## Where it stands
 
 The first card (Ti135N484C4) runs this repository's images and is worked with over the network only: the pages

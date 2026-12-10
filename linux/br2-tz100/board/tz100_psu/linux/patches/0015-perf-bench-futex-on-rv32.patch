@@ -1,0 +1,19 @@
+perf bench: the futex call on rv32
+
+A 32-bit system with a 64-bit time_t (RISC-V's 32-bit) has no SYS_futex, only SYS_futex_time64. 6.6's futex.h
+fell back to it; 7.3's does not, and perf does not build.
+
+--- a/tools/perf/bench/futex.h
++++ b/tools/perf/bench/futex.h
+@@ -29,6 +29,11 @@
+ 	int nbuckets;
+ };
+ 
++/* a 32-bit system with a 64-bit time_t (RISC-V) has only the time64 call */
++#if !defined(SYS_futex) && defined(SYS_futex_time64)
++#define SYS_futex SYS_futex_time64
++#endif
++
+ /**
+  * futex_syscall() - SYS_futex syscall wrapper
+  * @uaddr:	address of first futex

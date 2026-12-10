@@ -1,0 +1,83 @@
+serial_spinal_lib: for Linux 7.3
+
+The transmit buffer is the tty port's kfifo (6.10), the timer calls are renamed, a platform driver's remove returns
+nothing.
+
+--- a/drivers/tty/serial/serial_spinal_lib.c
++++ b/drivers/tty/serial/serial_spinal_lib.c
+@@ -241,8 +241,9 @@
+ static void spinal_lib_uart_tx_chars(struct spinal_lib_uart *pp)
+ {
+ 	struct uart_port *port = &pp->port;
+-	struct circ_buf *xmit = &port->state->xmit;
++	struct tty_port *tport = &port->state->port;
+ 	unsigned int numbytes;
++	unsigned char ch;
+ 
+ 	numbytes = SPINAL_LIB_UART_FIFO_DEPTH;
+ 
+@@ -254,22 +255,21 @@
+ 		return;
+ 	}
+ 
+-	if (uart_circ_empty(xmit) || uart_tx_stopped(port)) {
++	if (kfifo_is_empty(&tport->xmit_fifo) || uart_tx_stopped(port)) {
+                 spinal_lib_uart_stop_tx(port);
+                 return;
+         }
+ 
+-	while (numbytes && !uart_circ_empty(xmit) && spinal_lib_uart_tx_availability(port)) {
+-		spinal_lib_uart_tx(port, xmit->buf[xmit->tail]);
+-		xmit->tail = (xmit->tail + 1) & (UART_XMIT_SIZE - 1);
+-		port->icount.tx++;
++	/* uart_fifo_get() counts the character in icount.tx */
++	while (numbytes && spinal_lib_uart_tx_availability(port) && uart_fifo_get(port, &ch)) {
++		spinal_lib_uart_tx(port, ch);
+ 		numbytes--;
+ 	}
+ 
+-	if (uart_circ_chars_pending(xmit) < WAKEUP_CHARS)
++	if (kfifo_len(&tport->xmit_fifo) < WAKEUP_CHARS)
+ 		uart_write_wakeup(port);
+ 
+-	if (uart_circ_empty(xmit))
++	if (kfifo_is_empty(&tport->xmit_fifo))
+ 		spinal_lib_uart_stop_tx(port);
+ 	else
+ 		spinal_lib_uart_enable_tx_interrupt(pp);
+@@ -311,7 +311,7 @@
+ 
+ static void spinal_lib_uart_timer(struct timer_list *t)
+ {
+-	struct spinal_lib_uart *pp = from_timer(pp, t, tmr);
++	struct spinal_lib_uart *pp = timer_container_of(pp, t, tmr);
+ 	struct uart_port *port = &pp->port;
+ 
+ 	spinal_lib_uart_interrupt(0, port);
+@@ -360,7 +360,7 @@
+ 	spin_unlock_irqrestore(&port->lock, flags);
+ 
+ 	if (!port->irq)
+-		del_timer_sync(&pp->tmr);
++		timer_delete_sync(&pp->tmr);
+ }
+ 
+ static const char *spinal_lib_uart_type(struct uart_port *port)
+@@ -666,7 +666,7 @@
+ 
+ }
+ 
+-static int spinal_lib_uart_remove(struct platform_device *pdev)
++static void spinal_lib_uart_remove(struct platform_device *pdev)
+ {
+ 	struct uart_port *port = platform_get_drvdata(pdev);
+ 
+@@ -674,8 +674,6 @@
+ 		uart_remove_one_port(&spinal_lib_uart_driver, port);
+ 		spinal_lib_uart_ports[pdev->id]->port.membase = NULL;
+ 	}
+-
+-	return 0;
+ }
+ 
+ #ifdef CONFIG_OF

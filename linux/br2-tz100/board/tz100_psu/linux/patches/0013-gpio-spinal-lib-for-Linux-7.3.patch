@@ -1,0 +1,28 @@
+gpio-spinal-lib: for Linux 7.3
+
+A GPIO chip's set returns an error code (6.17).
+
+--- a/drivers/gpio/gpio-spinal-lib.c
++++ b/drivers/gpio/gpio-spinal-lib.c
+@@ -102,17 +102,19 @@
+ 	return !!(ioread32(chip->base + GPIO_INPUT) & BIT(offset));
+ }
+ 
+-static void spinal_lib_gpio_set_value(struct gpio_chip *gc, unsigned offset, int value)
++static int spinal_lib_gpio_set_value(struct gpio_chip *gc, unsigned offset, int value)
+ {
+ 	struct spinal_lib_gpio *chip = gpiochip_get_data(gc);
+ 	unsigned long flags;
+ 
+ 	if (offset >= gc->ngpio)
+-		return;
++		return -EINVAL;
+ 
+ 	raw_spin_lock_irqsave(&chip->lock, flags);
+ 	spinal_lib_gpio_assign_bit(chip->base + GPIO_OUTPUT, offset, value);
+ 	raw_spin_unlock_irqrestore(&chip->lock, flags);
++
++	return 0;
+ }
+ 
+ static void spinal_lib_gpio_set_ie(struct spinal_lib_gpio *chip, int offset)

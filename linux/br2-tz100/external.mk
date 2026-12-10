@@ -7,9 +7,15 @@ define UBOOT_COPY_TZ100_ENV
 endef
 UBOOT_POST_PATCH_HOOKS += UBOOT_COPY_TZ100_ENV
 
-# The card's kernel patches (board/tz100_psu/linux/patches): after br2-efinix's (BR2_LINUX_KERNEL_PATCH, applied by
-# linux.mk's own post-patch hook, registered before this one), since they change its efinix_tse driver
+# The kernel's patches. Efinix's drivers come from br2-efinix's patches for Linux 6.6, without their changes to
+# the kernel's own Kconfig files and Makefiles, which do not apply to a newer kernel (efinix_drivers.py writes them
+# so into the build directory). Then the card's patches (board/tz100_psu/linux/patches): efinix_tse's offloads
+# and fixes, the drivers in this kernel's Kconfig files and Makefiles, the drivers for its interfaces.
+TZ100_LINUX_DIR = $(BR2_EXTERNAL_TZ100_PATH)/board/tz100_psu/linux
 define LINUX_APPLY_TZ100_PATCHES
-	$(APPLY_PATCHES) $(@D) $(BR2_EXTERNAL_TZ100_PATH)/board/tz100_psu/linux/patches \*.patch
+	rm -rf $(@D)/.efinix-drivers && mkdir $(@D)/.efinix-drivers
+	$(TZ100_LINUX_DIR)/efinix_drivers.py $(BR2_EXTERNAL_EFINIX_PATH)/patches/linux/6.6 $(@D)/.efinix-drivers
+	$(APPLY_PATCHES) $(@D) $(@D)/.efinix-drivers \*.patch
+	$(APPLY_PATCHES) $(@D) $(TZ100_LINUX_DIR)/patches \*.patch
 endef
 LINUX_POST_PATCH_HOOKS += LINUX_APPLY_TZ100_PATCHES

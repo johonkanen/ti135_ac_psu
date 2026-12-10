@@ -1,0 +1,145 @@
+efinix_tse: for Linux 7.3
+
+Efinix's driver is written for 6.6. Since then: platform_device.h is no longer included by of_platform.h; phylink
+takes what the MAC can do from phylink_config (set in the probe already), its validate call is gone; a PCS's
+get_state has the negotiation mode; the timer calls are renamed; strlcpy is gone; a platform driver's remove
+returns nothing. The match table gets its empty last entry, which modpost now checks.
+
+--- a/drivers/net/ethernet/efinix/efinix_tse.c
++++ b/drivers/net/ethernet/efinix/efinix_tse.c
+@@ -20,6 +20,7 @@
+ #include <linux/of_mdio.h>
+ #include <linux/of_net.h>
+ #include <linux/of_platform.h>
++#include <linux/platform_device.h>
+ #include <linux/of_irq.h>
+ #include <linux/of_address.h>
+ #include <linux/skbuff.h>
+@@ -48,7 +49,8 @@
+ #define RX_BD_NUM_MAX			4096
+ 
+ static const struct of_device_id tsemac_of_match[] = {
+-	{ .compatible = "efinix,tsemac-0.01.a", }
++	{ .compatible = "efinix,tsemac-0.01.a", },
++	{ }
+ };
+ MODULE_DEVICE_TABLE(of, tsemac_of_match);
+ 
+@@ -444,7 +446,7 @@
+ 	free_irq(lp->tx_irq, ndev);
+ err_tx_irq:
+ 	tsemac_out32(lp, ETHERNET_CTRL_DMA_TX_RESET, 0);
+-	del_timer_sync(&lp->rx_watchdog);
++	timer_delete_sync(&lp->rx_watchdog);
+ 	napi_disable(&lp->napi_tx);
+ 	napi_disable(&lp->napi_rx);
+ 	phylink_stop(lp->phylink);
+@@ -461,7 +463,7 @@
+ 
+ 	dev_dbg(&ndev->dev, "tsemac_close()\n");
+ 
+-	del_timer_sync(&lp->rx_watchdog);
++	timer_delete_sync(&lp->rx_watchdog);
+ 	napi_disable(&lp->napi_tx);
+ 	napi_disable(&lp->napi_rx);
+ 
+@@ -502,8 +504,8 @@
+ //static void tsemac_poll_controller(struct net_device *ndev);
+ static void tsemac_ethtools_get_drvinfo(struct net_device *ndev, struct ethtool_drvinfo *ed)
+ {
+-	strlcpy(ed->driver, DRIVER_NAME, sizeof(ed->driver));
+-	strlcpy(ed->version, DRIVER_VERSION, sizeof(ed->version));
++	strscpy(ed->driver, DRIVER_NAME, sizeof(ed->driver));
++	strscpy(ed->version, DRIVER_VERSION, sizeof(ed->version));
+ }
+ 
+ static int tsemac_ethtools_get_regs_len(struct net_device *ndev)
+@@ -702,7 +704,7 @@
+ /* every 20 ms: a receive DMA found stopped twice in a row is recovered by the poll */
+ static void tsemac_rx_watchdog(struct timer_list *t)
+ {
+-	struct efx_tsemac_local *lp = from_timer(lp, t, rx_watchdog);
++	struct efx_tsemac_local *lp = timer_container_of(lp, t, rx_watchdog);
+ 
+ 	if (tsemac_dma_in32(lp, DMA_CH_STATUS, DMASG_RX_BASE) & DMA_CH_STATUS_BUSY) {
+ 		lp->rx_idle_ticks = 0;
+@@ -934,11 +936,12 @@
+ }
+ 
+ static void tsemac_pcs_get_state(struct phylink_pcs *pcs,
++				  unsigned int neg_mode,
+ 				  struct phylink_link_state *state)
+ {
+ 	struct mdio_device *pcs_phy = pcs_to_tsemac_local(pcs)->pcs_phy;
+ 
+-	phylink_mii_c22_pcs_get_state(pcs_phy, state);
++	phylink_mii_c22_pcs_get_state(pcs_phy, neg_mode, state);
+ }
+ 
+ static void tsemac_pcs_an_restart(struct phylink_pcs *pcs)
+@@ -1187,7 +1190,7 @@
+ 	napi_enable(&lp->napi_tx);
+ }
+ 
+-static int tsemac_remove(struct platform_device *pdev)
++static void tsemac_remove(struct platform_device *pdev)
+ {
+ 	struct net_device *ndev = platform_get_drvdata(pdev);
+ 	struct efx_tsemac_local *lp = netdev_priv(ndev);
+@@ -1205,8 +1208,6 @@
+ 	clk_disable_unprepare(lp->axi_clk);
+ 
+ 	free_netdev(ndev);
+-
+-	return 0;
+ }
+ 
+ static int tsemac_ioctl(struct net_device *dev, struct ifreq *rq, int cmd)
+@@ -1232,39 +1233,6 @@
+ 	rtnl_unlock();
+ }
+ 
+-static void tsemac_validate(struct phylink_config *config,
+-			     unsigned long *supported,
+-			     struct phylink_link_state *state)
+-{
+-	struct net_device *ndev = to_net_dev(config->dev);
+-	struct efx_tsemac_local *lp = netdev_priv(ndev);
+-	__ETHTOOL_DECLARE_LINK_MODE_MASK(mask) = { 0, };
+-
+-	/* Only support the mode we are configured for */
+-	if (state->interface != PHY_INTERFACE_MODE_NA &&
+-	    state->interface != lp->phy_mode) {
+-		bitmap_zero(supported, __ETHTOOL_LINK_MODE_MASK_NBITS);
+-		return;
+-	}
+-
+-	phylink_set_port_modes(mask);
+-	phylink_set(mask, Autoneg);
+-	phylink_set(mask, Pause);
+-	phylink_set(mask, Asym_Pause);
+-	phylink_set(mask, 1000baseX_Full);
+-	phylink_set(mask, 10baseT_Full);
+-	phylink_set(mask, 100baseT_Full);
+-	phylink_set(mask, 1000baseT_Full);
+-	phylink_set(mask, MII);
+-	//FIXME: use bitmap_and instead of override 
+-	*supported = *mask;
+-	*state->advertising = *mask;
+-	// bitmap_and(supported, supported, mask,
+-	// 	   __ETHTOOL_LINK_MODE_MASK_NBITS);
+-	// bitmap_and(state->advertising, state->advertising, mask,
+-	// 	   __ETHTOOL_LINK_MODE_MASK_NBITS);
+-}
+-
+ static const struct phylink_pcs_ops tsemac_pcs_ops = {
+ 	.pcs_get_state = tsemac_pcs_get_state,
+ 	.pcs_config = tsemac_pcs_config,
+@@ -1272,7 +1240,6 @@
+ };
+ 
+ static const struct phylink_mac_ops tsemac_phylink_ops = {
+-	.validate = tsemac_validate,
+ 	// .mac_select_pcs = tsemac_mac_select_pcs,
+ 	//.mac_pcs_get_state = tsemac_mac_pcs_get_state,
+ 	//.mac_an_restart = tsemac_mac_an_restart,
