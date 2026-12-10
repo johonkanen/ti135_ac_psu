@@ -11,6 +11,9 @@ LOG=/data/log
 
 case "$1" in
 start)
+	# the kernel started quiet (CONSOLE_LOGLEVEL_DEFAULT 4, linux/tz100_psu.config): from here on every message
+	# goes to the consoles again, the one kept in memory among them
+	dmesg -n 7
 	printf "Keeping the logs of the last start: "
 	mkdir -p "$LOG/starts"
 	count=$(( $(cat "$LOG/start_count" 2>/dev/null || echo 0) + 1 ))

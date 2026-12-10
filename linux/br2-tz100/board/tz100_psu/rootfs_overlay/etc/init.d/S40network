@@ -1,0 +1,39 @@
+#!/bin/sh
+# The network, without the start waiting for it (in place of Buildroot's S40network, which ran ifup -a to its
+# end: 13 s of every start, console log 2026-12-05). The loopback is brought up at once, eth0 by an ifup left
+# running: its udhcpc asks for a lease every second (busybox.fragment: the link takes about 3 s to come up, and
+# what is sent before that is lost), and with none after 8 s takes a link-local address (avahi-autoipd, 10 s of
+# probing) and keeps asking. What starts after this (ntpd, avahi, dropbear, psud) does not need the address.
+
+PIDFILE=/var/run/ifup.pid
+
+# Debian ifupdown needs the /run/network lock directory
+mkdir -p /run/network
+
+case "$1" in
+start)
+	printf "Starting network: "
+	/sbin/ifup lo
+	start-stop-daemon -S -q -b -m -p "$PIDFILE" -x /sbin/ifup -- -a && echo "eth0 in the background" || echo "FAIL"
+	;;
+stop)
+	printf "Stopping network: "
+	# an ifup still waiting for its lease, and its udhcpc (ifdown knows only the interfaces ifup has finished)
+	start-stop-daemon -K -q -p "$PIDFILE" -n ifup 2>/dev/null
+	rm -f "$PIDFILE"
+	/sbin/ifdown -a
+	status=$?
+	for pid in /var/run/udhcpc.*.pid; do
+		[ -f "$pid" ] && kill "$(cat "$pid")" 2>/dev/null
+	done
+	[ $status = 0 ] && echo "OK" || echo "FAIL"
+	;;
+restart|reload)
+	"$0" stop
+	"$0" start
+	;;
+*)
+	echo "usage: $0 {start|stop|restart}"
+	exit 1
+	;;
+esac
