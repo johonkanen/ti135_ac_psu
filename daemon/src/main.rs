@@ -27,6 +27,7 @@ mod scaling;
 mod scope;
 mod stream;
 mod system;
+mod tunables;
 mod update;
 mod web;
 

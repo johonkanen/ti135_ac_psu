@@ -187,6 +187,15 @@ registers by name and the supply's resume were left out):
   waveform loaded again, another build in the hello; psud serving 8.1 s after the reset, the lease 4.6 s into
   the kernel. NOT checked: the pages' side in a browser (the scripts only pass node --check).
 
+### Kept registers (2026-12-10, the plan's step 4)
+
+psud's /tunables and the system page's table: dhb_start (789), output_sync_offset_rising / _falling (1155,
+1156), link_sync_control and link_sync_delay (1420, 1421) set by name, kept in /data/psud/.tunables.json and
+written again at every start (daemon/src/tunables.rs: a new name is a line of its table). On the card:
+link_sync_delay set to 700, "kept registers: link_sync_delay = 700" at the next start, then set back to 719
+and forgotten; a value out of range and an unknown name refused. The system page's table not tried in a
+browser.
+
 ## Where it stands
 
 The first card (Ti135N484C4) runs this repository's images and is worked with over the network only: the pages

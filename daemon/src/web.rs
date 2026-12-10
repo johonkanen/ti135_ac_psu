@@ -56,6 +56,7 @@ pub fn router(web: Web) -> Router {
         .route("/files/{name}", get(get_file).post(put_file).delete(delete_file))
         .route("/update", get(update_state).post(update_upload))
         .route("/scaling", get(scaling).post(set_scaling))
+        .route("/tunables", get(tunables).post(set_tunables))
         .route("/system", get(system))
         .route("/measurements/log", get(measurement_log))
         .route("/measurements/log/status", get(measurement_log_status))
@@ -331,6 +332,24 @@ async fn set_scaling(State(web): State<Web>, body: Bytes) -> Response {
     match result {
         Ok(Ok(changed)) => reply(StatusCode::OK, json!({"ok": true, "changed": changed})),
         Ok(Err((status, message))) => reply(status, json!({"ok": false, "message": message})),
+        Err(e) => reply(StatusCode::INTERNAL_SERVER_ERROR, json!({"ok": false, "message": e.to_string()})),
+    }
+}
+
+/// The kept registers (tunables.rs): each name's kept value and what its register reads.
+async fn tunables(State(web): State<Web>) -> Response {
+    reply(StatusCode::OK, web.scope.tunables.table(&web.scope.fpga))
+}
+
+/// {"name": value, ...}: written to the registers and kept over restarts; null forgets a name.
+async fn set_tunables(State(web): State<Web>, body: Bytes) -> Response {
+    let Ok(values) = serde_json::from_slice::<serde_json::Value>(&body) else {
+        return reply(StatusCode::BAD_REQUEST, json!({"ok": false, "message": "not JSON"}));
+    };
+    let scope = web.scope.clone();
+    match tokio::task::spawn_blocking(move || scope.tunables.set(&scope.fpga, &values)).await {
+        Ok(Ok(changed)) => reply(StatusCode::OK, json!({"ok": true, "changed": changed})),
+        Ok(Err(message)) => reply(StatusCode::BAD_REQUEST, json!({"ok": false, "message": message})),
         Err(e) => reply(StatusCode::INTERNAL_SERVER_ERROR, json!({"ok": false, "message": e.to_string()})),
     }
 }

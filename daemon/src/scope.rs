@@ -25,6 +25,7 @@ use crate::config::{CHANNELS, Mode, ScopeConfig};
 use crate::fpga::{self, ADCS, Fpga};
 use crate::panel::Touch;
 use crate::scaling::Scaling;
+use crate::tunables::Tunables;
 
 /// a page redraws at most this often anyway
 const DISPLAY_INTERVAL: Duration = Duration::from_millis(33);
@@ -154,6 +155,8 @@ pub struct Scope {
     session_file: PathBuf,
     /// what the pages compare to know that the card's software or FPGA image changed under them (main.rs)
     build: Mutex<String>,
+    /// the kept registers (tunables.rs)
+    pub tunables: Tunables,
     /// the measurements' scaling: the FPGA's scaler has it, the pages get it (/scaling)
     pub scaling: Scaling,
 }
@@ -217,6 +220,7 @@ impl Scope {
             last_capture: Mutex::new(None),
             long_capture: Mutex::new(None),
             scaling: Scaling::load(settings_file.with_file_name("scaling.json")),
+            tunables: Tunables::load(settings_file.with_file_name(".tunables.json")),
             session_file,
             build: Mutex::new(String::new()),
             settings_file,
@@ -225,6 +229,7 @@ impl Scope {
         {
             let s = scope.state.lock().unwrap();
             scope.apply_hardware(&s.config);
+            scope.tunables.apply(&scope.fpga);
             if let Some((points, passes)) = &s.session.waveform {
                 let volts: Vec<f64> = points.iter().map(|p| p.0).collect();
                 let periods: Vec<u32> = points.iter().map(|p| p.1).collect();

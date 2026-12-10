@@ -46,6 +46,16 @@
   </section>
 
   <section>
+    <h2>Kept registers</h2>
+    <p class="note">Settings of the FPGA's blocks that the pages' settings do not hold. A value set here is
+      written to its register, kept on the card and written again at every start, also after an update; a
+      name without a kept value stays at the FPGA image's own default. By name: the register numbers can move
+      between FPGA builds.</p>
+    <table id="tunables" class="compact"></table>
+    <div id="tunables_status" class="status"></div>
+  </section>
+
+  <section>
     <h2>FPGA and Linux</h2>
     <p class="note">Takes a Linux update, linux/output/images/update.raucb: Linux, psud, the web pages and the
       FPGA application image built with them. It goes into the eMMC slot not running and is checked against its

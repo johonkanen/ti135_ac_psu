@@ -105,6 +105,50 @@
   $('load_programs').onclick = async () => programs('POST', await $('program_file').files[0].text());
   $('built_programs').onclick = () => programs('DELETE');
 
+  // ---------------------------------------------------------------- the kept registers (/tunables)
+  const escapeHtml = text => String(text).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+
+  function showTunables(t) {
+    const rows = t.tunables.map(x => `<tr title="${escapeHtml(x.help)}">
+      <td>${escapeHtml(x.name)}</td><td>${x.register}</td><td>${x.value}</td>
+      <td>${x.kept === null ? '\u2013' : x.kept}</td>
+      <td><input type="number" id="tunable_${x.name}" min="${x.min}" max="${x.max}" step="1" value="${x.kept === null ? x.value : x.kept}"></td>
+      <td><button data-set="${x.name}">Set and keep</button>
+          <button data-forget="${x.name}" ${x.kept === null ? 'disabled' : ''}>Forget</button></td>
+      <td>${escapeHtml(x.help)}</td></tr>`);
+    const unknown = (t.unknown || []).map(x => `<tr><td>${escapeHtml(x.name)}</td><td></td><td></td><td>${x.kept}</td>
+      <td></td><td><button data-forget="${escapeHtml(x.name)}">Forget</button></td>
+      <td>kept, but not a name of this build: left alone</td></tr>`);
+    $('tunables').innerHTML = '<tr><th>Name</th><th>Register</th><th>Now</th><th>Kept</th><th>Value</th><th></th><th></th></tr>' +
+      rows.join('') + unknown.join('');
+    for (const button of $('tunables').querySelectorAll('button[data-set]')) {
+      button.onclick = () => {
+        const name = button.dataset.set;
+        const value = Number($(`tunable_${name}`).value);
+        if (Number.isInteger(value)) tunables({[name]: value});
+      };
+    }
+    for (const button of $('tunables').querySelectorAll('button[data-forget]')) {
+      button.onclick = () => tunables({[button.dataset.forget]: null});
+    }
+  }
+
+  async function tunables(values) {
+    $('tunables_status').classList.remove('error');
+    try {
+      if (values) {
+        const r = await (await fetch('/tunables', {method: 'POST', body: JSON.stringify(values), cache: 'no-store'})).json();
+        $('tunables_status').textContent = r.ok ? 'kept' : `not set: ${r.message}`;
+        $('tunables_status').classList.toggle('error', !r.ok);
+      }
+      showTunables(await (await fetch('/tunables', {cache: 'no-store'})).json());
+    } catch (e) {
+      $('tunables_status').textContent = `the card does not answer (${e.message})`;
+      $('tunables_status').classList.add('error');
+    }
+  }
+
+  tunables();
   programs('GET');
   refresh();
   setInterval(refresh, 2000);
