@@ -33,7 +33,7 @@
 
 		/* the kernel's messages of this start, read at the next one if the SoC was reset in between (a
 		 * watchdog reset after a hang, a panic, a reboot; not a power cycle or an FPGA reload, which lose
-		 * the memory): pstore's ramoops, rootfs_overlay/etc/init.d/S02bootlog */
+		 * the memory): pstore's ramoops, rootfs_overlay/etc/init.d/S01datalog */
 		ramoops@1ee00000 {
 			compatible = "ramoops";
 			reg = <0x1ee00000 0x00100000>;

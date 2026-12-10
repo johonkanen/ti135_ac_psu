@@ -1,0 +1,72 @@
+efinix_tse, realtek: the PHY's link kept through the start
+
+The card answered on its network about 8 s after ifup: the link took 3 s to come up, and for 4 to 5 s after any
+link-up nothing is answered there (seen with ethtool -r alone, the MAC untouched: the far side). The RTL8211F
+negotiates by itself from its power-up, so the link is there long before Linux, if nothing takes it down:
+
+- efinix_tse reset the PHY by its pin at the probe and at every open (and waited 300 ms each time): now the MAC
+  alone, 20 ms.
+- realtek's rtl8211f_config_init ended in a soft reset at every attach: now only when the clock output setting
+  changed.
+- The PHY was powered down when the interface closed, as it does at a reboot (tsemac_shutdown): the net device
+  is marked as waking on LAN, which phy_suspend leaves alone.
+
+--- a/drivers/net/ethernet/efinix/efinix_tse.c
++++ b/drivers/net/ethernet/efinix/efinix_tse.c
+@@ -1073,13 +1073,17 @@
+ int __tsemac_device_reset(struct efx_tsemac_local *lp)
+ {
+ 	struct net_device *ndev = lp->ndev;
+-	tsemac_out32(lp, ETHERNET_CTRL_PHY_RST, 1);
++	/*
++	 * The MAC only: the PHY's reset pin stays released. A reset of the PHY here (at the probe and at every
++	 * open, 300 ms of delays each time) took down a link the PHY had negotiated by itself since the FPGA's
++	 * configuration, 3 s to come back, and on the Tz100 card's network nothing is answered for 4 s after a
++	 * link comes up.
++	 */
++	tsemac_out32(lp, ETHERNET_CTRL_PHY_RST, 0);
+ 	tsemac_out32(lp, ETHERNET_CTRL_MAC_RST, 1);
+-	mdelay(100);
++	mdelay(10);
+ 	tsemac_out32(lp, ETHERNET_CTRL_MAC_RST, 0);
+-	mdelay(100);
+-	tsemac_out32(lp, ETHERNET_CTRL_PHY_RST, 0);
+-	mdelay(100);
++	mdelay(10);
+ 
+ 	/* Disabled TX & RX checksum offload */
+ 	tsemac_hw_set_tx_csum(ndev, false);
+@@ -1350,6 +1354,11 @@
+ 	 * Multicast stays on (the driver had it cleared): mDNS needs it, the card is found by its name. A group
+ 	 * joined makes the MAC promiscuous (tsemac_set_multicast_list), which it is on this card anyway.
+ 	 */
++	/*
++	 * The PHY is not powered down when the interface closes (phy_suspend leaves a PHY alone whose MAC wakes
++	 * on LAN): the link stays through a reboot, where tsemac_shutdown closes the interface.
++	 */
++	ndev->wol_enabled = 1;
+ 	ndev->netdev_ops = &tsemac_netdev_ops;
+ 	ndev->ethtool_ops = &tsemac_ethtool_ops;
+ 
+--- a/drivers/net/phy/realtek.c
++++ b/drivers/net/phy/realtek.c
+@@ -414,15 +414,16 @@
+ 	}
+ 
+ 	if (priv->has_phycr2) {
+-		ret = phy_modify_paged(phydev, 0xa43, RTL8211F_PHYCR2,
+-				       RTL8211F_CLKOUT_EN, priv->phycr2);
++		ret = phy_modify_paged_changed(phydev, 0xa43, RTL8211F_PHYCR2,
++					       RTL8211F_CLKOUT_EN, priv->phycr2);
+ 		if (ret < 0) {
+ 			dev_err(dev, "clkout configuration failed: %pe\n",
+ 				ERR_PTR(ret));
+ 			return ret;
+ 		}
+ 
+-		return genphy_soft_reset(phydev);
++		/* the reset takes the link down: only when the clock output changed */
++		return ret ? genphy_soft_reset(phydev) : 0;
+ 	}
+ 
+ 	return 0;

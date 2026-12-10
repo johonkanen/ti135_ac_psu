@@ -156,7 +156,7 @@ Reboot: U-Boot's boot command (u-boot/tz100_env.txt) picks the RAUC slot, loads 
 - `ls /sys/class/uio/*/name`: `psu` (the PSU register window at 0xe8100000). The capture ring is not a UIO device since
   2026-12-05: psud allocates it from the contiguous memory area (`ls /dev/dma_heap`: `linux,cma`; psud's log:
   "the capture ring: 64 MB at ...").
-- psud runs (`/etc/init.d/S03psud`, log in `/var/log/psud.log`): `http://<card>/` shows the scope page. Until the
+- psud runs (`/etc/init.d/S01psud`, log in `/var/log/psud.log`): `http://<card>/` shows the scope page. Until the
   PSU logic is in the FPGA its registers read 0: no source names, no captures. `daemon/tests/test_end_to_end.py
   <card>:80` checks the pages, /files and, once the scope is in, the captures and the stream (test signal
   sources selected).
@@ -173,7 +173,7 @@ The FPGA's remote update (PLAN.md phase 6b, `daemon/src/update.rs`), in this ord
   counting down until the first request, then 10 s later the image confirmed and `fallback_s` 0. Time Linux's
   boot to psud: it must stay well within the 180 s fallback (`FALLBACK_SECONDS` in `fpga/tz100_soc/build.sh`).
 - An upload from the update page (`images/application_update.bin`): written, the card restarts on it.
-- A hang: stop psud before its confirmation (`/etc/init.d/S03psud stop` within 10 s of the first request); 180 s
+- A hang: stop psud before its confirmation (`/etc/init.d/S01psud stop` within 10 s of the first request); 180 s
   after the start the FPGA goes back to the golden image, which then stays ("tried and never confirmed").
 - A bad image (the application partition corrupted on purpose: zeros over its first 4 kB, `dd if=/dev/zero
   of=/dev/mtdN bs=4k count=1` on fpga_application, mtdN from /proc/mtd):

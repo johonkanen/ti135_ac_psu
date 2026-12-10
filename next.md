@@ -138,6 +138,32 @@ boot code (about 0.3 s a pass), U-Boot's environment erased as one 64 kB block r
 (saveenv's second, not tried), the boot loader copying only what OpenSBI and U-Boot take (a new golden image).
 The network: issues.md 26.
 
+### The same evening: the kernel and init trimmed, the network looked into
+
+| | now |
+|---|---|
+| reset to psud's start | 7.4 s |
+| reset to psud serving | 7.9 s |
+| reset to the card answering on the network | ~15.7 s |
+
+- The kernel reaches init in 1.5 s (from 2.2): no BSD ptys (pty_init 414 ms), no tracing (trace_eval_sync 340 ms),
+  no NFS (the image 7.8 MB from 10.1), the MAC's reset 20 ms (300 ms). Of the 1.5 s, 0.9 s waits for the eMMC:
+  its tuning waits 50 ms at each of eight PLL shifts (not touched: issues.md 25).
+- psud is S01psud (before syslogd, klogd, sysctl), the last start's logs are kept in the background (S01datalog).
+- The network (issues.md 26): after any link-up the far side answers nothing for 4 to 5 s, also with only the
+  PHY renegotiating (ethtool -r), so the link must not drop in the start. Linux no longer drops it (patch 0009:
+  no PHY reset, no soft reset, no power-down at close; a close and open on the running card: the link up 40 ms
+  after the open). But U-Boot's driver resets the PHY at its probe in every start and leaves its own
+  advertisement (no pause, half duplex), so Linux renegotiates at the open: 3.1 s, then the 4 to 5 s.
+- Two ways on, neither done (both write what has nothing behind it):
+  - U-Boot's script sets the advertisement Linux wants right after that reset (`mii modify 1 4 0x0d40 0x0fe0;
+    mii modify 1 9 0x0200 0x0300; mii write 1 0 0x1200` before rauc_boot): the link is up about 5 s after the
+    reset and answered about 10 s after it; Linux finds nothing to change. Not tried: the write of the stored
+    environment by hand was refused (permission), and a bundle carrying it would do the same write.
+  - U-Boot's driver leaving the PHY alone at its probe (boot_update.bin): the link stays through a reboot, the
+    card answers as soon as Linux has its lease, about 8 s after the reset; and U-Boot's start loses the reset's
+    delays.
+
 ## Where it stands
 
 The first card (Ti135N484C4) runs this repository's images and is worked with over the network only: the pages

@@ -34,7 +34,7 @@ endef
 
 # its settings directory /var/lib/psud is a link to the data partition (board/tz100_psu/post-build.sh)
 define PSUD_INSTALL_INIT_SYSV
-	$(INSTALL) -D -m 0755 $(BR2_EXTERNAL_TZ100_PATH)/package/psud/S03psud $(TARGET_DIR)/etc/init.d/S03psud
+	$(INSTALL) -D -m 0755 $(BR2_EXTERNAL_TZ100_PATH)/package/psud/S01psud $(TARGET_DIR)/etc/init.d/S01psud
 endef
 
 $(eval $(generic-package))
