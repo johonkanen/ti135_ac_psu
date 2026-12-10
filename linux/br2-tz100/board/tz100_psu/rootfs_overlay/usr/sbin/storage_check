@@ -1,8 +1,17 @@
 #!/bin/sh
 # The watchdog daemon's test (/etc/watchdog.conf): a write through to the eMMC on both file systems. A stall (the
 # test's timeout) or an error fails it and the card restarts, the kernel's messages kept in the memory for the next
-# start. /tmp/storage_check_fail: fails (to try it: the card restarts within about two minutes).
+# start. /tmp/storage_check_fail: fails (to try it: the card restarts a minute and a half later,
+# the daemon's 60 s of a failing test and the pretimeout's 30).
 [ -e /tmp/storage_check_fail ] && exit 1
+# While RAUC installs (it writes the other slot, 512 MB: a synced write beside that can take longer than the
+# test's 20 s without anything being wrong) the test passes unrun. Only for an install's time: a rauc that has
+# been there for ten minutes is itself stuck on the eMMC, and the test runs.
+for pid in $(pidof rauc); do
+	started=$(awk '{print $22}' "/proc/$pid/stat" 2> /dev/null) || continue
+	now=$(cut -d. -f1 /proc/uptime)
+	[ -n "$started" ] && [ $((now - started / 100)) -lt 600 ] && exit 0
+done
 dd if=/dev/zero of=/data/log/.storage_check bs=512 count=1 conv=fsync 2>/dev/null || exit 1
 dd if=/dev/zero of=/var/lib/psud/.storage_check bs=512 count=1 conv=fsync 2>/dev/null || exit 1
 exit 0

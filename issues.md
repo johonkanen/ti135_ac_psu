@@ -202,13 +202,15 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    bipolar (AC) measurement of the input, not a real swing (vfilt_in would show it). The boost uses the
    reading only for the input's polarity before it starts; an AC input's control will need it clean (a period
    mean, or the channel's filter looked at).
-25. **The watchdog restarts the card in the middle of a Linux install** (2026-12-10, twice in four installs): the
-   upload or RAUC's write of the other slot keeps the eMMC busy, storage_check's synced write does not finish in
-   its 20 s and the daemon stops feeding ("watchdog pretimeout event", no eMMC error in the kernel's messages the
-   second time; the first had "Card stuck being busy" on /data). The card comes back on the slot it ran, the
-   other one half written and marked bad until the next install. Worked around by hand for an install:
-   `/etc/init.d/S10watchdog stop` first (the restart brings it back). To fix: storage_check passing while rauc
-   installs, or psud stopping the test for the install.
+25. (fixed 2026-12-10) **The watchdog restarted the card in the middle of a Linux install** (twice in five
+   installs that day): "watchdog pretimeout event" while RAUC wrote the other slot; the card came back on the
+   slot it ran, the other half written and marked bad until the next install. The daemon fed the watchdog
+   every 25 s against a pretimeout of 30 s: a turn of its loop 5 s late was the panic, and under the install's
+   writes it came late (no eMMC error in the kernel's messages; the first of the two did have "Card stuck being
+   busy" on /data during the upload: a real stall, which the watchdog is there for). Now every 10 s, and
+   storage_check passes unrun while a rauc younger than ten minutes is there (its synced write beside 512 MB of
+   slot can take longer than its 20 s). Three installs in a row with the watchdog running came through, a start
+   each; /tmp/storage_check_fail still restarts the card, 90 s later, the kernel's messages kept.
 26. **No lease in the 4 s after the link comes up** (2026-12-10): discovers sent every second from the link's
    carrier get no offer for about 4.2 s, then one is answered in 0.2 s (the same from an `ifconfig eth0 up` on
    the running card). Not known: the switch's port (not forwarding yet) or the MAC's receive side. With the
