@@ -1,0 +1,36 @@
+cma_heap: the buffer mapped as pages, for /proc/self/pagemap
+
+psud takes its capture ring (512 MB) and its measurement log from the contiguous memory's dma-buf heap and reads
+their physical addresses from /proc/self/pagemap, for the FPGA's DMA. Linux 6.6 mapped the buffer's pages as
+pages; newer kernels insert bare page frames into a VM_PFNMAP mapping, which the page walk behind pagemap passes
+over: every page reads as not present, and psud stopped at its start ("the ring's page frames cannot be read",
+first start of 7.3.8 on the card). The 6.6 way of mapping again.
+
+--- a/drivers/dma-buf/heaps/cma_heap.c
++++ b/drivers/dma-buf/heaps/cma_heap.c
+@@ -174,7 +174,15 @@
+ 	if (vmf->pgoff >= buffer->pagecount)
+ 		return VM_FAULT_SIGBUS;
+ 
+-	return vmf_insert_pfn(vma, vmf->address, page_to_pfn(buffer->pages[vmf->pgoff]));
++	/*
++	 * The Tz100 card: the buffer's pages mapped as pages, as Linux 6.6 did, not as bare page frames
++	 * (VM_PFNMAP). psud reads where its capture ring lies from /proc/self/pagemap, for the FPGA's DMA,
++	 * and the page walk behind that file passes over VM_PFNMAP mappings.
++	 */
++	vmf->page = buffer->pages[vmf->pgoff];
++	get_page(vmf->page);
++
++	return 0;
+ }
+ 
+ static const struct vm_operations_struct dma_heap_vm_ops = {
+@@ -188,8 +196,6 @@
+ 	if ((vma->vm_flags & (VM_SHARED | VM_MAYSHARE)) == 0)
+ 		return -EINVAL;
+ 
+-	vm_flags_set(vma, VM_IO | VM_PFNMAP | VM_DONTEXPAND | VM_DONTDUMP);
+-
+ 	vma->vm_ops = &dma_heap_vm_ops;
+ 	vma->vm_private_data = buffer;
+ 
