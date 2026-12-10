@@ -7,6 +7,14 @@ define UBOOT_COPY_TZ100_ENV
 endef
 UBOOT_POST_PATCH_HOOKS += UBOOT_COPY_TZ100_ENV
 
+# OpenSBI's platform of the card (board/tz100_psu/opensbi) into OpenSBI's source, where BR2_TARGET_OPENSBI_PLAT
+# looks for it (what br2-efinix's opensbi-ext package did while br2-efinix was an external tree here)
+define OPENSBI_COPY_TZ100_PLATFORM
+	rm -rf $(@D)/platform/tz100_psu
+	cp -r $(BR2_EXTERNAL_TZ100_PATH)/board/tz100_psu/opensbi $(@D)/platform/tz100_psu
+endef
+OPENSBI_POST_PATCH_HOOKS += OPENSBI_COPY_TZ100_PLATFORM
+
 # The kernel's patches. Efinix's drivers come from br2-efinix's patches for Linux 6.6, without their changes to
 # the kernel's own Kconfig files and Makefiles, which do not apply to a newer kernel (efinix_drivers.py writes them
 # so into the build directory). Then the card's patches (board/tz100_psu/linux/patches): efinix_tse's offloads

@@ -18,7 +18,7 @@ card's state and **[PLAN.md](PLAN.md)** for the plans and their results.
 | `fpga/tz100_soc/` | the card's design (`./build.sh`): the top level `tz100_soc_top.vhd` (the PSU logic on the card's pins) and the SoC platform `tz100_soc_platform.v` (hard RISC-V, LPDDR4, UART, flash, Ethernet, eMMC: Efinix's modules) |
 | `fpga/efinix_ess/` | Efinix's unified hardware design (submodule): the Ethernet and eMMC sources the SoC design uses |
 | `web/` | the web pages (oscilloscope, data collection, waveform, system with the updates) |
-| `linux/` | Linux: `build.sh`, Buildroot 2025.02.7 (`buildroot/`), Efinix's external tree (`br2-efinix/`) and the card's (`br2-tz100/`) |
+| `linux/` | Linux: `build.sh`, Buildroot 2026.11 (`buildroot/`), the card's external tree (`br2-tz100/`) and Efinix's files (`br2-efinix/`) |
 | `daemon/` | psud, the PSU daemon in Rust: the web pages, the scope and supply over WebSocket, the stream, the updates, the scaling, the control programs (`programs/control.prog`); `tests/` the checks run against a card |
 | `bringup/` | `find_card.sh` and `card.sh` (the card's address, a command on it over SSH); the JTAG load and flash scripts and the console tools of the first installation, whose procedure is in [BRINGUP.md](BRINGUP.md) |
 | `vunit_run.py` | the VHDL testbenches |

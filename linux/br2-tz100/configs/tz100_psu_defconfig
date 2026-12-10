@@ -1,6 +1,8 @@
 # The Tz100 card: Linux on the hard quad-core RV32 of the Ti135N484 or Tz100N484 (fpga/tz100_soc).
-# Built with both external trees, br2-efinix (patches, packages, common configs) and this one (the board):
-#   linux/build.sh   (make -C linux/buildroot O=... BR2_EXTERNAL=br2-efinix:br2-tz100 tz100_psu_defconfig)
+# Built with this external tree (the board) and files of br2-efinix (patches, common configs), named through
+# BR2_EXTERNAL_EFINIX_PATH (build.sh sets it; br2-efinix is for Buildroot 2025.02 and is not an external tree here):
+#   linux/build.sh   (make -C linux/buildroot O=... BR2_EXTERNAL=br2-tz100 BR2_EXTERNAL_EFINIX_PATH=br2-efinix
+#                     tz100_psu_defconfig)
 # Made from br2-efinix 2025.02's base_defconfig, riscv32_fragment, kernel_6_6_defconfig and
 # efinix_ti375c529_defconfig (what its init.sh merges for the Ti375C529), with the card's board files.
 
@@ -17,10 +19,7 @@ BR2_RISCV_ABI_ILP32D=y
 
 # ---- toolchain (Buildroot's, glibc) ----
 BR2_TOOLCHAIN_BUILDROOT_GLIBC=y
-BR2_GCC_VERSION_14_X=y
-BR2_BINUTILS_VERSION_2_44_X=y
-# the C library is built against 6.6's headers, whatever kernel runs (Buildroot 2025.02 knows none newer than 6.12)
-BR2_KERNEL_HEADERS_6_6=y
+BR2_PACKAGE_HOST_LINUX_HEADERS_CUSTOM_7_3=y
 BR2_TOOLCHAIN_BUILDROOT_CXX=y
 BR2_OPTIMIZE_2=y
 BR2_CCACHE=y
@@ -56,8 +55,11 @@ BR2_LINUX_KERNEL_CUSTOM_DTS_PATH="$(BR2_EXTERNAL_TZ100_PATH)/board/tz100_psu/lin
 
 # ---- boot: OpenSBI (the card's platform) and U-Boot 2025.01 ----
 BR2_TARGET_OPENSBI=y
+# 1.6: the version br2-efinix's patches are for (patches/opensbi/1.6)
+BR2_TARGET_OPENSBI_CUSTOM_VERSION=y
+BR2_TARGET_OPENSBI_CUSTOM_VERSION_VALUE="1.6"
+# the platform's files (board/tz100_psu/opensbi) are copied into OpenSBI's source by external.mk
 BR2_TARGET_OPENSBI_PLAT="tz100_psu"
-BR2_TARGET_OPENSBI_PLAT_PATH="$(BR2_EXTERNAL_TZ100_PATH)/board/tz100_psu/opensbi"
 BR2_TARGET_OPENSBI_INSTALL_JUMP_IMG=y
 # no banner and no table at each start (SBI_SCRATCH_NO_BOOT_PRINTS): 3 kB through the 115200 baud console
 BR2_TARGET_OPENSBI_ADDITIONAL_VARIABLES="FW_OPTIONS=0x2"
@@ -108,7 +110,6 @@ BR2_PACKAGE_STRESS_NG=y
 BR2_PACKAGE_MEMTESTER=y
 # profiling (PLAN.md phase 8): perf record -a -g -e cpu-clock
 BR2_PACKAGE_LINUX_TOOLS_PERF=y
-BR2_PACKAGE_GPIOD=y
 BR2_PACKAGE_LIBGPIOD=y
 BR2_PACKAGE_LIBGPIOD_TOOLS=y
 BR2_PACKAGE_WATCHDOG=y

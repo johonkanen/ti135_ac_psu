@@ -1,6 +1,8 @@
 #!/bin/bash
-# Linux for the Tz100 card: Buildroot 2025.02.7 (linux/buildroot) with the external trees br2-efinix (Efinix's
-# patches, packages and common configs) and br2-tz100 (the card).
+# Linux for the Tz100 card: Buildroot 2026.11 (linux/buildroot) with the external tree br2-tz100 (the card) and
+# files of br2-efinix (Efinix's patches and common configs). br2-efinix is made for Buildroot 2025.02 and is not
+# used as an external tree itself (its uthash package is defined again by a newer Buildroot, which stops the
+# build): the card's configuration names its files through BR2_EXTERNAL_EFINIX_PATH, set here.
 #   ./build.sh            configure (if needed) and build -> output/images/ (psud always built again)
 #   ./build.sh config     configure only (tz100_psu_defconfig)
 #   ./build.sh <target>   any Buildroot target, e.g. linux-rebuild, uboot-menuconfig, savedefconfig
@@ -13,7 +15,7 @@ O="${O:-$here/output}"
 # Buildroot refuses a PATH with spaces: under WSL, drop the Windows directories
 PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -v -e '[[:space:]]' -e '^/mnt/' | paste -sd: -)"
 export PATH
-make_br() { make -C "$here/buildroot" O="$O" BR2_EXTERNAL="$here/br2-efinix:$here/br2-tz100" "$@"; }
+make_br() { make -C "$here/buildroot" O="$O" BR2_EXTERNAL="$here/br2-tz100" BR2_EXTERNAL_EFINIX_PATH="$here/br2-efinix" "$@"; }
 
 case "$1" in
 config) make_br tz100_psu_defconfig ;;

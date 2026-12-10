@@ -198,12 +198,21 @@ browser.
 
 ## Linux 7.3 (branch kernel_update, 2026-12-10): built, NOT installed
 
+## Linux 7.3 and Buildroot 2026.11 (branch kernel_update, 2026-12-10): built, NOT installed
+
 The kernel from 6.6.110 to 7.3.8 (the newest stable; Efinix has patches for 6.6 only). `linux/build.sh` passes and
 makes all images; nothing has run on a card yet (the card was in use for the boot time work).
 - Efinix's drivers' files are taken from br2-efinix's 6.6 patches (`board/tz100_psu/linux/efinix_drivers.py`);
   the card's patches 0009 .. 0015 put them into 7.3's Kconfig files and Makefiles and bring the five that did not
   compile (Ethernet, UART, SPI, GPIO, eMMC) to 7.3's interfaces; perf needed one line for rv32.
-- The C library stays on 6.6's headers, Buildroot stays 2025.02.7.
+- Buildroot from 2025.02.7 to 2026.11: GCC 15.3, binutils 2.46, glibc 2.44 on 7.3's headers, RAUC 1.15.2, BusyBox
+  1.38, Dropbear 2026.94. OpenSBI stays 1.6 and U-Boot 2025.01 (Efinix's patches are for those), now compiled
+  by GCC 15: flash_boot.bin is a new binary, not tried on a card (it is not in the bundle: the boot code changes
+  only when boot_update.bin is installed). br2-efinix is no longer an external tree (its uthash package stops a
+  newer Buildroot): build.sh names its directory, external.mk copies OpenSBI's platform, Efinix's gpiod LED
+  demo is gone (libgpiod's tools stay).
+- The first clean build stopped once in glibc's install (sotruss-lib.so linked before libc.so.6 was in place: a
+  race of the parallel make); running build.sh again went on, and glibc alone built again from clean without it.
 - Different in 7.3, to look at on the card: no PREEMPT_NONE any more (now PREEMPT_LAZY: the stream's rate again);
   the contiguous memory's heap is /dev/dma_heap/default_cma_region, not linux,cma (psud takes the one that is not
   "system", so it should find it); Image 12.2 MB (was 10.1).
