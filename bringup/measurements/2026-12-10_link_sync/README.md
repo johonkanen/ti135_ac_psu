@@ -74,3 +74,11 @@ The same 50 Hz sine, 1420 = 0x010201, 1424 = 625, 1425 = 12500.
   the scaler has the free running reading after 100 us.
 - The free running reading with link sync on is worse than with it off: its mean 112 V at -49 V of output and
   143 V at +44 V (it sits at one place of the period).
+
+## 304ed8a, the link's reading at the DHB period's other quiet place (1421 = 395: 6.16 us; `304ed8a_sine_50hz_delay395.npz`)
+
+- vdc_out sync 129.27 .. 130.70 V, std 0.23 V, and its value changes 15 .. 31 times in every millisecond of the
+  sine, the zero crossings too (with 719: none within +-20 V). The longest time without a change 287 us; equal
+  readings in a row are not told from none (the reading's steps are 0.24 V), so the real gaps are shorter.
+- vdc_in sync std 0.18 V. The sine 49.4 V, residual 1.5 V rms. No trip.
+- The free running reading meanwhile 110 .. 149 V (its mean 114 V at +16 V of output, 146 V at -15 V).
