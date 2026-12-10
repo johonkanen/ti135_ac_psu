@@ -8,7 +8,8 @@ library vunit_lib;
     context vunit_lib.vunit_context;
 
 -- link_sync against a gate of 833 clocks a period: no requests while off; on, a request the delay (and the
--- registers' two clocks) after every second rise; every period with n 1; the count; enabled out.
+-- registers' two clocks) after every second rise; every period with n 1; the count; enabled out. The
+-- secondary's requests at their own every n-th period.
 entity link_sync_tb is
   generic (runner_cfg : string);
 end;
@@ -19,15 +20,15 @@ architecture vunit_simulation of link_sync_tb is
     signal clock : std_logic := '0';
     signal bus_in, bus_out : fpga_interconnect_record := init_fpga_interconnect;
     signal gate : std_logic := '0';
-    signal request, enabled : boolean;
+    signal request, request_secondary, enabled : boolean;
     signal clocks : natural := 0;
-    signal rise_at, request_at, requests_seen, rises_seen : natural := 0;
+    signal rise_at, request_at, requests_seen, rises_seen, secondary_seen : natural := 0;
 begin
     clock <= not clock after 4 ns;
 
     dut : entity work.link_sync
     generic map(g_base_address => base)
-    port map(clock, bus_in, bus_out, gate, request, enabled);
+    port map(clock, bus_in, bus_out, gate, request, request_secondary, enabled);
 
     model : process(clock)
     begin
@@ -41,6 +42,9 @@ begin
             if request then
                 request_at <= clocks; requests_seen <= requests_seen + 1;
             end if;
+            if request_secondary then
+                secondary_seen <= secondary_seen + 1;
+            end if;
         end if;
     end process;
 
@@ -52,32 +56,43 @@ begin
             wait until rising_edge(clock);
             init_bus(bus_in);
         end procedure;
-        variable n0, r0 : natural;
+        variable n0, r0, s0 : natural;
     begin
         test_runner_setup(runner, runner_cfg);
         while test_suite loop
             if run("requests_at_the_delay_every_nth_period") then
                 wait for 20 * period * 8 ns;
                 check_equal(requests_seen, 0, "off: no requests");
+                check_equal(secondary_seen, 0, "off: none of the secondary's");
                 check(not enabled, "not enabled");
                 bus_write(base + 1, 100);
-                bus_write(base, 16#0201#);        -- on, every second period
+                bus_write(base, 16#010201#);      -- on, every second period, the secondary's every period
                 wait for 5 * period * 8 ns;
-                n0 := requests_seen; r0 := rises_seen;
+                n0 := requests_seen; r0 := rises_seen; s0 := secondary_seen;
                 wait for 40 * period * 8 ns;
                 check(enabled, "enabled out");
                 check_equal(requests_seen - n0, 20, "a request every second period");
+                check_equal(secondary_seen - s0, 40, "the secondary's every period");
                 -- the request's pulse is seen a clock after it is made: the gate registered once, the delay, the pulse
                 wait until rising_edge(clock) and request;
                 wait until rising_edge(clock);
                 wait until rising_edge(clock);
                 info("the request " & integer'image(request_at - rise_at) & " clocks after the rise");
                 check(request_at - rise_at >= 100 and request_at - rise_at <= 104, "the delay kept");
-                bus_write(base, 16#0101#);        -- every period
+                bus_write(base, 16#040101#);      -- every period, the secondary's every fourth
                 wait for 5 * period * 8 ns;
-                n0 := requests_seen;
+                n0 := requests_seen; s0 := secondary_seen;
                 wait for 40 * period * 8 ns;
                 check_equal(requests_seen - n0, 40, "a request every period");
+                check_equal(secondary_seen - s0, 10, "the secondary's every fourth");
+            elsif run("the_default_rates") then
+                -- the registers' default rates, enabled: the primary's every second period, the secondary's every period
+                bus_write(base, 16#010201#);
+                wait for 5 * period * 8 ns;
+                n0 := requests_seen; s0 := secondary_seen;
+                wait for 20 * period * 8 ns;
+                check_equal(requests_seen - n0, 10);
+                check_equal(secondary_seen - s0, 20);
             end if;
         end loop;
         test_runner_cleanup(runner);

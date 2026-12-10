@@ -41,7 +41,8 @@ package ad_subsystem_pkg is
         mid_request      : boolean;     -- the filtered currents' samples, twice a period (output_bridge_driver)
         mid_is_middle    : boolean;     -- with mid_request: the period's middle one
         link_request     : boolean;     -- the DC links' synchronous conversions (link_sync): the primary ADC's sync
-                                        -- (vdc_in) and the secondary ADC's second sync (vdc_out)
+                                        -- (vdc_in)
+        link_request_secondary : boolean;  -- and the secondary ADC's second sync (vdc_out)
         link_enabled     : boolean;     -- the scaler's vdc_in and vdc_out from them while they come
     end record;
 
@@ -49,7 +50,8 @@ package ad_subsystem_pkg is
                                                adc_request => false, adc_after_edge => false, adc_after_rising => false,
                                                sync_offset_rising => (others => '0'), sync_offset_falling => (others => '0'),
                                                mid_request => false, mid_is_middle => false,
-                                               link_request => false, link_enabled => false);
+                                               link_request => false, link_request_secondary => false,
+                                               link_enabled => false);
 
     -- to the scope, synchronous to clock
     type ad_scope_record is record

@@ -131,7 +131,7 @@ architecture rtl of psu_core is
     signal bus_from_update      : fpga_interconnect_record := init_fpga_interconnect;
     signal gates_all_on, boost_at_reference : boolean;
     signal bus_from_link_sync : fpga_interconnect_record := init_fpga_interconnect;
-    signal link_request, link_enabled : boolean;
+    signal link_request, link_request_secondary, link_enabled : boolean;
     signal sequencer_in       : supply_sequencer_in_record := supply_sequencer_in_init;
     signal sequencer_out      : supply_sequencer_out_record;
     signal scope_probes       : scope_probes_record;
@@ -305,7 +305,8 @@ begin
                      sync_offset_rising => output_out.sync_offset_rising,
                      sync_offset_falling => output_out.sync_offset_falling,
                      mid_request => output_mid_request, mid_is_middle => output_mid_is_middle,
-                     link_request => link_request, link_enabled => link_enabled);
+                     link_request => link_request, link_request_secondary => link_request_secondary,
+                     link_enabled => link_enabled);
 ------------------------------------------------------------------------
     -- every measurement scaled to fixed point as it arrives (registers 900..)
     scaler_inputs : for c in 0 to scaler_channels - 1 generate
@@ -488,6 +489,7 @@ u_touch : entity work.touch_reader
         ,bus_out      => bus_from_link_sync
         ,gate         => dhb_probe(1)
         ,request      => link_request
+        ,request_secondary => link_request_secondary
         ,enabled      => link_enabled
     );
 

@@ -57,6 +57,7 @@ SOURCES = [
     "../source/axi_master/ring_writer.vhd",
     "../psu/scope/scope_subsystem_pkg.vhd",
     "../psu/scope/scope_subsystem.vhd",
+    "../psu/link_reading.vhd",
     "../psu/ad_subsystem.vhd",
     "../psu/gate_power_pkg.vhd",
     "../psu/gate_power.vhd",
