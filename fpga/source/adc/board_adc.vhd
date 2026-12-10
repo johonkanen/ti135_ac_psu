@@ -32,8 +32,10 @@ library ieee;
 --
 -- A second sync request, sync_b_request, converts a second position the same way (the same lead; its result
 -- sync_b_result with sync_b_is_new) and gives way to the first: it is dropped when a request is already
--- waiting for its instant, and a sync_request that comes while it waits takes its place. So sync_request's
--- conversions are on their instants whatever sync_b_request does (the output voltage after the output
+-- waiting for its instant, and a sync_request that comes while it waits takes its place.
+-- A second sync conversion is also not made when sync_b_blank is true at its instant (link_sync: the output
+-- bridge's edges disturb a link's reading for some microseconds; the level crosses two flip-flops, 10 ns).
+-- So sync_request's conversions are on their instants whatever sync_b_request does (the output voltage after the output
 -- bridge's edges; the second for a DC link at a set place of the DHB's period, link_sync).
 --
 -- register map, offsets from g_base_address, times in adc_clock clocks
@@ -155,6 +157,8 @@ architecture rtl of board_adc is
     signal sync_position     : natural range 0 to 7 := g_sync_position;
     signal sync_lead         : natural range 0 to 2**16-1 := 600;
     signal sync_b_sync       : std_logic_vector(2 downto 0) := "000";
+    signal blank_main        : std_logic := '0';
+    signal blank_sync        : std_logic_vector(1 downto 0) := "00";
     signal sync_b_enable     : boolean := true;
     signal sync_b_position   : natural range 0 to 7 := g_sync_b_position;
     signal armed_position    : natural range 0 to 7 := g_sync_position;   -- the waiting request's
@@ -167,7 +171,7 @@ architecture rtl of board_adc is
     signal sampled_is_sync   : boolean := false;
 
     attribute async_reg : boolean;
-    attribute async_reg of toggle_sync, calibrate_sync, calibrated_sync, sync_sync, sync_b_sync : signal is true;
+    attribute async_reg of toggle_sync, calibrate_sync, calibrated_sync, sync_sync, sync_b_sync, blank_sync : signal is true;
 
     function next_enabled(mask : std_logic_vector(7 downto 0); current : natural) return natural is
         variable p : natural range 0 to 7;
@@ -247,6 +251,7 @@ begin
             if adc_in.sync_b_request then
                 sync_b_toggle <= not sync_b_toggle;
             end if;
+            if adc_in.sync_b_blank then blank_main <= '1'; else blank_main <= '0'; end if;
             if write_is_requested_to_address(bus_in, g_base_address) and get_slv_data(bus_in)(1) = '1' then
                 calibrate_toggle <= not calibrate_toggle;
             end if;
@@ -345,6 +350,7 @@ begin
             -- a sync request: its conversion lead clocks from now (the crossing's clocks counted in)
             sync_sync   <= sync_sync(1 downto 0) & sync_toggle;
             sync_b_sync <= sync_b_sync(1 downto 0) & sync_b_toggle;
+            blank_sync  <= blank_sync(0) & blank_main;
             if sync_sync(2) /= sync_sync(1) and sync_enable then
                 -- the first sync's: also in place of a second one that waits
                 sync_armed     <= true;
@@ -390,9 +396,12 @@ begin
                         position     <= armed_position;
                         settle_count <= 0;
                     elsif sync_wait = 0 then
-                        start         <= true;
-                        start_is_sync <= true;
-                        start_is_b    <= armed_is_b;
+                        -- the second sync's not made while blanked
+                        if not (armed_is_b and blank_sync(1) = '1') then
+                            start         <= true;
+                            start_is_sync <= true;
+                            start_is_b    <= armed_is_b;
+                        end if;
                         sync_armed    <= false;
                     end if;
                 end if;

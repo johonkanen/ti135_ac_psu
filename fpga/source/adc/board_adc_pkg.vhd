@@ -11,10 +11,11 @@ package board_adc_pkg is
         sdo          : std_logic;   -- the ADC's data
         sync_request : boolean;     -- a clock's pulse: convert the sync position the lead time later
         sync_b_request : boolean;   -- the same for the second sync position; it gives way to sync_request
+        sync_b_blank   : boolean;   -- while true a second sync conversion due is not made (a level, the main clock's)
     end record;
 
     constant board_adc_in_init : board_adc_in_record :=
-        (sdo => '0', sync_request => false, sync_b_request => false);
+        (sdo => '0', sync_request => false, sync_b_request => false, sync_b_blank => false);
 
     type board_adc_out_record is record
         latest       : unsigned(13 downto 0);   -- the latest conversion

@@ -43,6 +43,8 @@ package ad_subsystem_pkg is
         link_request     : boolean;     -- the DC links' synchronous conversions (link_sync): the primary ADC's sync
                                         -- (vdc_in)
         link_request_secondary : boolean;  -- and the secondary ADC's second sync (vdc_out)
+        link_blank       : boolean;     -- no link conversion on the secondary ADC now (the output's edges)
+        link_recent_clocks : natural range 0 to 2**20-1;   -- link_reading's time
         link_enabled     : boolean;     -- the scaler's vdc_in and vdc_out from them while they come
     end record;
 
@@ -51,6 +53,7 @@ package ad_subsystem_pkg is
                                                sync_offset_rising => (others => '0'), sync_offset_falling => (others => '0'),
                                                mid_request => false, mid_is_middle => false,
                                                link_request => false, link_request_secondary => false,
+                                               link_blank => false, link_recent_clocks => 12500,
                                                link_enabled => false);
 
     -- to the scope, synchronous to clock

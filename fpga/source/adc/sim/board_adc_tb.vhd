@@ -40,6 +40,7 @@ architecture vunit_simulation of board_adc_tb is
     signal settle_ns       : real := 400.0 * 5.0;
     signal sync_request    : boolean := false;
     signal sync_b_request  : boolean := false;
+    signal sync_b_blank    : boolean := false;
     signal b_results       : natural := 0;
     signal b_frame_at      : time := 0 ns;      -- the last frame's start on position 0 (the second sync's)
 
@@ -60,7 +61,7 @@ begin
     generic map(g_base_address => base)
     port map(clock => clock, bus_in => bus_in, bus_out => bus_out, adc_clock => adc_clock, adc_in => adc_in,
              adc_out => adc_out);
-    adc_in <= (sdo => sdo, sync_request => sync_request, sync_b_request => sync_b_request);
+    adc_in <= (sdo => sdo, sync_request => sync_request, sync_b_request => sync_b_request, sync_b_blank => sync_b_blank);
     latest <= adc_out.latest;  positions <= adc_out.positions;  is_new <= adc_out.is_new;
     mux <= adc_out.mux;  sclk <= adc_out.sclk;  cs_n <= adc_out.cs_n;
 
@@ -328,6 +329,60 @@ begin
                 check_equal(wrong_hold, 0, "mux switched within 100 ns of the sample");
                 bus_read(base + 19, v);
                 check(v >= 40, "every one of the first sync's converted");
+
+            elsif run("the_second_sync_blanked") then
+                wait until is_calibrated for 50 us;
+                wait for 30 us;
+                -- blank true at the instant: no conversion; false again 200 ns before it: converted, on its instant
+                for n in 0 to 5 loop
+                    wait for 25 us;
+                    wait until rising_edge(clock);
+                    sync_b_request <= true;
+                    started := now;
+                    count_before := b_results;
+                    wait until rising_edge(clock);
+                    sync_b_request <= false;
+                    wait for 1 us;
+                    wait until rising_edge(clock);
+                    sync_b_blank <= true;
+                    if n mod 2 = 0 then
+                        wait for 3 us;                     -- over the instant
+                    else
+                        wait for 1800 ns;                  -- ends 200 ns before it
+                    end if;
+                    wait until rising_edge(clock);
+                    sync_b_blank <= false;
+                    wait for 8 us;
+                    if n mod 2 = 0 then
+                        check_equal(b_results - count_before, 0, "blanked at its instant: not converted");
+                    else
+                        check_equal(b_results - count_before, 1, "the blanking over before its instant: converted");
+                        check(abs(real((b_frame_at - started) / 1 ns) - 3000.0) < 30.0,
+                              "on its instant: " & time'image(b_frame_at - started));
+                    end if;
+                end loop;
+                -- the first sync is not blanked
+                wait for 25 us;
+                sync_b_blank <= true;
+                wait until rising_edge(clock);
+                sync_request <= true;
+                started := now;
+                wait until rising_edge(clock);
+                sync_request <= false;
+                wait until falling_edge(cs_n) and to_integer(unsigned(mux)) = 2 for 5 us;
+                check(abs(real((now - started) / 1 ns) - 3000.0) < 30.0,
+                      "the first sync's conversion on its instant while blanked: " & time'image(now - started));
+                wait for 10 us;
+                bus_read(base + 19, v);
+                check_equal(v, 1, "the first sync's conversion made");
+                sync_b_blank <= false;
+                check_equal(wrong_settling, 0, "conversions before the mux settled");
+                check_equal(wrong_hold, 0, "mux switched within 100 ns of the sample");
+                wait for 30 us;
+                for p in 0 to 7 loop
+                    bus_read(base + 8 + p, w);
+                    check_equal(w, mux_value(p), "position " & integer'image(p) & " still right");
+                end loop;
 
             elsif run("single_position_back_to_back") then
                 bus_write(base + 0, 16#0801#);           -- position 3 only

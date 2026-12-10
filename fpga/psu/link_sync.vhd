@@ -30,11 +30,22 @@ library ieee;
 --         gate's rise, between the places 2.0 and 3.0 us found right on the bench)
 --   2  R  the primary's requests made
 --   3  R  the secondary's
+--   4  RW the blanking after an edge of the output bridge's gates, clocks, 0..4095 (625: 5 us; 0: none). On the
+--         bench (2026-12-10, a 50 Hz sine) the secondary link's reading is off by -17 .. +9 V in the first
+--         microsecond after an edge of either leg, +-1.5 V at 3 .. 4 us and under 1 V from 4 .. 5 us on: blank is
+--         true from an edge of either gate for this long, and the secondary ADC makes no link conversion then
+--         (board_adc's sync_b_blank)
+--   5  RW how long the links' last synchronous reading is used with none new, clocks, 1..1048575 (12500: 100 us),
+--         then the free running one (link_reading): longer where the blanking and the output's own conversions
+--         leave no link reading for a time
 --
 --   in   gate              - the DHB primary's high side gate, in clock's domain (dhb_driver's probe)
 --   out  request           - the primary's, a clock's pulse
 --   out  request_secondary - the secondary's
 --   out  enabled           - bit 0
+--   in   output_gates      - the output bridge's legs' high side gates, in clock's domain
+--   out  blank             - true for register 4's clocks from an edge of either
+--   out  recent_clocks     - register 5
 entity link_sync is
     generic(
         g_base_address : natural := 1420
@@ -46,7 +57,10 @@ entity link_sync is
         gate         : in std_logic;
         request      : out boolean;
         request_secondary : out boolean;
-        enabled      : out boolean
+        enabled      : out boolean;
+        output_gates  : in std_logic_vector(1 downto 0) := "00";
+        blank         : out boolean;
+        recent_clocks : out natural range 0 to 2**20-1
     );
 end entity link_sync;
 
@@ -59,6 +73,10 @@ architecture rtl of link_sync is
     signal control_r : std_logic_vector(31 downto 0) := x"00010200";
     signal delay_r   : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(719, 32));
     signal gate_before : std_logic := '0';
+    signal blank_r   : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(625, 32));
+    signal recent_r  : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(12500, 32));
+    signal output_gates_before : std_logic_vector(1 downto 0) := "00";
+    signal blank_count : natural range 0 to 4095 := 0;
     -- 0 the primary's, 1 the secondary's
     signal requests  : unsigned_pair := (others => (others => '0'));
     signal periods   : natural_pair := (others => 0);
@@ -71,6 +89,8 @@ begin
     request           <= request_r(0);
     request_secondary <= request_r(1);
     enabled           <= control_r(0) = '1';
+    blank             <= blank_count > 0;
+    recent_clocks     <= to_integer(unsigned(recent_r(19 downto 0)));
 
     process(clock)
         variable every : natural range 0 to 255;
@@ -82,7 +102,18 @@ begin
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 2, std_logic_vector(requests(0)));
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 3, std_logic_vector(requests(1)));
 
+            connect_data_to_address(bus_in, bus_out, g_base_address + 4, blank_r);
+            connect_data_to_address(bus_in, bus_out, g_base_address + 5, recent_r);
+
             gate_before <= gate;
+
+            -- the blanking: from an edge of either of the output's gates, started again by each
+            output_gates_before <= output_gates;
+            if output_gates /= output_gates_before then
+                blank_count <= to_integer(unsigned(blank_r(11 downto 0)));
+            elsif blank_count > 0 then
+                blank_count <= blank_count - 1;
+            end if;
 
             for i in 0 to 1 loop
                 request_r(i) <= false;

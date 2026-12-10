@@ -5,7 +5,7 @@ library ieee;
 library vunit_lib;
     context vunit_lib.vunit_context;
 
--- link_reading with g_recent_clocks 100: the free running reading and its strobe while off, and while on with
+-- link_reading with recent_clocks 100 (and changed while running): the free running reading and its strobe while off, and while on with
 -- no synchronous readings; the synchronous ones from the clock after the first; back to the free running one
 -- 100 clocks after the last, and at once when turned off; no strobe from the source not used; a synchronous
 -- reading every 99 clocks keeps them used, every 101 does not.
@@ -16,6 +16,7 @@ end;
 architecture vunit_simulation of link_reading_tb is
     constant recent : natural := 100;
     signal clock : std_logic := '0';
+    signal recent_now : natural range 0 to 2**20-1 := recent;
     signal enabled, sync_new, free_new, sync_used : boolean := false;
     signal sync_value : signed(31 downto 0) := to_signed(2000, 32);
     signal free_value : signed(31 downto 0) := to_signed(1000, 32);
@@ -26,8 +27,7 @@ begin
     clock <= not clock after 4 ns;
 
     dut : entity work.link_reading
-    generic map(g_recent_clocks => recent)
-    port map(clock, enabled, sync_value, sync_new, free_value, free_new, value, ready, sync_used);
+    port map(clock, enabled, recent_now, sync_value, sync_new, free_value, free_new, value, ready, sync_used);
 
     count : process(clock)
     begin
@@ -108,6 +108,13 @@ begin
                     check(not sync_used, "given up between readings 101 clocks apart");
                     sync_reading;
                 end loop;
+            elsif run("a_longer_time_set") then
+                recent_now <= 5000;
+                enabled <= true; clocks(5); sync_reading; clocks(2);
+                clocks(4990);
+                check(sync_used and value = sync_value, "still used 4990 clocks after the last");
+                clocks(20);
+                check(not sync_used and value = free_value, "given up after 5000");
             end if;
         end loop;
         test_runner_cleanup(runner);

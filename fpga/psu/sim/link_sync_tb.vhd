@@ -9,7 +9,8 @@ library vunit_lib;
 
 -- link_sync against a gate of 833 clocks a period: no requests while off; on, a request the delay (and the
 -- registers' two clocks) after every second rise; every period with n 1; the count; enabled out. The
--- secondary's requests at their own every n-th period.
+-- secondary's requests at their own every n-th period. The blanking for its clocks from an edge of either of
+-- the output's gates, started again by an edge within it, none with 0; the time for link_reading out.
 entity link_sync_tb is
   generic (runner_cfg : string);
 end;
@@ -20,7 +21,11 @@ architecture vunit_simulation of link_sync_tb is
     signal clock : std_logic := '0';
     signal bus_in, bus_out : fpga_interconnect_record := init_fpga_interconnect;
     signal gate : std_logic := '0';
-    signal request, request_secondary, enabled : boolean;
+    signal request, request_secondary, enabled, blank : boolean;
+    signal output_gates : std_logic_vector(1 downto 0) := "00";
+    signal recent_clocks : natural range 0 to 2**20-1;
+    signal blank_clocks : natural := 0;
+    signal count_blank : boolean := false;
     signal clocks : natural := 0;
     signal rise_at, request_at, requests_seen, rises_seen, secondary_seen : natural := 0;
 begin
@@ -28,7 +33,7 @@ begin
 
     dut : entity work.link_sync
     generic map(g_base_address => base)
-    port map(clock, bus_in, bus_out, gate, request, request_secondary, enabled);
+    port map(clock, bus_in, bus_out, gate, request, request_secondary, enabled, output_gates, blank, recent_clocks);
 
     model : process(clock)
     begin
@@ -44,6 +49,11 @@ begin
             end if;
             if request_secondary then
                 secondary_seen <= secondary_seen + 1;
+            end if;
+            if not count_blank then
+                blank_clocks <= 0;
+            elsif blank then
+                blank_clocks <= blank_clocks + 1;
             end if;
         end if;
     end process;
@@ -85,6 +95,46 @@ begin
                 wait for 40 * period * 8 ns;
                 check_equal(requests_seen - n0, 40, "a request every period");
                 check_equal(secondary_seen - s0, 10, "the secondary's every fourth");
+            elsif run("the_blanking_after_the_outputs_edges") then
+                wait for 100 * 8 ns;
+                check(not blank, "none without an edge");
+                check_equal(recent_clocks, 12500, "the default time for link_reading");
+                bus_write(base + 5, 125000);
+                wait for 3 * 8 ns;
+                check_equal(recent_clocks, 125000, "the time as set");
+                -- the default, 625 clocks from an edge of leg 1
+                count_blank <= true;
+                wait until rising_edge(clock);
+                output_gates <= "01";
+                wait for 2000 * 8 ns;
+                check(not blank, "over");
+                check(blank_clocks >= 624 and blank_clocks <= 626, "625 clocks from leg 1's rise: " & integer'image(blank_clocks));
+                count_blank <= false; wait for 3 * 8 ns; count_blank <= true;
+                -- leg 2's fall, and leg 1's fall 300 clocks into it: 300 + 625
+                wait until rising_edge(clock);
+                output_gates <= "11";
+                wait for 2000 * 8 ns;
+                count_blank <= false; wait for 3 * 8 ns; count_blank <= true;
+                wait until rising_edge(clock);
+                output_gates <= "01";
+                wait for 300 * 8 ns;
+                wait until rising_edge(clock);
+                output_gates <= "00";
+                wait for 2000 * 8 ns;
+                check(blank_clocks >= 924 and blank_clocks <= 927, "started again by an edge within it: " & integer'image(blank_clocks));
+                -- 100 clocks; then none
+                bus_write(base + 4, 100);
+                count_blank <= false; wait for 3 * 8 ns; count_blank <= true;
+                wait until rising_edge(clock);
+                output_gates <= "10";
+                wait for 500 * 8 ns;
+                check(blank_clocks >= 99 and blank_clocks <= 101, "100 clocks as set: " & integer'image(blank_clocks));
+                bus_write(base + 4, 0);
+                count_blank <= false; wait for 3 * 8 ns; count_blank <= true;
+                wait until rising_edge(clock);
+                output_gates <= "00";
+                wait for 500 * 8 ns;
+                check_equal(blank_clocks, 0, "none with 0");
             elsif run("the_default_rates") then
                 -- the registers' default rates, enabled: the primary's every second period, the secondary's every period
                 bus_write(base, 16#010201#);

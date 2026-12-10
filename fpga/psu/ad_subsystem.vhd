@@ -102,7 +102,8 @@ begin
               sec_link_sync => sec_adc_out.sync_b_result);
 
     -- the secondary's sync conversions: the output bridge's (vfilt_out), and giving way to them link_sync's (vdc_out)
-    sec_adc_in <= (sdo => pins_in.sec_sdo, sync_request => sync.adc_request, sync_b_request => sync.link_request_secondary);
+    sec_adc_in <= (sdo => pins_in.sec_sdo, sync_request => sync.adc_request, sync_b_request => sync.link_request_secondary,
+                   sync_b_blank => sync.link_blank);
     u_sec_adc : entity work.board_adc
     generic map(g_base_address => g_sec_address)
     port map(
@@ -121,7 +122,8 @@ begin
     sec_cs_n <= sec_adc_out.cs_n;
     sec_new_position <= sec_adc_out.new_position;
 
-    pri_adc_in <= (sdo => pins_in.pri_sdo, sync_request => sync.link_request, sync_b_request => false);
+    pri_adc_in <= (sdo => pins_in.pri_sdo, sync_request => sync.link_request, sync_b_request => false,
+                   sync_b_blank => false);
     u_pri_adc : entity work.board_adc
     generic map(g_base_address => g_pri_address, g_sample_delay => 5, g_sync_position => 1)   -- sync: vdc_in
     port map(
@@ -219,7 +221,7 @@ begin
     sec_link_free_value <= resize(signed('0' & sec_pos(0)), 32);
     sec_link_free_new   <= sec_new and sec_new_position = 0;
     u_sec_link_reading : entity work.link_reading
-    port map(clock => clock, enabled => sync.link_enabled,
+    port map(clock => clock, enabled => sync.link_enabled, recent_clocks => sync.link_recent_clocks,
              sync_value => sec_link_sync_value, sync_new => sec_adc_out.sync_b_is_new,
              free_value => sec_link_free_value, free_new => sec_link_free_new,
              value => sec_link_value, ready => sec_link_ready, sync_used => open);
@@ -228,7 +230,7 @@ begin
     pri_link_free_value <= resize(signed('0' & pri_pos(1)), 32);
     pri_link_free_new   <= pri_new and pri_new_position = 1;
     u_pri_link_reading : entity work.link_reading
-    port map(clock => clock, enabled => sync.link_enabled,
+    port map(clock => clock, enabled => sync.link_enabled, recent_clocks => sync.link_recent_clocks,
              sync_value => pri_link_sync_value, sync_new => pri_adc_out.sync_is_new,
              free_value => pri_link_free_value, free_new => pri_link_free_new,
              value => pri_link_value, ready => pri_link_ready, sync_used => open);
