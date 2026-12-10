@@ -76,6 +76,17 @@ Written 2026-12-05, brought up to date 2026-12-06. `issues.md` has the card's st
   (the carriers' starts are not aligned). vdc_in's readings still fall all over the period (mean 129.99 V).
   Next: the DHB's carrier started at a set place of the 40 kHz period (a register), then the place chosen so
   that the links' readings fall on a plateau (link_sync's sweep: 1.3 .. 3.0 us and 5.2 .. 6.3 us).
+- 2026-12-10: 1bf15d1 installed (the DHB's start aligned, register 789 = 0x1000). Two starts: the boost gate's
+  rise 6.12 us after the DHB gate's in both, vdc_out's readings at 2.00 us of the DHB's period in both, 129.94 V
+  (sd 0.23). The offset swept in six starts (0, 130 .. 650 clocks: the readings' place moves 1.04 us a step):
+  the loop holds the READING at the primary's (129.94 .. 129.98 V) wherever it is taken, so its error shows as
+  the reading after the stop instead: 129.75 V at the places 2.00, 3.04 and 6.16 us (offsets 0, 650, 260),
+  129.51 V at 5.12 us (390), 127.85 V at 4.08 us (520: the reading 2 V high while running), and at 0.96 us
+  (130) the reading 128.39 V with the controller at its limit. Offset 0 stays the default (2.00 us, 1 us from
+  the bad place). The controller's phase at idle is 14 .. 16 counts of its limit of 16 (psud's +-0.05): little
+  room. Still open: with the output bridge running its sync requests follow its edges, so vdc_out's place in
+  the DHB's period will move with the duty: the links' readings from link_sync beside the output's requests.
+  The bench scripts are now in bringup/bench (psud_ws.py, start_idle.py): the scratchpad was cleared.
 - Stopped 2026-12-08 late, the lab supply turned off (the card unpowered). The card has 373bdb0 (the DHB at
   160 kHz, its start not aligned: vdc_out reads a few volts off while the DHB runs). Built but NOT installed:
   the DHB's start aligned to the 40 kHz period (dhb_test's register 789: bit 12 aligned, bits 11:0 the offset;
