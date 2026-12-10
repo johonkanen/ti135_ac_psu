@@ -256,7 +256,7 @@ branch is built and not installed.
   without tries falls to the other, saveenv, the watchdog's reset from U-Boot, tftpboot (the Ethernet's delays),
   an eMMC read at HS200.
 
-## The boot code in two slots (branch kernel_update, 2026-12-10): psud's side on the card, the boot loader NOT
+## The boot code in two slots (branch kernel_update, 2026-12-10): the boot loader and psud on the card, no boot code tried yet
 
 So that a boot code installed over the network cannot leave a card for JTAG. Built and unit tested; nothing of
 it runs on a card, and it needs a new FPGA application image (the boot loader is part of the image).
@@ -298,6 +298,20 @@ it runs on a card, and it needs a new FPGA application image (the boot loader is
   works" and marked the slot good 45 s after the install with no request sent to it; boot_update.bin was refused
   ("knows only the first boot code slot"), nothing written. Everything that needs the new boot loader waits for
   the FPGA image.
+
+- The FPGA image with the new boot loader and the 30 s fallback is on the card since 2026-12-10 (build 0e2972cd,
+  application image 18, brought by the bundle of e2972cd; then 43d80f9 for psud): on its first try psud started
+  with 22 s of the 30 left, the gateway answered, and the timer was stopped with 16 s left, the image confirmed,
+  nobody asking the card. The boot loader's record reads "slot A, no boot code in slot B"; psud says two slots.
+  The golden image on the card is the old one (its boot loader knows only slot A, which is all it needs).
+  NOT tried: a boot code in slot B (boot_update.bin of this branch), a boot code that does not start and the
+  way back, the timer stopped at psud's start for a confirmed image (needs a power cycle or an FPGA reload).
+- Building the FPGA in a tree without generated IPs (this worktree): the nested submodules are needed
+  (`git submodule update --init --recursive fpga`); gen_ips.py's check for gTSE is fixed; and Efinity 2026.2
+  generates the AXI interconnect IP 5.8, whose m_axi_wlast collides with tseCore.v's own assign (multiple drivers
+  in synthesis), where the main checkout's IPs are 5.7 of 2026-11-20 (Efinity 2026.1). The four IPs beside the
+  hard SoC were copied from the main checkout's ip/ for this build. A card build from a clean clone does not
+  work until that is settled (Efinix's source in the submodule, or the IP's settings).
 
 ## Where it stands
 
