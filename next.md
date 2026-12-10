@@ -196,10 +196,6 @@ link_sync_delay set to 700, "kept registers: link_sync_delay = 700" at the next 
 and forgotten; a value out of range and an unknown name refused. The system page's table not tried in a
 browser.
 
-## Linux 7.3 (branch kernel_update, 2026-12-10): built, NOT installed
-
-## Linux 7.3 and Buildroot 2026.11 (branch kernel_update, 2026-12-10): built, NOT installed
-
 ## Linux 7.3, Buildroot 2026.11, U-Boot 2026.10, OpenSBI 1.7 (branch kernel_update, 2026-12-10): built, NOT installed
 
 Everything of the card's Linux build brought to the newest versions that work here. `linux/build.sh` passes and
