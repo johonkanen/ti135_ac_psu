@@ -10,7 +10,8 @@ library vunit_lib;
 -- link_sync against a gate of 833 clocks a period: no requests while off; on, a request the delay (and the
 -- registers' two clocks) after every second rise; every period with n 1; the count; enabled out. The
 -- secondary's requests at their own every n-th period. The blanking for its clocks from an edge of either of
--- the output's gates, started again by an edge within it, none with 0; the time for link_reading out.
+-- the output's gates, started again by an edge within it, none with 0; the time for link_reading out; the
+-- conversions made counted, the registers' defaults.
 entity link_sync_tb is
   generic (runner_cfg : string);
 end;
@@ -24,6 +25,9 @@ architecture vunit_simulation of link_sync_tb is
     signal request, request_secondary, enabled, blank : boolean;
     signal output_gates : std_logic_vector(1 downto 0) := "00";
     signal recent_clocks : natural range 0 to 2**20-1;
+    signal made : std_logic_vector(1 downto 0) := "00";
+    signal bus_read_data : std_logic_vector(31 downto 0);
+    signal bus_read_done : boolean := false;
     signal blank_clocks : natural := 0;
     signal count_blank : boolean := false;
     signal clocks : natural := 0;
@@ -33,7 +37,18 @@ begin
 
     dut : entity work.link_sync
     generic map(g_base_address => base)
-    port map(clock, bus_in, bus_out, gate, request, request_secondary, enabled, output_gates, blank, recent_clocks);
+    port map(clock, bus_in, bus_out, gate, request, request_secondary, enabled, output_gates, blank, recent_clocks, made);
+
+    capture_bus_reads : process(clock)
+    begin
+        if rising_edge(clock) then
+            bus_read_done <= false;
+            if write_to_address_is_requested(bus_out, 0) then
+                bus_read_data <= get_slv_data(bus_out);
+                bus_read_done <= true;
+            end if;
+        end if;
+    end process;
 
     model : process(clock)
     begin
@@ -66,7 +81,18 @@ begin
             wait until rising_edge(clock);
             init_bus(bus_in);
         end procedure;
+        procedure bus_read(address : natural; data : out integer) is
+        begin
+            wait until rising_edge(clock);
+            request_data_from_address(bus_in, address);
+            wait until rising_edge(clock);
+            init_bus(bus_in);
+            wait until rising_edge(clock) and bus_read_done for 1 us;
+            check(bus_read_done, "no response from " & integer'image(address));
+            data := to_integer(unsigned(bus_read_data));
+        end procedure;
         variable n0, r0, s0 : natural;
+        variable v : integer;
     begin
         test_runner_setup(runner, runner_cfg);
         while test_suite loop
@@ -98,7 +124,7 @@ begin
             elsif run("the_blanking_after_the_outputs_edges") then
                 wait for 100 * 8 ns;
                 check(not blank, "none without an edge");
-                check_equal(recent_clocks, 12500, "the default time for link_reading");
+                check_equal(recent_clocks, 62500, "the default time for link_reading");
                 bus_write(base + 5, 125000);
                 wait for 3 * 8 ns;
                 check_equal(recent_clocks, 125000, "the time as set");
@@ -135,6 +161,21 @@ begin
                 output_gates <= "00";
                 wait for 500 * 8 ns;
                 check_equal(blank_clocks, 0, "none with 0");
+            elsif run("the_conversions_counted_and_the_defaults") then
+                bus_read(base + 1, v); check_equal(v, 395, "the default delay");
+                bus_read(base + 4, v); check_equal(v, 625, "the default blanking");
+                bus_read(base + 5, v); check_equal(v, 62500, "the default time");
+                for i in 1 to 7 loop
+                    wait until rising_edge(clock); made <= "10";
+                    wait until rising_edge(clock); made <= "00";
+                end loop;
+                for i in 1 to 3 loop
+                    wait until rising_edge(clock); made <= "11";
+                    wait until rising_edge(clock); made <= "00";
+                end loop;
+                wait until rising_edge(clock);
+                bus_read(base + 6, v); check_equal(v, 3, "the primary's conversions");
+                bus_read(base + 7, v); check_equal(v, 10, "the secondary's");
             elsif run("the_default_rates") then
                 -- the registers' default rates, enabled: the primary's every second period, the secondary's every period
                 bus_write(base, 16#010201#);

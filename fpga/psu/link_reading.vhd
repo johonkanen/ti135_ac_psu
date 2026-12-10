@@ -4,7 +4,7 @@ library ieee;
 
 -- A DC link's reading for the scaler: link_sync's synchronous conversions while they are used, else the board
 -- ADC's free running position. The synchronous ones are used while enabled and the last one came within
--- recent_clocks (link_sync's register: 12500, 100 us): none come while the DHB does not switch (the boost alone in a start, a stop),
+-- recent_clocks (link_sync's register: 62500, 500 us): none come while the DHB does not switch (the boost alone in a start, a stop),
 -- and on the secondary the output bridge's requests can take their places. The choice is a clock late: a
 -- synchronous reading that starts their use is itself not strobed, the next one is.
 --
@@ -18,7 +18,7 @@ entity link_reading is
     port(
         clock      : in std_logic;
         enabled    : in boolean;
-        recent_clocks : in natural range 0 to 2**20-1 := 12500;
+        recent_clocks : in natural range 0 to 2**20-1 := 62500;
         sync_value : in signed(31 downto 0);
         sync_new   : in boolean;
         free_value : in signed(31 downto 0);

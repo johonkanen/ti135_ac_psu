@@ -40,6 +40,7 @@ entity ad_subsystem is
         sync         : in ad_sync_record := ad_sync_init;
         scope        : out ad_scope_record;
         measurements : out ad_measurements_record;
+        link_made    : out std_logic_vector(1 downto 0);   -- a link sync conversion's result: 0 the primary's, 1 the secondary's
         pins_in      : in ad_pins_in_record;
         pins_out     : out ad_pins_out_record
     );
@@ -217,6 +218,8 @@ begin
     -- sigma-delta results sign extended; a strobe for the position a result is new for, all
     -- three sigma-delta channels at once
     -- vdc_out (sec position 0) and vdc_in (pri position 1) from link_sync's conversions while those are used
+    link_made(0) <= '1' when pri_adc_out.sync_is_new else '0';
+    link_made(1) <= '1' when sec_adc_out.sync_b_is_new else '0';
     sec_link_sync_value <= resize(signed('0' & sec_adc_out.sync_b_result), 32);
     sec_link_free_value <= resize(signed('0' & sec_pos(0)), 32);
     sec_link_free_new   <= sec_new and sec_new_position = 0;

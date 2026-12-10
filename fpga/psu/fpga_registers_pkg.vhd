@@ -29,7 +29,7 @@
 --   1380..1389      10      memory access (AXI master)  psu/memory_access_test.vhd
 --   1390..1393       4      the scope's ring in memory  psu/scope/scope_subsystem.vhd
 --   1400..1407       8      the measurement log         source/measurements/measurement_logger.vhd
---   1420..1425       6      the links' sync sampling    psu/link_sync.vhd
+--   1420..1427       8      the links' sync sampling    psu/link_sync.vhd
 --
 -- The PSU daemon has the same numbers (daemon/src/fpga.rs, capture.rs, programs.rs, update.rs).
 package fpga_registers_pkg is
@@ -64,7 +64,7 @@ package fpga_registers_pkg is
     constant memory_access_registers    : register_block := (1380, 10);
     constant scope_ring_registers       : register_block := (1390, 4);
     constant measurement_log_registers  : register_block := (1400, 8);
-    constant link_sync_registers        : register_block := (1420, 6);
+    constant link_sync_registers        : register_block := (1420, 8);
 
     -- the version block's: the image's commit (psu_core), and the image's capabilities, read by psud: bit 0 the
     -- Ethernet transmit checksum inserter (Linux then leaves the checksums to the FPGA), bit 1 the TCP segmenter

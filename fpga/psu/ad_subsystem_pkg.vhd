@@ -53,7 +53,7 @@ package ad_subsystem_pkg is
                                                sync_offset_rising => (others => '0'), sync_offset_falling => (others => '0'),
                                                mid_request => false, mid_is_middle => false,
                                                link_request => false, link_request_secondary => false,
-                                               link_blank => false, link_recent_clocks => 12500,
+                                               link_blank => false, link_recent_clocks => 62500,
                                                link_enabled => false);
 
     -- to the scope, synchronous to clock

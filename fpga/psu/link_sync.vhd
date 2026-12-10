@@ -26,8 +26,11 @@ library ieee;
 -- register map, offsets from g_base_address
 --   0  RW bit0 enable (0), bits 15:8 the primary's every n-th period, 1..255 (2: 80,000 requests a second),
 --         bits 23:16 the secondary's (1: 160,000)
---   1  RW the delay from the gate's rise to the request, clocks, 0..4095 (719: the reading 2.5 us after the
---         gate's rise, between the places 2.0 and 3.0 us found right on the bench)
+--   1  RW the delay from the gate's rise to the request, clocks, 0..4095, less than the DHB's period (395: the
+--         reading 6.16 us after the gate's rise, one of the places found right on the bench (2.0, 3.0 and
+--         6.16 us). With the output bridge running the place also has to fall clear of its edges' blanking and
+--         its own conversions: a 50 Hz sine on the bench (2026-12-10) had link readings through the whole cycle
+--         at 6.16 us, and none within +-20 V of output at 2.5 us (719))
 --   2  R  the primary's requests made
 --   3  R  the secondary's
 --   4  RW the blanking after an edge of the output bridge's gates, clocks, 0..4095 (625: 5 us; 0: none). On the
@@ -35,9 +38,13 @@ library ieee;
 --         microsecond after an edge of either leg, +-1.5 V at 3 .. 4 us and under 1 V from 4 .. 5 us on: blank is
 --         true from an edge of either gate for this long, and the secondary ADC makes no link conversion then
 --         (board_adc's sync_b_blank)
---   5  RW how long the links' last synchronous reading is used with none new, clocks, 1..1048575 (12500: 100 us),
+--   5  RW how long the links' last synchronous reading is used with none new, clocks, 1..1048575 (62500: 500 us; in
+--         the sine the reading's value stayed the same for up to 287 us),
 --         then the free running one (link_reading): longer where the blanking and the output's own conversions
 --         leave no link reading for a time
+--
+--   6  R  the primary ADC's link conversions made
+--   7  R  the secondary ADC's (fewer than its requests by those the output's requests and the blanking took)
 --
 --   in   gate              - the DHB primary's high side gate, in clock's domain (dhb_driver's probe)
 --   out  request           - the primary's, a clock's pulse
@@ -46,6 +53,7 @@ library ieee;
 --   in   output_gates      - the output bridge's legs' high side gates, in clock's domain
 --   out  blank             - true for register 4's clocks from an edge of either
 --   out  recent_clocks     - register 5
+--   in   made              - a clock's pulse with a link conversion's result: 0 the primary ADC's, 1 the secondary's
 entity link_sync is
     generic(
         g_base_address : natural := 1420
@@ -60,7 +68,8 @@ entity link_sync is
         enabled      : out boolean;
         output_gates  : in std_logic_vector(1 downto 0) := "00";
         blank         : out boolean;
-        recent_clocks : out natural range 0 to 2**20-1
+        recent_clocks : out natural range 0 to 2**20-1;
+        made          : in std_logic_vector(1 downto 0) := "00"
     );
 end entity link_sync;
 
@@ -71,10 +80,11 @@ architecture rtl of link_sync is
     type boolean_pair is array (0 to 1) of boolean;
 
     signal control_r : std_logic_vector(31 downto 0) := x"00010200";
-    signal delay_r   : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(719, 32));
+    signal delay_r   : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(395, 32));
     signal gate_before : std_logic := '0';
     signal blank_r   : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(625, 32));
-    signal recent_r  : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(12500, 32));
+    signal recent_r  : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(62500, 32));
+    signal made_count : unsigned_pair := (others => (others => '0'));
     signal output_gates_before : std_logic_vector(1 downto 0) := "00";
     signal blank_count : natural range 0 to 4095 := 0;
     -- 0 the primary's, 1 the secondary's
@@ -104,6 +114,14 @@ begin
 
             connect_data_to_address(bus_in, bus_out, g_base_address + 4, blank_r);
             connect_data_to_address(bus_in, bus_out, g_base_address + 5, recent_r);
+
+            connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 6, std_logic_vector(made_count(0)));
+            connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 7, std_logic_vector(made_count(1)));
+            for i in 0 to 1 loop
+                if made(i) = '1' then
+                    made_count(i) <= made_count(i) + 1;
+                end if;
+            end loop;
 
             gate_before <= gate;
 

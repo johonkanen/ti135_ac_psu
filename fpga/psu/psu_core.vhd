@@ -133,7 +133,7 @@ architecture rtl of psu_core is
     signal bus_from_link_sync : fpga_interconnect_record := init_fpga_interconnect;
     signal link_request, link_request_secondary, link_enabled, link_blank : boolean;
     signal link_recent_clocks : natural range 0 to 2**20-1;
-    signal link_output_gates : std_logic_vector(1 downto 0);
+    signal link_output_gates, link_made : std_logic_vector(1 downto 0);
     signal sequencer_in       : supply_sequencer_in_record := supply_sequencer_in_init;
     signal sequencer_out      : supply_sequencer_out_record;
     signal scope_probes       : scope_probes_record;
@@ -288,6 +288,7 @@ begin
         ,sync         => adc_sync
         ,scope        => adc_scope
         ,measurements => adc_measurements
+        ,link_made    => link_made
         ,pins_in      => adc_pins_in
         ,pins_out     => adc_pins_out
     );
@@ -497,6 +498,7 @@ u_touch : entity work.touch_reader
         ,output_gates  => link_output_gates
         ,blank         => link_blank
         ,recent_clocks => link_recent_clocks
+        ,made          => link_made
         ,enabled      => link_enabled
     );
 
