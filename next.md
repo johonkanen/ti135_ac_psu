@@ -258,8 +258,9 @@ branch is built and not installed.
 
 ## The boot code in two slots (branch kernel_update, 2026-12-10): on the card, the fallback and a new boot code tried
 
-So that a boot code installed over the network cannot leave a card for JTAG. Built and unit tested; nothing of
-it runs on a card, and it needs a new FPGA application image (the boot loader is part of the image).
+So that a boot code installed over the network cannot leave a card for JTAG. On the card since 2026-12-10, with
+an FPGA application image that has the new boot loader (the boot loader is part of the image); what was tried
+is at the end of this section.
 - The on-chip boot loader (fpga/tz100_soc/bootloader: boot_slot.h, tried on the PC by its build.sh) reads the
   image's role: the golden image always copies slot A (flash 0x600000, as before), the application image slot B
   (0xe10000, the partition that was "spare", now boot_b) when its header is whole, else slot A. It leaves what it
