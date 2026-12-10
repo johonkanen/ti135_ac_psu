@@ -144,7 +144,7 @@ The network: issues.md 26.
 |---|---|
 | reset to psud's start | 7.4 s |
 | reset to psud serving | 7.9 s |
-| reset to the card answering on the network | ~15.7 s |
+| reset to the card answering on the network | ~9.6 s (the evening's last change, below; ~15.7 s before it) |
 
 - The kernel reaches init in 1.5 s (from 2.2): no BSD ptys (pty_init 414 ms), no tracing (trace_eval_sync 340 ms),
   no NFS (the image 7.8 MB from 10.1), the MAC's reset 20 ms (300 ms). Of the 1.5 s, 0.9 s waits for the eMMC:
@@ -155,14 +155,19 @@ The network: issues.md 26.
   no PHY reset, no soft reset, no power-down at close; a close and open on the running card: the link up 40 ms
   after the open). But U-Boot's driver resets the PHY at its probe in every start and leaves its own
   advertisement (no pause, half duplex), so Linux renegotiates at the open: 3.1 s, then the 4 to 5 s.
-- Two ways on, neither done (both write what has nothing behind it):
-  - U-Boot's script sets the advertisement Linux wants right after that reset (`mii modify 1 4 0x0d40 0x0fe0;
-    mii modify 1 9 0x0200 0x0300; mii write 1 0 0x1200` before rauc_boot): the link is up about 5 s after the
-    reset and answered about 10 s after it; Linux finds nothing to change. Not tried: the write of the stored
-    environment by hand was refused (permission), and a bundle carrying it would do the same write.
-  - U-Boot's driver leaving the PHY alone at its probe (boot_update.bin): the link stays through a reboot, the
-    card answers as soon as Linux has its lease, about 8 s after the reset; and U-Boot's start loses the reset's
-    delays.
+- Done (the user's go, 2026-12-10): U-Boot's script sets the advertisement Linux wants right after its driver's
+  reset of the PHY (phy_advert in tz100_env.txt, before rauc_boot; first by hand with fw_setenv, then through
+  the bundle). Linux finds the link up 33 ms after its open and has its lease 4.8 s into the kernel, 9.6 s
+  after the reset (was ~15.7 s); pings from the PC resume 9.1 and 10.2 s after the reset in two traces. The same
+  from a reload of the golden image (the lease 9.7 s after the application image's reset, 11.2 s after the
+  reload).
+- Left: U-Boot's driver leaving the PHY alone at its probe (boot_update.bin, nothing behind it): the link would
+  stay through a reboot and the card answer with its lease, about 8 s after the reset.
+- Seen, not looked into: eth0's rx_errors and rx_dropped rise about one in two seconds at idle (52 and 57 after
+  107 s), not with the card's own traffic (400 pings of 1400 bytes: none lost, 3 more errors). Not known whether
+  it was so before today.
+- The PC's clock stepped back several times this evening (Buildroot's clock skew errors, ping's "time of day
+  goes back"): two ping traces of a reboot were useless for it; the figures above are the card's own.
 
 ## Where it stands
 

@@ -1,6 +1,7 @@
 #!/bin/sh
 # U-Boot's boot scripts in the stored environment made those of this Linux (/etc/tz100_bootenv.txt, from
-# u-boot/tz100_env.txt: bootdelay, rauc_select, rauc_boot, fpga_switch, bootcmd). U-Boot's own default
+# u-boot/tz100_env.txt: bootdelay, rauc_select, rauc_boot, fpga_switch, phy_advert,
+# bootcmd). U-Boot's own default
 # environment is used only when the flash holds none, so a card keeps the scripts of its first installation
 # unless they are set here. One write for all of them (fw_setenv -s, into the copy not in use), and none when
 # they are there already. psud runs this once the booted slot is marked good.
