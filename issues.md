@@ -116,6 +116,11 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    minutes, still rising at idle (~11 a minute), the categories all zero. Both drops of 12-06 and 12-07 came
    right as a script opened a /ws connection, which psud sends the last scope capture (16 MB at 1 M samples):
    a heavy transmit burst. To look at: the receive path under transmit load, what the MAC counts as in-errors.
+   Again 2026-12-10 on Linux 7.3.8 (42c81a9), 3 min 40 s: the first connection to the stream after a start
+   (1.56 MS/s) got less than one message, then no ping and no ARP; psud's stream ended "overrun" after 24 s with
+   21.7 s in socket writes. This time it ended with "the receive DMA had stopped: ring armed again", so the
+   receive side had stood for the whole time with the DMA still busy (the watchdog looks at busy only) and came
+   back when the ring was full. The next two streams (one at 7.35 MS/s for 20 s) ran clean.
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
    from dhb_test's old default. Not inverted, a run's first period at phase 0 drew -50 A (the current reading's

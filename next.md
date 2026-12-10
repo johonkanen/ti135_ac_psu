@@ -196,10 +196,36 @@ link_sync_delay set to 700, "kept registers: link_sync_delay = 700" at the next 
 and forgotten; a value out of range and an unknown name refused. The system page's table not tried in a
 browser.
 
-## Linux 7.3, Buildroot 2026.11, U-Boot 2026.10, OpenSBI 1.7 (branch kernel_update, 2026-12-10): built, NOT installed
+## Linux 7.3, Buildroot 2026.11, U-Boot 2026.10, OpenSBI 1.7 (branch kernel_update, 2026-12-10): Linux installed, the boot code NOT
 
-Everything of the card's Linux build brought to the newest versions that work here. `linux/build.sh` passes and
-makes all images; nothing has run on a card yet (the card was in use for the boot time work).
+Everything of the card's Linux build brought to the newest versions that work here, rebased onto main (8f67431).
+The card runs the bundle of 42c81a9 in slot A since 2026-12-10 (Linux 7.3.8, Buildroot 2026.11's userland, the
+FPGA image it had: 0304ed8a); slot B still holds Linux 6.6.110 (`rauc status mark-active other` and a reboot go
+back to it). The boot code on the card is the old one (U-Boot 2025.01, OpenSBI 1.6): boot_update.bin of this
+branch is built and not installed.
+- The first start with 7.3 on the card found three things, each fixed and installed:
+  - psud did not find its registers: 7.3 names the UIO device psu@e8100000, 6.6 named it psu. The device tree now
+    gives the name (linux,uio-name).
+  - "BUG: scheduling while atomic" from efx_emmc at every start: it slept under its spinlock, which 6.6 without
+    preemption did not notice (patch 0017: delays).
+  - psud could not read where its capture ring lies: the contiguous memory's heap maps its buffer as bare page
+    frames in newer kernels, which /proc/self/pagemap does not show (patch 0018: mapped as pages, as in 6.6).
+    A patch to carry at every kernel update; the other way is psud getting the address without pagemap.
+  While psud was down the panel stood still (psud draws it).
+- Checked on the card with 7.3.8: psud serving 8.3 s after the reset (as before); eth0 1000 Mb/s, transmit
+  checksums and TSO on; the stream at 7.35 MS/s for 20 s, 111 MB/s, every record in place (stream_check.py from
+  Windows); eMMC at HS200, 48 MB written and read back the same; fw_printenv and the flash's 8 partitions;
+  the watchdog daemon running, the LED's GPIO chip there, pstore's earlier starts read, perf stat runs; no BUG or
+  warning in the kernel's messages (one line as before: the SPI's "IRQ index 0 not found").
+- Not checked: a watchdog reset and a panic's messages kept over it, a RAUC install made from 7.3 (the installs
+  were made from the 6.6 slot, to keep it), the supply running (the bridges were off), the pages in a browser,
+  the console.
+- issues.md 13 came once on 7.3 (the first stream connection after the start): see there.
+- main's patch for the PHY's link (0009 there) is 0016 here, for 7.3: its Realtek half is not needed (7.3 makes
+  that soft reset only with realtek,clkout-disable).
+- The PC's clock is stepped every 30 s (WSL), sometimes backwards by a second: three builds stopped on it
+  (a configure's "newly created file is older", OpenSSL's install, the kernel's stamps out of order so that
+  it was patched twice). Running build.sh again goes on; stamps out of order need touching by hand.
 - The kernel from 6.6.110 to 7.3.8. Efinix has patches for 6.6 only: its drivers' files are taken from them
   (`board/tz100_psu/efinix_patches.py`), and the card's patches 0009 .. 0015 put them into 7.3's Kconfig files
   and Makefiles and bring the five that did not compile (Ethernet, UART, SPI, GPIO, eMMC) to 7.3's interfaces;
@@ -225,10 +251,6 @@ makes all images; nothing has run on a card yet (the card was in use for the boo
 - Different in 7.3, to look at on the card: no PREEMPT_NONE any more (now PREEMPT_LAZY: the stream's rate again);
   the contiguous memory's heap is /dev/dma_heap/default_cma_region, not linux,cma (psud takes the one that is not
   "system", so it should find it); Image 12.4 MB (was 10.1).
-- To check after an install: the console and the boot messages, eth0 at 1000 Mb/s with TSO and checksums on, the
-  stream and capture checks, an eMMC write (a second RAUC install), the watchdog (S10watchdog), the SPI flash
-  (fw_printenv, mtd), the LEDs' GPIO, pstore, perf. A kernel that hangs before the watchdog runs needs a power
-  cycle (then the other slot boots after the tries run out).
 - To check after the boot code's install (at the bench, JTAG at hand): OpenSBI's banner 1.7 and U-Boot 2026.10 on
   the console, the saved environment read (fw_printenv in Linux still agrees), both slots boot, a slot
   without tries falls to the other, saveenv, the watchdog's reset from U-Boot, tftpboot (the Ethernet's delays),
