@@ -30,3 +30,15 @@ readings stop. Every second period leaves them running.
   3.6 V low at other duties.
 - vfilt_out sync changes as often with link sync on as off at 0.5 and 0.6. At 0.69 it had readings after both
   edges with link sync on (one edge off): not explained.
+
+## b6a86bf: the primary's every second period, the secondary's every period (`b6a86bf_*.npz`, 1420 = 0x010201)
+
+- Idle: vdc_in sync as before (free running readings go on, vac_in's std 240 -> 40 counts). The secondary's
+  vdc_out sync 0.22 V std, but its free running vfilt_out stops: every period starves the secondary ADC too.
+- The output bridge running: vdc_out sync is wrong. Std 2.6 .. 4.8 V, single readings 118 .. 136 V; at 0.5 the
+  readings alternate 126.2 / 132.6 V; the intervals between readings 6.25, 7.8 and 10.9 us: some conversions are
+  1.56 us late. The DHB controller followed them (its phase 6 .. 16 counts). No trip.
+- The cause, from board_adc: a second-sync request that comes just after the output's conversion started is
+  taken (nothing waits), but the output's frame, the mux's hold and its settling do not fit in the 3 us lead:
+  the link's frame starts late, off its place in the DHB's period, or before the mux has settled (the sync frame
+  does not wait for the settling). vfilt_out sync itself is as before (std 13 .. 19 counts, its own instants).
