@@ -39,6 +39,8 @@ architecture vunit_simulation of board_adc_tb is
     signal wrong_settling  : natural := 0;
     signal settle_ns       : real := 400.0 * 5.0;
     signal sync_request    : boolean := false;
+    signal sync_b_request  : boolean := false;
+    signal b_results       : natural := 0;
 
     function mux_value(p : natural) return natural is
     begin
@@ -57,7 +59,7 @@ begin
     generic map(g_base_address => base)
     port map(clock => clock, bus_in => bus_in, bus_out => bus_out, adc_clock => adc_clock, adc_in => adc_in,
              adc_out => adc_out);
-    adc_in <= (sdo => sdo, sync_request => sync_request);
+    adc_in <= (sdo => sdo, sync_request => sync_request, sync_b_request => sync_b_request);
     latest <= adc_out.latest;  positions <= adc_out.positions;  is_new <= adc_out.is_new;
     mux <= adc_out.mux;  sclk <= adc_out.sclk;  cs_n <= adc_out.cs_n;
 
@@ -83,6 +85,13 @@ begin
         end if;
         if falling_edge(cs_n) and now - mux_switched_at < settle_ns * 1 ns and now > 20 us then
             wrong_settling <= wrong_settling + 1;
+        end if;
+    end process;
+
+    count_b_results : process(clock)
+    begin
+        if rising_edge(clock) and adc_out.sync_b_is_new then
+            b_results <= b_results + 1;
         end if;
     end process;
 
@@ -199,6 +208,80 @@ begin
                 wait for 10 us;
                 bus_read(base + 19, v);
                 check_equal(v, 10, "no sync conversion when disabled");
+
+            elsif run("the_second_sync_gives_way") then
+                wait until is_calibrated for 50 us;
+                wait for 30 us;
+                -- alone: its position (0) converted 3 us after its request
+                for n in 0 to 4 loop
+                    wait for 25 us + n * 313 ns;
+                    wait until rising_edge(clock);
+                    sync_b_request <= true;
+                    started := now;
+                    wait until rising_edge(clock);
+                    sync_b_request <= false;
+                    wait until falling_edge(cs_n) for 5 us;
+                    check(abs(real((now - started) / 1 ns) - 3000.0) < 30.0,
+                          "the second sync's conversion 3 us after its request: " & time'image(now - started));
+                    check_equal(to_integer(unsigned(mux)), 0, "on the second sync's position");
+                    wait until adc_out.sync_b_is_new for 5 us;
+                    check(adc_out.sync_b_is_new, "its result");
+                    wait for 1 ns;
+                    check_equal(to_integer(unsigned(adc_out.sync_b_result)), mux_value(0), "its position's value");
+                end loop;
+                wait for 100 ns;      -- the count a clock after the result
+                check_equal(b_results, 5, "five results");
+                -- the first sync's request 1 us after it: the first's conversion on its instant, the second's dropped
+                wait for 25 us;
+                wait until rising_edge(clock);
+                sync_b_request <= true;
+                wait until rising_edge(clock);
+                sync_b_request <= false;
+                wait for 1 us;
+                wait until rising_edge(clock);
+                sync_request <= true;
+                started := now;
+                wait until rising_edge(clock);
+                sync_request <= false;
+                wait until falling_edge(cs_n) for 5 us;
+                check(abs(real((now - started) / 1 ns) - 3000.0) < 30.0,
+                      "the first sync's conversion 3 us after its request, a second one waiting: " & time'image(now - started));
+                check_equal(to_integer(unsigned(mux)), 2, "on the first sync's position");
+                wait for 10 us;
+                check_equal(b_results, 5, "the second sync's request dropped");
+                -- the second's request 1 us after the first's: dropped, the first's on its instant
+                wait for 25 us;
+                wait until rising_edge(clock);
+                sync_request <= true;
+                started := now;
+                wait until rising_edge(clock);
+                sync_request <= false;
+                wait for 1 us;
+                wait until rising_edge(clock);
+                sync_b_request <= true;
+                wait until rising_edge(clock);
+                sync_b_request <= false;
+                wait until falling_edge(cs_n) for 5 us;
+                check(abs(real((now - started) / 1 ns) - 3000.0) < 30.0,
+                      "the first sync's conversion on its instant: " & time'image(now - started));
+                check_equal(to_integer(unsigned(mux)), 2, "on the first sync's position");
+                wait for 10 us;
+                check_equal(b_results, 5, "the second sync's request dropped again");
+                bus_read(base + 19, v);
+                check_equal(v, 2, "the first sync's two conversions");
+                -- and after the first's conversion the second converts again
+                wait until rising_edge(clock);
+                sync_b_request <= true;
+                wait until rising_edge(clock);
+                sync_b_request <= false;
+                wait for 10 us;
+                check_equal(b_results, 6, "the second sync converts after it");
+                check_equal(wrong_settling, 0, "conversions before the mux settled");
+                check_equal(wrong_hold, 0, "mux switched within 100 ns of the sample");
+                for p in 0 to 7 loop
+                    bus_read(base + 8 + p, w);
+                    check_equal(w, mux_value(p), "position " & integer'image(p) & " still right");
+                end loop;
 
             elsif run("single_position_back_to_back") then
                 bus_write(base + 0, 16#0801#);           -- position 3 only

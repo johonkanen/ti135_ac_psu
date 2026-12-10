@@ -10,10 +10,11 @@ package board_adc_pkg is
     type board_adc_in_record is record
         sdo          : std_logic;   -- the ADC's data
         sync_request : boolean;     -- a clock's pulse: convert the sync position the lead time later
+        sync_b_request : boolean;   -- the same for the second sync position; it gives way to sync_request
     end record;
 
     constant board_adc_in_init : board_adc_in_record :=
-        (sdo => '0', sync_request => false);
+        (sdo => '0', sync_request => false, sync_b_request => false);
 
     type board_adc_out_record is record
         latest       : unsigned(13 downto 0);   -- the latest conversion
@@ -25,6 +26,8 @@ package board_adc_pkg is
         new_position : natural range 0 to 7;   -- the position is_new is for
         sync_result  : scope_sample;           -- the sync position's conversion at the latest sync request
         sync_is_new  : boolean;                -- a clock's pulse
+        sync_b_result : scope_sample;          -- the second sync position's conversion
+        sync_b_is_new : boolean;               -- a clock's pulse
     end record;
 
 end package board_adc_pkg;

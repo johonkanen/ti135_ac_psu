@@ -49,7 +49,11 @@ architecture rtl of ad_subsystem is
     signal sec_result, pri_result : unsigned(13 downto 0);
     signal sec_pos, pri_pos       : scope_sample_array(0 to 7);
     signal sdm_res, sdm_mean      : scope_sample_array(0 to 2);
-    signal sec_request            : boolean;
+    -- the DC links' readings for the scaler from link_sync's conversions while they come (the last one within
+    -- link_recent_clocks: 100 us; none come while the DHB does not switch, then the free running positions')
+    constant link_recent_clocks   : natural := 12500;
+    signal pri_link_age, sec_link_age : natural range 0 to link_recent_clocks := link_recent_clocks;
+    signal pri_link_used, sec_link_used : boolean := false;
     signal sec_sync_raw           : scope_sample;
     signal sec_sync               : scope_sample := (others => '0');   -- less its edge's offset
     signal sec_sync_raw_new       : boolean;
@@ -93,11 +97,11 @@ begin
     scope <= (sec_latest => sec_latest, sec_positions => sec_positions, pri_latest => pri_latest,
               pri_positions => pri_positions, sdm_results => sdm_results, sdm_stream => sdm_strm, sdm_means => sdm_means,
               sdm_sampled => sdm_sampled, sdm_raw_bits => sdm_raw_bits, sdm_midpoint => sdm_midpoint,
-              sec_sync => sec_sync, sdm_mids => sdm_mid_samples, pri_sync => pri_adc_out.sync_result);
+              sec_sync => sec_sync, sdm_mids => sdm_mid_samples, pri_sync => pri_adc_out.sync_result,
+              sec_link_sync => sec_adc_out.sync_b_result);
 
-    -- the secondary's sync conversions: the output bridge's, or (a prototype, the output off) link_sync's
-    sec_request <= sync.link_request when sync.link_to_secondary else sync.adc_request;
-    sec_adc_in <= (sdo => pins_in.sec_sdo, sync_request => sec_request);
+    -- the secondary's sync conversions: the output bridge's (vfilt_out), and giving way to them link_sync's (vdc_out)
+    sec_adc_in <= (sdo => pins_in.sec_sdo, sync_request => sync.adc_request, sync_b_request => sync.link_request);
     u_sec_adc : entity work.board_adc
     generic map(g_base_address => g_sec_address)
     port map(
@@ -116,7 +120,7 @@ begin
     sec_cs_n <= sec_adc_out.cs_n;
     sec_new_position <= sec_adc_out.new_position;
 
-    pri_adc_in <= (sdo => pins_in.pri_sdo, sync_request => sync.link_request);
+    pri_adc_in <= (sdo => pins_in.pri_sdo, sync_request => sync.link_request, sync_b_request => false);
     u_pri_adc : entity work.board_adc
     generic map(g_base_address => g_pri_address, g_sample_delay => 5, g_sync_position => 1)   -- sync: vdc_in
     port map(
@@ -158,8 +162,8 @@ begin
         variable corrected : signed(17 downto 0);
     begin
         if rising_edge(clock) then
-            if sec_request then
-                if sync.link_to_secondary or not sync.adc_after_edge then
+            if sync.adc_request then
+                if not sync.adc_after_edge then
                     sync_offset <= (others => '0');
                 elsif sync.adc_after_rising then
                     sync_offset <= sync.sync_offset_rising;
@@ -209,11 +213,44 @@ begin
     -- the values_out for the scaler: the ADC counts as they are (unsigned 0..16383), the
     -- sigma-delta results sign extended; a strobe for the position a result is new for, all
     -- three sigma-delta channels at once
+    -- vdc_out (sec position 0) and vdc_in (pri position 1) from link_sync's conversions while those are used
+    link_readings : process(clock)
+    begin
+        if rising_edge(clock) then
+            if sec_adc_out.sync_b_is_new then
+                sec_link_age <= 0;
+            elsif sec_link_age < link_recent_clocks then
+                sec_link_age <= sec_link_age + 1;
+            end if;
+            if pri_adc_out.sync_is_new then
+                pri_link_age <= 0;
+            elsif pri_link_age < link_recent_clocks then
+                pri_link_age <= pri_link_age + 1;
+            end if;
+            sec_link_used <= sync.link_enabled and sec_link_age < link_recent_clocks;
+            pri_link_used <= sync.link_enabled and pri_link_age < link_recent_clocks;
+        end if;
+    end process;
+
     measurement_channels : for p in 0 to 7 generate
-        measurements.values(p)     <= resize(signed('0' & sec_pos(p)), 32);
-        measurements.values(8 + p) <= resize(signed('0' & pri_pos(p)), 32);
-        measurements.ready(p)     <= '1' when sec_new and sec_new_position = p else '0';
-        measurements.ready(8 + p) <= '1' when pri_new and pri_new_position = p else '0';
+        sec_channel : if p = 0 generate
+            measurements.values(p) <= resize(signed('0' & sec_adc_out.sync_b_result), 32) when sec_link_used
+                                      else resize(signed('0' & sec_pos(p)), 32);
+            measurements.ready(p)  <= '1' when (sec_link_used and sec_adc_out.sync_b_is_new)
+                                               or (not sec_link_used and sec_new and sec_new_position = p) else '0';
+        else generate
+            measurements.values(p) <= resize(signed('0' & sec_pos(p)), 32);
+            measurements.ready(p)  <= '1' when sec_new and sec_new_position = p else '0';
+        end generate;
+        pri_channel : if p = 1 generate
+            measurements.values(8 + p) <= resize(signed('0' & pri_adc_out.sync_result), 32) when pri_link_used
+                                          else resize(signed('0' & pri_pos(p)), 32);
+            measurements.ready(8 + p)  <= '1' when (pri_link_used and pri_adc_out.sync_is_new)
+                                                   or (not pri_link_used and pri_new and pri_new_position = p) else '0';
+        else generate
+            measurements.values(8 + p) <= resize(signed('0' & pri_pos(p)), 32);
+            measurements.ready(8 + p)  <= '1' when pri_new and pri_new_position = p else '0';
+        end generate;
     end generate;
     sdm_channels : for c in 0 to 2 generate
         measurements.values(16 + c)       <= resize(signed(sdm_res(c)), 32);

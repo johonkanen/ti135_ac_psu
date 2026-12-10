@@ -8,7 +8,7 @@ library vunit_lib;
     context vunit_lib.vunit_context;
 
 -- link_sync against a gate of 833 clocks a period: no requests while off; on, a request the delay (and the
--- registers' two clocks) after every second rise; every period with n 1; the count; bit 1 out.
+-- registers' two clocks) after every second rise; every period with n 1; the count; enabled out.
 entity link_sync_tb is
   generic (runner_cfg : string);
 end;
@@ -19,7 +19,7 @@ architecture vunit_simulation of link_sync_tb is
     signal clock : std_logic := '0';
     signal bus_in, bus_out : fpga_interconnect_record := init_fpga_interconnect;
     signal gate : std_logic := '0';
-    signal request, to_secondary : boolean;
+    signal request, enabled : boolean;
     signal clocks : natural := 0;
     signal rise_at, request_at, requests_seen, rises_seen : natural := 0;
 begin
@@ -27,7 +27,7 @@ begin
 
     dut : entity work.link_sync
     generic map(g_base_address => base)
-    port map(clock, bus_in, bus_out, gate, request, to_secondary);
+    port map(clock, bus_in, bus_out, gate, request, enabled);
 
     model : process(clock)
     begin
@@ -59,13 +59,13 @@ begin
             if run("requests_at_the_delay_every_nth_period") then
                 wait for 20 * period * 8 ns;
                 check_equal(requests_seen, 0, "off: no requests");
-                check(not to_secondary, "bit 1 low");
+                check(not enabled, "not enabled");
                 bus_write(base + 1, 100);
-                bus_write(base, 16#0203#);        -- on, the secondary too, every second period
+                bus_write(base, 16#0201#);        -- on, every second period
                 wait for 5 * period * 8 ns;
                 n0 := requests_seen; r0 := rises_seen;
                 wait for 40 * period * 8 ns;
-                check(to_secondary, "bit 1 out");
+                check(enabled, "enabled out");
                 check_equal(requests_seen - n0, 20, "a request every second period");
                 -- the request's pulse is seen a clock after it is made: the gate registered once, the delay, the pulse
                 wait until rising_edge(clock) and request;

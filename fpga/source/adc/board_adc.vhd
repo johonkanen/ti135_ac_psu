@@ -30,6 +30,12 @@ library ieee;
 -- positions' results; a request without the sync enabled, or while the ADC is stopped, does
 -- nothing.
 --
+-- A second sync request, sync_b_request, converts a second position the same way (the same lead; its result
+-- sync_b_result with sync_b_is_new) and gives way to the first: it is dropped when a request is already
+-- waiting for its instant, and a sync_request that comes while it waits takes its place. So sync_request's
+-- conversions are on their instants whatever sync_b_request does (the output voltage after the output
+-- bridge's edges; the second for a DC link at a set place of the DHB's period, link_sync).
+--
 -- register map, offsets from g_base_address, times in adc_clock clocks
 --   0  RW control: bit0 run, bits 15:8 enabled mux positions
 --      W: bit1 recalibrate the ADC offset
@@ -49,7 +55,8 @@ library ieee;
 --   8..15  R  latest result of mux position 0..7
 --   16 RW hold clocks: the mux switches this long after CS falls, 20 (100 ns) by default
 --   17 RW sync: bit0 enable (1), bits 10:8 the sync position (g_sync_position), bits 31:16 the
---      lead, clocks from the request to the conversion (600: 3 us)
+--      lead, clocks from the request to the conversion (600: 3 us); bit1 the second sync's enable (1),
+--      bits 14:12 its position (g_sync_b_position)
 --   18 R  the latest sync conversion (as the positions' results)
 --   19 R  sync conversions
 entity board_adc is
@@ -58,7 +65,9 @@ entity board_adc is
         -- power-up sample delay (register 6): 1 for board_test's ADC, measured on the board
         g_sample_delay : natural range 0 to 31 := 1;
         -- the mux position converted on sync_request (register 17)
-        g_sync_position : natural range 0 to 7 := 2
+        g_sync_position : natural range 0 to 7 := 2;
+        -- the mux position converted on sync_b_request
+        g_sync_b_position : natural range 0 to 7 := 0
     );
     port(
         clock        : in std_logic;
@@ -88,10 +97,12 @@ architecture rtl of board_adc is
     signal cs_high_r    : std_logic_vector(31 downto 0) := to_slv(8);     -- 400 ns frames
     signal delay_r      : std_logic_vector(31 downto 0) := to_slv(g_sample_delay);
     signal hold_r       : std_logic_vector(31 downto 0) := to_slv(20);    -- 100 ns
-    signal sync_r       : std_logic_vector(31 downto 0) := to_slv(600 * 65536 + g_sync_position * 256 + 1);
+    signal sync_r       : std_logic_vector(31 downto 0) := to_slv(600 * 65536 + g_sync_b_position * 4096 + g_sync_position * 256 + 3);
     signal sync_result_r     : scope_sample := (others => '0');
     signal sync_conversions  : unsigned(31 downto 0) := (others => '0');
     signal sync_toggle  : std_logic := '0';
+    signal sync_b_toggle : std_logic := '0';
+    signal sync_b_result_r : scope_sample := (others => '0');
     signal conversions  : unsigned(31 downto 0) := (others => '0');
     signal leading_errors, trailing_errors : unsigned(15 downto 0) := (others => '0');
     signal status       : std_logic_vector(31 downto 0);
@@ -105,7 +116,7 @@ architecture rtl of board_adc is
     signal last_position : natural range 0 to 7 := 0;
 
     -- result FIFO: sync, trailing error, leading error, position, value
-    constant fifo_width : natural := 20;
+    constant fifo_width : natural := 21;
     signal fifo_write, fifo_read : boolean := false;
     signal fifo_full, fifo_empty : boolean;
     signal fifo_in, fifo_out : std_logic_vector(fifo_width-1 downto 0) := (others => '0');
@@ -143,6 +154,12 @@ architecture rtl of board_adc is
     signal sync_enable       : boolean := true;
     signal sync_position     : natural range 0 to 7 := g_sync_position;
     signal sync_lead         : natural range 0 to 2**16-1 := 600;
+    signal sync_b_sync       : std_logic_vector(2 downto 0) := "000";
+    signal sync_b_enable     : boolean := true;
+    signal sync_b_position   : natural range 0 to 7 := g_sync_b_position;
+    signal armed_position    : natural range 0 to 7 := g_sync_position;   -- the waiting request's
+    signal armed_is_b        : boolean := false;
+    signal start_is_b, frame_is_b, sampled_is_b : boolean := false;
     signal sync_armed        : boolean := false;            -- a request: waiting for its instant
     signal sync_wait         : natural range 0 to 2**16-1 := 0;
     signal start_is_sync     : boolean := false;            -- the frame started is the sync one
@@ -150,7 +167,7 @@ architecture rtl of board_adc is
     signal sampled_is_sync   : boolean := false;
 
     attribute async_reg : boolean;
-    attribute async_reg of toggle_sync, calibrate_sync, calibrated_sync, sync_sync : signal is true;
+    attribute async_reg of toggle_sync, calibrate_sync, calibrated_sync, sync_sync, sync_b_sync : signal is true;
 
     function next_enabled(mask : std_logic_vector(7 downto 0); current : natural) return natural is
         variable p : natural range 0 to 7;
@@ -189,6 +206,7 @@ begin
     adc_out.latest    <= latest_r;
     adc_out.mux       <= std_logic_vector(to_unsigned(position, 3));
     adc_out.sync_result <= sync_result_r;
+    adc_out.sync_b_result <= sync_b_result_r;
 
 ------------------------------------------------------------------------
     registers : process(clock)
@@ -226,6 +244,9 @@ begin
             if adc_in.sync_request then
                 sync_toggle <= not sync_toggle;
             end if;
+            if adc_in.sync_b_request then
+                sync_b_toggle <= not sync_b_toggle;
+            end if;
             if write_is_requested_to_address(bus_in, g_base_address) and get_slv_data(bus_in)(1) = '1' then
                 calibrate_toggle <= not calibrate_toggle;
             end if;
@@ -236,7 +257,12 @@ begin
             fifo_valid(0) <= fifo_read and not fifo_empty;
             adc_out.is_new <= false;
             adc_out.sync_is_new <= false;
-            if fifo_valid(0) and fifo_out(19) = '1' then
+            adc_out.sync_b_is_new <= false;
+            if fifo_valid(0) and fifo_out(19) = '1' and fifo_out(20) = '1' then
+                -- the second sync conversion
+                sync_b_result_r       <= "00" & fifo_out(13 downto 0);
+                adc_out.sync_b_is_new <= true;
+            elsif fifo_valid(0) and fifo_out(19) = '1' then
                 -- the sync conversion: apart from the positions' results
                 sync_result_r       <= "00" & fifo_out(13 downto 0);
                 adc_out.sync_is_new <= true;
@@ -312,12 +338,28 @@ begin
                 sync_enable   <= sync_r(0) = '1';
                 sync_position <= to_integer(unsigned(sync_r(10 downto 8)));
                 sync_lead     <= to_integer(unsigned(sync_r(31 downto 16)));
+                sync_b_enable   <= sync_r(1) = '1';
+                sync_b_position <= to_integer(unsigned(sync_r(14 downto 12)));
             end if;
 
             -- a sync request: its conversion lead clocks from now (the crossing's clocks counted in)
-            sync_sync <= sync_sync(1 downto 0) & sync_toggle;
+            sync_sync   <= sync_sync(1 downto 0) & sync_toggle;
+            sync_b_sync <= sync_b_sync(1 downto 0) & sync_b_toggle;
             if sync_sync(2) /= sync_sync(1) and sync_enable then
-                sync_armed <= true;
+                -- the first sync's: also in place of a second one that waits
+                sync_armed     <= true;
+                armed_position <= sync_position;
+                armed_is_b     <= false;
+                if sync_lead > 3 then
+                    sync_wait <= sync_lead - 3;
+                else
+                    sync_wait <= 0;
+                end if;
+            elsif sync_b_sync(2) /= sync_b_sync(1) and sync_b_enable and not sync_armed then
+                -- the second sync's: only when none waits
+                sync_armed     <= true;
+                armed_position <= sync_b_position;
+                armed_is_b     <= true;
                 if sync_lead > 3 then
                     sync_wait <= sync_lead - 3;
                 else
@@ -344,12 +386,13 @@ begin
                 -- no other frame until the sync one: the running frame ends, the mux goes to the sync
                 -- position and settles, the frame starts on the instant
                 if adc_is_ready and not start and not switch_pending then
-                    if position /= sync_position then
-                        position     <= sync_position;
+                    if position /= armed_position then
+                        position     <= armed_position;
                         settle_count <= 0;
                     elsif sync_wait = 0 then
                         start         <= true;
                         start_is_sync <= true;
+                        start_is_b    <= armed_is_b;
                         sync_armed    <= false;
                     end if;
                 end if;
@@ -368,7 +411,9 @@ begin
                 frame_position   <= position;
                 frame_has_sample <= true;
                 frame_is_sync    <= start_is_sync;
+                frame_is_b       <= start_is_b;
                 start_is_sync    <= false;
+                start_is_b       <= false;
                 hold_count       <= 0;
                 switch_pending   <= next_enabled(mask, position) /= position;
             elsif switch_pending then
@@ -384,15 +429,17 @@ begin
             if result_is_new then
                 -- this frame read out the sample of the previous frame
                 if sample_is_pending then
-                    fifo_in    <= to_std(sampled_is_sync) & to_std(trailing_error) & to_std(leading_error)
+                    fifo_in    <= to_std(sampled_is_b) & to_std(sampled_is_sync) & to_std(trailing_error) & to_std(leading_error)
                                   & std_logic_vector(to_unsigned(sampled_position, 3)) & std_logic_vector(result);
                     fifo_write <= true;
                 end if;
                 sampled_position  <= frame_position;
                 sampled_is_sync   <= frame_is_sync;
+                sampled_is_b      <= frame_is_b;
                 sample_is_pending <= frame_has_sample and run;
                 frame_has_sample  <= false;
                 frame_is_sync     <= false;
+                frame_is_b        <= false;
             end if;
         end if;
     end process;

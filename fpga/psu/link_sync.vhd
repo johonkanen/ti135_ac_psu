@@ -4,27 +4,28 @@ library ieee;
 
     use work.fpga_interconnect_pkg.all;
 
--- The DC links' readings taken synchronously to the DHB (a prototype, off by default): a request for a board
--- ADC's synchronous conversion a set delay after the rise of the DHB primary's high side gate, every n-th
--- period. The muxed ADCs otherwise run free of the DHB (about 107,000 readings a second a position), so a
--- link's reading falls anywhere in the DHB's period: on the bench (2026-12-08, idle at 130 V) the primary
--- link's single readings scatter 1.2 V, 0.3 V taken at the quietest phase and 3.3 V on an edge. board_adc
--- converts its sync position lead clocks (3 us) after the request: the reading's place in the DHB's period is
--- the delay plus the lead, modulo the period (160 kHz: 781.25 clocks of 125 MHz).
+-- The DC links' readings taken synchronously to the DHB (off by default): a request for the board ADCs'
+-- synchronous conversions a set delay after the rise of the DHB primary's high side gate, every n-th period.
+-- The muxed ADCs otherwise run free of the DHB, or follow the output bridge's sync requests, so a link's
+-- reading falls anywhere in the DHB's period, or at a place that moves with the output's duty: on the bench
+-- (2026-12-08 and 12-10, idle at 130 V) a link's single readings scatter 1.2 V taken anywhere and 0.2 .. 0.3 V
+-- at one place, and the reading is right on the plateaus between the DHB's edges and up to 2 V off at them.
+-- board_adc converts lead clocks (3 us) after the request: the reading's place in the DHB's period is the
+-- delay plus the lead, modulo the period (160 kHz: 781.25 clocks of 125 MHz).
 --
--- The request goes to the primary ADC (its sync position vdc_in) and, with bit 1, to the secondary ADC in
--- place of the output bridge's requests (for the prototype, the output bridge off: its sync position set to
--- vdc_out by its register 17; the result is then in "vfilt_out sync").
+-- The request goes to the primary ADC's sync (its position vdc_in) and to the secondary ADC's second sync
+-- (its position vdc_out), which gives way to the output bridge's requests there (board_adc). ad_subsystem
+-- hands the scaler these readings in place of the free running ones while enabled is high and they come.
 --
 -- register map, offsets from g_base_address
---   0  RW bit0 enable (0), bit1 the secondary ADC's sync requests from here too (0),
---         bits 15:8 every n-th period, 1..255 (2: 80,000 a second)
---   1  RW the delay from the gate's rise to the request, clocks, 0..4095 (0)
+--   0  RW bit0 enable (0), bits 15:8 every n-th period, 1..255 (1: 160,000 requests a second)
+--   1  RW the delay from the gate's rise to the request, clocks, 0..4095 (719: the reading 2.5 us after the
+--         gate's rise, between the places 2.0 and 3.0 us found right on the bench)
 --   2  R  requests made
 --
 --   in   gate        - the DHB primary's high side gate, in clock's domain (dhb_driver's probe)
 --   out  request     - a clock's pulse
---   out  to_secondary - bit 1
+--   out  enabled     - bit 0
 entity link_sync is
     generic(
         g_base_address : natural := 1420
@@ -35,14 +36,14 @@ entity link_sync is
         bus_out      : out fpga_interconnect_record;
         gate         : in std_logic;
         request      : out boolean;
-        to_secondary : out boolean
+        enabled      : out boolean
     );
 end entity link_sync;
 
 architecture rtl of link_sync is
 
-    signal control_r : std_logic_vector(31 downto 0) := x"00000200";
-    signal delay_r   : std_logic_vector(31 downto 0) := (others => '0');
+    signal control_r : std_logic_vector(31 downto 0) := x"00000100";
+    signal delay_r   : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(719, 32));
     signal requests  : unsigned(31 downto 0) := (others => '0');
     signal gate_before : std_logic := '0';
     signal periods   : natural range 0 to 255 := 0;
@@ -53,7 +54,7 @@ architecture rtl of link_sync is
 begin
 
     request      <= request_r;
-    to_secondary <= control_r(1) = '1';
+    enabled      <= control_r(0) = '1';
 
     process(clock)
         variable every : natural range 0 to 255;

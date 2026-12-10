@@ -44,7 +44,7 @@ architecture rtl of scope_subsystem is
     constant ring_base  : natural := work.fpga_registers_pkg.scope_ring_registers.base;
 
     -- probes: add a signal with a line below and its entry in probe_table
-    constant probe_count : natural := 34;
+    constant probe_count : natural := 35;
     signal probes        : scope_sample_array(0 to probe_count-1) := (others => (others => '0'));
     -- names: 16 characters at most
     constant probe_table : probe_table_array(0 to probe_count-1) := (
@@ -81,7 +81,8 @@ architecture rtl of scope_subsystem is
         30 => probe_entry("sdm iac_in mid", signed_probe),
         31 => probe_entry("sdm iac_out mid", signed_probe),
         32 => probe_entry("sdm i_dab mid", signed_probe),
-        33 => probe_entry("vdc_in sync", unsigned_probe));
+        33 => probe_entry("vdc_in sync", unsigned_probe),
+        34 => probe_entry("vdc_out sync", unsigned_probe));
     signal counter       : unsigned(31 downto 0) := (others => '0');
 
     signal capture_reset, capture_write, capture_flush : boolean;
@@ -131,6 +132,7 @@ begin
     probes(25) <= sources.input_probe;
     probes(26 to 28) <= sources.adc.sdm_stream;  -- the sigma-delta channels' filtered values at every bit, 20 MS/s
     probes(29) <= sources.adc.sec_sync;          -- vfilt_out converted 8 us after the output bridge's edge
+    probes(34) <= sources.adc.sec_link_sync;     -- vdc_out the same way (the secondary ADC's second sync)
     probes(33) <= sources.adc.pri_sync;          -- vdc_in converted at a set place of the DHB's period (link_sync)
     probes(30 to 32) <= sources.adc.sdm_mids;    -- the filtered currents at the middle of its period's longer part      -- lane 0 running, 1 the switch on, 2 stopped at the overvoltage
 

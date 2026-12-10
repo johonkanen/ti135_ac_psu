@@ -89,7 +89,7 @@ begin
 
         -- the scope (600): 8 generator sources and 33 probes, 8 channels
         read_register(608, value);
-        check_equal(value / 2**24, 42, "scope sources");
+        check_equal(value / 2**24, 43, "scope sources");
         check_equal((value / 2**16) mod 256, 8, "scope channels");
 
         -- the version register (1335): the build's hash, here the testbench's build_info_pkg

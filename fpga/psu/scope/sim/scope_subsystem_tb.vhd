@@ -66,7 +66,7 @@ begin
                         pri_positions => (others => x"0043"), sdm_results => (others => x"ff44"), sdm_stream => (others => x"ff48"),
                         sdm_means => (others => x"ff40"), sdm_sampled => (others => x"ff3c"),
                         sdm_raw_bits => x"0000", sdm_midpoint => x"0044", sec_sync => x"0046",
-                        sdm_mids => (others => x"0047"), pri_sync => x"0049"),
+                        sdm_mids => (others => x"0047"), pri_sync => x"0049", sec_link_sync => x"004a"),
                 observer_probes => (others => x"0011"), control_probes => (others => x"0022"),
                 dhb_probe => x"0001", output_probe => x"0001", input_probe => x"0001");
 
@@ -239,7 +239,7 @@ begin
         read_register(scope + 8, value);
         check_equal(to_integer(value(15 downto 0)), 4096, "depth");
         check_equal(to_integer(value(23 downto 16)), 8, "channels");
-        check_equal(to_integer(value(31 downto 24)), 42, "sources");
+        check_equal(to_integer(value(31 downto 24)), 43, "sources");
 
         write_register(scope + 1, 3);
         read_register(scope + 1, value);

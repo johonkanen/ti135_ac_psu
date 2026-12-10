@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 use crate::fpga::{self, Fpga};
 
 /// (source, unit, zero, per_unit)
-const DEFAULTS: [(&str, &str, f64, f64); 28] = [
+const DEFAULTS: [(&str, &str, f64, f64); 29] = [
     ("pri 0 vac_in", "V", 8137.909, 16.763636),
     ("pri 1 vdc_in", "V", -15.197, 16.857480),
     // the secondary DC link: the same divider and scaling as the primary's
@@ -29,7 +29,8 @@ const DEFAULTS: [(&str, &str, f64, f64); 28] = [
     ("sec 2 vfilt_out", "V", 8153.273, -16.327273),
     // the same converted 8 us after the output bridge's edge (board_adc's sync conversion): no switching noise
     ("vfilt_out sync", "V", 8153.273, -16.327273),
-    ("vdc_in sync", "V", -15.197, 16.857480), // link_sync's (a prototype): vdc_in at a set place of the DHB's period
+    ("vdc_in sync", "V", -15.197, 16.857480), // link_sync's: vdc_in at a set place of the DHB's period
+    ("vdc_out sync", "V", -15.197, 16.857480), // and vdc_out
     // the currents: ADuM7702 isolated sigma-delta modulators (+-64 mV full scale, +-32768 out of sdm_adc) across
     // 0.5 mOhm shunts (the schematic says 2 mOhm, but the output bridge's ripple and LC ringing measured 4x the
     // current that gives): 32768 * 0.0005 / 0.064 counts per A, +-128 A at full scale. The zeros are the offsets
