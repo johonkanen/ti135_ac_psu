@@ -17,6 +17,10 @@ install -D -m 0644 "$BINARIES_DIR/Image" "$TARGET_DIR/boot/Image"
 install -D -m 0644 "$BINARIES_DIR/linux.dtb" "$TARGET_DIR/boot/linux.dtb"
 install -D -m 0644 "$BOARD_DIR/rauc/keyring.pem" "$TARGET_DIR/etc/rauc/keyring.pem"
 
+# Start scripts under their earlier names stay in a build tree that was not cleaned (the overlay only adds):
+# S90psud started a second psud, which failed on the capture ring's memory.
+rm -f "$TARGET_DIR/etc/init.d/S90psud" "$TARGET_DIR/etc/init.d/S02bootlog"
+
 FPGA="$REPO/fpga/tz100_soc/images/application_update.bin"
 rm -rf "$TARGET_DIR/usr/share/psud/fpga"
 if [ -f "$FPGA" ]; then
