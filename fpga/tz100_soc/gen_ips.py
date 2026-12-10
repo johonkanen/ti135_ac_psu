@@ -118,7 +118,10 @@ for name, config in ips.items():
         errors = results.error_tuple_msg[1] if hasattr(results, "error_tuple_msg") else results
         sys.exit(f"{name}: validation failed: {errors}")
     # the generator's failures are not reported (only in ipm/log/efxIP.log): the IP's file must be new
+    # (gTSE's is SystemVerilog: a tree without the IPs stopped here until 2026-12-10)
     generated = here / "ip" / name / f"{name}.v"
+    if not generated.exists() and name == "gTSE":
+        generated = generated.with_suffix(".sv")
     before = generated.stat().st_mtime_ns if generated.exists() else 0
     design.generate_ip(name)
     if not generated.exists() or generated.stat().st_mtime_ns == before:
