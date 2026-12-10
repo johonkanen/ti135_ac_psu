@@ -342,11 +342,15 @@ impl BootInfo {
         Some(BootInfo { slot_b: word(record, 8) == 1, crc32: word(record, 24) })
     }
 
-    /// the card's: read from the memory (/dev/mem; the page is outside what Linux uses)
+    /// the card's: from the memory, the page mapped through /dev/mem (it is outside what Linux uses, and not in
+    /// the kernel's own mapping: a read of /dev/mem there fails with "bad address", seen on the card 2026-12-10)
     pub fn read_card() -> Option<BootInfo> {
-        let mut record = [0u8; 28];
-        File::open("/dev/mem").and_then(|f| f.read_exact_at(&mut record, BOOT_INFO_MEMORY)).ok()?;
-        BootInfo::parse(&record)
+        let memory = File::open("/dev/mem").ok()?;
+        // SAFETY: a page of the memory nothing else writes after the boot loader, mapped read only
+        let page = unsafe { memmap2::MmapOptions::new().offset(BOOT_INFO_MEMORY).len(4096).map(&memory) }
+            .map_err(|e| eprintln!("psud: the boot loader's record: {e}"))
+            .ok()?;
+        BootInfo::parse(&page[..28])
     }
 }
 
