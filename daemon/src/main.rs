@@ -121,9 +121,33 @@ fn transmit_checksums(bus: &dyn RegisterBus) {
     }
 }
 
+/// Seconds since the SoC's reset: the processor's timer (200 MHz, the device tree's timebase-frequency), which
+/// starts with the SoC, so the boot loader's, OpenSBI's and U-Boot's time is in it. None off the card.
+fn seconds_since_reset() -> Option<f64> {
+    #[cfg(target_arch = "riscv32")]
+    {
+        let ticks = loop {
+            let (high, low, again): (u32, u32, u32);
+            // SAFETY: reads the time CSR, which Linux lets programs read (its vDSO's clock does)
+            unsafe { std::arch::asm!("rdtimeh {0}", "rdtime {1}", "rdtimeh {2}", out(reg) high, out(reg) low, out(reg) again) };
+            if high == again {
+                break (high as u64) << 32 | low as u64;
+            }
+        };
+        let hz = std::fs::read("/proc/device-tree/cpus/timebase-frequency").ok()?;
+        let hz = u32::from_be_bytes(hz.get(..4)?.try_into().ok()?);
+        (hz > 0).then(|| ticks as f64 / hz as f64)
+    }
+    #[cfg(not(target_arch = "riscv32"))]
+    None
+}
+
 #[tokio::main]
 async fn main() {
     let o = options();
+    if let Some(s) = seconds_since_reset() {
+        eprintln!("psud: started {s:.2} s after the SoC's reset");
+    }
     let (bus, capture): (Arc<dyn RegisterBus>, Box<dyn Capture>) = if o.sim {
         (Arc::new(SimBus::default()), Box::new(SimCapture::default()))
     } else {
@@ -187,6 +211,9 @@ async fn main() {
     });
     eprintln!("psud: {} on http://{}/, the stream on {}, pages from {}", if o.sim { "simulated card" } else { "card" },
               o.http, o.stream, o.web_dir.display());
+    if let Some(s) = seconds_since_reset() {
+        eprintln!("psud: serving {s:.2} s after the SoC's reset");
+    }
     tokio::select! {
         r = axum::serve(http, web) => eprintln!("psud: the web server ended: {r:?}"),
         r = stream::serve(stream, scope, log) => eprintln!("psud: the stream server ended: {r:?}"),

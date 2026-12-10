@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 
 use crate::scope::Scope;
 
-/// the logs kept over starts (the root filesystem's S02bootlog, S90psud)
+/// the logs kept over starts (the root filesystem's S02bootlog, S03psud)
 const LOGS: &str = "/data/log";
 const LOG_LINES: usize = 200;
 /// of the starts kept, the newest ones shown with the end of what the kernel said

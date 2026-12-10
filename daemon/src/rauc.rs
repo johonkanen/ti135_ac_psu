@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+const BOOT_ENVIRONMENT: &str = "/usr/sbin/tz100-bootenv";
 const SYSTEM_CONF: &str = "/etc/rauc/system.conf";
 /// an uploaded bundle, on the data partition (4 GiB), deleted after its install
 pub const BUNDLE_PATH: &str = "/data/update.raucb";
@@ -41,6 +42,22 @@ fn rauc(args: &[&str]) -> Result<String, String> {
     let text = format!("{stdout}{}", String::from_utf8_lossy(&out.stderr));
     let tail: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
     Err(tail[tail.len().saturating_sub(3)..].join(" / "))
+}
+
+/// U-Boot's boot scripts as this Linux brings them (post-build.sh, from u-boot/tz100_env.txt), set in the stored
+/// environment where they differ: a card's environment is otherwise the one of its first installation. Only
+/// from a slot marked good; nothing stands behind the environment but its redundant copy.
+fn boot_environment() {
+    match Command::new(BOOT_ENVIRONMENT).output() {
+        Ok(out) => {
+            let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            for line in text.lines().filter(|l| !l.trim().is_empty()) {
+                eprintln!("psud: {line}");
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => eprintln!("psud: {BOOT_ENVIRONMENT}: {e}"),
+    }
 }
 
 impl Rauc {
@@ -87,7 +104,10 @@ impl Rauc {
 
     fn mark_good(&self) {
         match rauc(&["status", "mark-good"]) {
-            Ok(_) => eprintln!("psud: RAUC: the booted slot is marked good"),
+            Ok(_) => {
+                eprintln!("psud: RAUC: the booted slot is marked good");
+                boot_environment();
+            }
             Err(e) => eprintln!("psud: RAUC: marking the booted slot good failed: {e}"),
         }
     }

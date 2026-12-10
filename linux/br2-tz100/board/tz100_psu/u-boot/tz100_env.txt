@@ -7,8 +7,20 @@
 # (psud, once the network works) or sets the order when it installs an update. A slot that never gets marked good
 # runs out of tries and the next one boots. With no tries left anywhere both are refilled, so the card keeps
 # trying rather than stopping at the prompt.
+#
+# Before that, on the FPGA's golden image (a power-up), fpga_switch reloads the FPGA from the application image,
+# so that Linux is not started twice (psud did it, once Linux was up: daemon/src/update.rs, whose registers and
+# record these are). Only an image that is confirmed and has not failed (the record at flash 0xe00000: "FPGS",
+# version 1, the word at 0x24 cleared, the one at 0x28 not), not after a fallback (the error flag, register 801),
+# and only once: the word at 0x2c is cleared first (flash bits go to 0 without an erase), and with it cleared
+# U-Boot goes on to Linux on the golden image, where psud decides as before. psud writes the record again when
+# the application image has started. Registers: 0xe8100000 + 4 * 800 (role), 801 (error), 802 (reconfigure).
+#
+# The scripts below reach a card that has an environment through Linux: post-build.sh puts them into the root
+# filesystem and psud sets them from a slot marked good (/usr/sbin/tz100-bootenv). The slots' state (BOOT_ORDER,
+# BOOT_x_LEFT) is never set that way.
 baudrate=115200
-bootdelay=3
+bootdelay=0
 kernel_addr_r=0x08000000
 fdt_addr_r=0x09000000
 fdt_high=0xffffffff
@@ -17,4 +29,5 @@ BOOT_A_LEFT=3
 BOOT_B_LEFT=3
 rauc_select=setenv rauc_part; setenv rauc_slot; for BOOT_SLOT in ${BOOT_ORDER}; do if test -n "${rauc_part}"; then true; elif test "${BOOT_SLOT}" = "A" && test ${BOOT_A_LEFT} -gt 0; then setexpr BOOT_A_LEFT ${BOOT_A_LEFT} - 1; setenv rauc_part 1; setenv rauc_slot A; elif test "${BOOT_SLOT}" = "B" && test ${BOOT_B_LEFT} -gt 0; then setexpr BOOT_B_LEFT ${BOOT_B_LEFT} - 1; setenv rauc_part 2; setenv rauc_slot B; fi; done
 rauc_boot=run rauc_select; if test -z "${rauc_part}"; then echo "RAUC: no slot has tries left: both refilled"; setenv BOOT_A_LEFT 3; setenv BOOT_B_LEFT 3; saveenv; reset; fi; echo "RAUC: slot ${rauc_slot} (mmcblk0p${rauc_part}), tries left A ${BOOT_A_LEFT} B ${BOOT_B_LEFT}"; saveenv; setenv bootargs "rootwait console=ttySL0,115200 earlycon root=/dev/mmcblk0p${rauc_part} rauc.slot=${rauc_slot} init=/sbin/init uio_pdrv_genirq.of_id=generic-uio"; mmc dev 0; ext4load mmc 0:${rauc_part} ${kernel_addr_r} /boot/Image && ext4load mmc 0:${rauc_part} ${fdt_addr_r} /boot/linux.dtb && booti ${kernel_addr_r} - ${fdt_addr_r}; echo "RAUC: slot ${rauc_slot} did not boot"; reset
-bootcmd=run rauc_boot
+fpga_switch=setenv fpga_error; if itest.l *0xe8100c80 == 0x52550000 && setexpr fpga_error *0xe8100c84 "&" 1 && sf probe && mw.l 0x08000000 0 0x10 && sf read 0x08000000 0xe00000 0x40; then if itest ${fpga_error} == 0 && itest.l *0x08000000 == 0x53475046 && itest.l *0x08000004 == 1 && itest.l *0x08000024 == 0 && itest.l *0x08000028 == 0xffffffff && itest.l *0x0800002c == 0xffffffff; then mw.l 0x08000040 0; mw.l 0x08000044 0xffffffff; if sf write 0x08000040 0xe0002c 4 && sf read 0x08000044 0xe0002c 4 && itest.l *0x08000044 == 0; then echo "FPGA: the golden image: reloading from the application image"; mw.l 0xe8100c88 0x52434601; sleep 1; echo "FPGA: no reload"; fi; fi; fi
+bootcmd=run fpga_switch; run rauc_boot

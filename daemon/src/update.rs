@@ -98,6 +98,11 @@ const TRIED: u32 = 32; // byte offsets of the flag words
 const CONFIRMED: u32 = 36;
 const FAILED: u32 = 40;
 const RECORD_SIZE: usize = 44;
+/// A word behind the record that U-Boot clears (u-boot/tz100_env.txt, fpga_switch) before it reloads the FPGA
+/// from a confirmed application image on its own, without Linux started on the golden image first. Once
+/// cleared U-Boot does not ask again: a reload that came back to the golden image goes on to Linux, and the
+/// decision below. The application image's start writes the record again, the word with it (rearm).
+const ASKED: u32 = 44;
 
 /// the network has worked for this long: the application image is confirmed
 const CONFIRM: Duration = Duration::from_secs(10);
@@ -449,6 +454,37 @@ impl FpgaUpdate {
         })
     }
 
+    /// The application image runs: if U-Boot asked for it (ASKED), the record is written again with its flags, so
+    /// that U-Boot asks at the next power-up too. An erase cut by a power loss leaves no record: the golden
+    /// image then stays until an image is installed (the root filesystem's is, at psud's start).
+    fn rearm(&self) {
+        let Some(s) = self.read_state() else { return };
+        let Some(state) = &self.state else { return };
+        let mut state = state.lock().unwrap();
+        let mut asked = [0u8; 4];
+        if state.read(ASKED, &mut asked).is_err() || asked == [0xff; 4] {
+            return;
+        }
+        let mut record = record_bytes(s.size, s.crc32, s.sequence);
+        for (flag, set) in [(TRIED, s.tried), (CONFIRMED, s.confirmed), (FAILED, s.failed)] {
+            if set {
+                record[flag as usize..flag as usize + 4].copy_from_slice(&CLEARED.to_le_bytes());
+            }
+        }
+        let mut back = [0u8; RECORD_SIZE + 4];
+        let block = state.erase_size();
+        let result = state.erase(0, block)
+            .and_then(|_| state.write(0, &record))
+            .and_then(|_| state.read(0, &mut back));
+        match result {
+            Ok(()) if back[..RECORD_SIZE] == record && back[RECORD_SIZE..] == [0xff; 4] => {
+                eprintln!("psud: FPGA application image {} loaded by U-Boot: its record written again", s.sequence)
+            }
+            Ok(()) => eprintln!("psud: rewriting the FPGA state after U-Boot's reload: it does not read back"),
+            Err(e) => eprintln!("psud: rewriting the FPGA state after U-Boot's reload: {e}"),
+        }
+    }
+
     fn clear_flag(&self, offset: u32) {
         if let Some(state) = &self.state
             && let Err(e) = state.lock().unwrap().write(offset, &CLEARED.to_le_bytes())
@@ -753,6 +789,7 @@ impl FpgaUpdate {
             None => false, // a design without remote_update
             Some(ROLE_APPLICATION) => {
                 self.take_marker(); // the reload arrived
+                self.rearm();
                 let fallback = self.bus.read(REG_FALLBACK);
                 if fallback & FALLBACK_ARMED != 0 {
                     eprintln!("psud: FPGA fallback timer: the golden image in {} s unless a request is served",
@@ -1040,6 +1077,22 @@ mod tests {
         c.bus.write(REG_ROLE, ROLE_MAGIC | ROLE_APPLICATION as u32);
         assert!(!update.decide());
         assert!(!marker.exists(), "the application image's start takes the marker");
+    }
+
+    #[test]
+    fn the_application_images_start_writes_the_record_again_after_u_boots_reload() {
+        let c = settled_card("rearm", 0x05b2d671);
+        let before = c.update.read_state().unwrap();
+        assert!(before.tried && before.confirmed && !before.failed);
+        // U-Boot clears the word behind the record and reloads
+        c.update.clear_flag(ASKED);
+        assert!(!c.update.decide());
+        let mut asked = [0u8; 4];
+        c.update.state.as_ref().unwrap().lock().unwrap().read(ASKED, &mut asked).unwrap();
+        assert_eq!(asked, [0xff; 4], "U-Boot asks again at the next power-up");
+        let after = c.update.read_state().unwrap();
+        assert_eq!((after.size, after.crc32, after.sequence), (before.size, before.crc32, before.sequence));
+        assert!(after.tried && after.confirmed && !after.failed);
     }
 
     #[test]

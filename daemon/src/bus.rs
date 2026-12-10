@@ -125,11 +125,14 @@ impl Ring {
         // SAFETY: the descriptor the kernel has just made, owned from here on
         let buffer = unsafe { File::from_raw_fd(allocation.fd as i32) };
         let map = MmapOptions::new().len(bytes).map_raw(&buffer)?;
-        // every page mapped (the heap's memory is zeroed, mapped at the first access), then where it is: the page
-        // frame numbers from /proc/self/pagemap (bit 63 present, bits 0..54 the frame), one run of them
+        // Where it is: the page frame numbers from /proc/self/pagemap (bit 63 present, bits 0..54 the frame) of
+        // pages touched here, which must lie in one run. The first and the last page and one in every 4 MB
+        // between: the heap gives one contiguous allocation, and touching and looking up every page of 512 MB
+        // was seconds of psud's start. The other pages are mapped at their first access.
         let pagemap = File::open("/proc/self/pagemap")?;
+        let pages = bytes.div_ceil(PAGE);
         let mut first = 0u64;
-        for page in 0..bytes.div_ceil(PAGE) {
+        for page in (0..pages).step_by(1024).chain(std::iter::once(pages - 1)) {
             // SAFETY: inside the mapping
             let address = unsafe { map.as_mut_ptr().add(page * PAGE) };
             unsafe { std::ptr::write_volatile(address, 0) };

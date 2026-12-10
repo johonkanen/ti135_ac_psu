@@ -1,5 +1,7 @@
 #!/bin/sh
-# psud, the PSU daemon: the web pages on port 80, the stream on 5004 (daemon/ of ti135_ac_psu)
+# psud, the PSU daemon: the web pages on port 80, the stream on 5004 (daemon/ of ti135_ac_psu). Started as soon
+# as its log and settings are there (S01data, S02bootlog), before the network and the other services: the panel
+# and the supply do not wait for them, and psud listens on every address whenever the network gets one.
 
 DAEMON=/usr/bin/psud
 PIDFILE=/var/run/psud.pid

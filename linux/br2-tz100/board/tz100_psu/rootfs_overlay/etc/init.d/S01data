@@ -1,7 +1,7 @@
 #!/bin/sh
 # The data partition (eMMC p3, genimage.cfg) on /data: psud's settings and calibration (/var/lib/psud links to
 # /data/psud), the SSH server's host keys (/etc/dropbear links to /data/dropbear) and RAUC's status, kept across updates of the root slots. Formatted on the first boot (the eMMC
-# image leaves it empty); checked before it is mounted.
+# image leaves it empty); checked when it does not mount.
 
 DEV=/dev/mmcblk0p3
 
@@ -9,12 +9,18 @@ case "$1" in
 start)
 	printf "Mounting /data: "
 	mkdir -p /data
-	if ! blkid "$DEV" | grep -q 'TYPE="ext4"'; then
-		printf "formatting %s, " "$DEV"
-		mkfs.ext4 -q -L data "$DEV" || { echo "FAIL"; exit 1; }
+	# mounted as it is when that works (the journal is replayed by the mount: 0.6 s less than a check at every
+	# start); else checked, or formatted if it is no ext4 at all, and mounted then
+	if ! mount -t ext4 -o noatime "$DEV" /data 2> /dev/null; then
+		if ! blkid "$DEV" | grep -q 'TYPE="ext4"'; then
+			printf "formatting %s, " "$DEV"
+			mkfs.ext4 -q -L data "$DEV" || { echo "FAIL"; exit 1; }
+		else
+			printf "checking %s, " "$DEV"
+			fsck.ext4 -p "$DEV" > /dev/null 2>&1
+		fi
+		mount -t ext4 -o noatime "$DEV" /data || { echo "FAIL"; exit 1; }
 	fi
-	fsck.ext4 -p "$DEV" > /dev/null 2>&1
-	mount -t ext4 -o noatime "$DEV" /data || { echo "FAIL"; exit 1; }
 	mkdir -p /data/psud /data/rauc /data/dropbear
 	chmod 700 /data/dropbear
 	echo "OK"

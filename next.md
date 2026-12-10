@@ -112,6 +112,32 @@ Written 2026-12-05, brought up to date 2026-12-06. `issues.md` has the card's st
 - The bench has the ADP3450 scope on USB (attached to WSL with `usbipd bind --force` and `attach`); CH1 is on the
   card's 5 V input; the skill `adp3450-scope` drives it.
 
+## The start's time (2026-12-10, branch faster_boot)
+
+Measured on the card (psud logs the seconds since the SoC's reset at its start and when it serves):
+
+| | before | now |
+|---|---|---|
+| reset to psud's start | ~26 s | 8.4 s |
+| reset to psud serving | ~31 s | 9.1 s |
+| a reload of the golden image to psud serving (a power-up, Linux started once) | ~55 s | 10.6 s |
+| reset to the card answering on the network | ~30 s | ~17 s |
+
+What changed: the network's lease is not waited for and its start is the first thing of init (S00network); psud
+starts after S02bootlog (S03psud) and maps its 512 MB ring without touching every page (5.4 s); avahi in the
+background; /data mounted without a check first; the kernel's start quiet; U-Boot's bootdelay 0 and fpga_switch
+(the golden image reloads to a confirmed application image before Linux; psud writes the record again). The
+U-Boot scripts are set in the card's stored environment by psud from a slot marked good (tz100-bootenv).
+
+Of the 9.1 s: 5.0 s before the kernel (the boot loader's copy ~1 s, OpenSBI, U-Boot with its saveenv ~1 s and
+the kernel's load ~1.5 s), 2.2 s the kernel, 1.2 s init to psud, 0.7 s psud.
+
+Built, NOT installed: boot_update.bin of this branch (OpenSBI without its banner, FW_OPTIONS=0x2; U-Boot's default
+environment with the scripts above). Nothing stands behind the boot code. Next for a power-up under 10 s: that
+boot code (about 0.3 s a pass), U-Boot's environment erased as one 64 kB block rather than sixteen 4 kB sectors
+(saveenv's second, not tried), the boot loader copying only what OpenSBI and U-Boot take (a new golden image).
+The network: issues.md 26.
+
 ## Where it stands
 
 The first card (Ti135N484C4) runs this repository's images and is worked with over the network only: the pages

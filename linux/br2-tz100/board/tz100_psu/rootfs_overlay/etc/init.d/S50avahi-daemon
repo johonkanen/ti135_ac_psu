@@ -1,0 +1,20 @@
+#!/bin/sh
+# avahi-daemon (the card's name on the network, tz100-psu.local), in place of the avahi package's script: started
+# without the start waiting for it. Its -D returns only when the daemon is ready, 3 s with no address yet.
+
+DAEMON=/usr/sbin/avahi-daemon
+case "$1" in
+start)
+	( $DAEMON -c || $DAEMON -D ) > /dev/null 2>&1 &
+	;;
+stop)
+	$DAEMON -c && $DAEMON -k
+	;;
+reload)
+	$DAEMON -c && $DAEMON -r
+	;;
+*)
+	echo "usage: $0 {start|stop|reload}" >&2
+	exit 1
+	;;
+esac

@@ -6,6 +6,7 @@
 #   /usr/share/psud/fpga/application_update.bin
 #                                  the FPGA application image built with this Linux (fpga/tz100_soc/images), if there
 #                                  is one: psud installs it into the SPI flash when it differs from the one there
+#   /etc/tz100_bootenv.txt         U-Boot's boot scripts (u-boot/tz100_env.txt) for /usr/sbin/tz100-bootenv
 #   /var/lib/psud -> /data/psud    psud's settings on the data partition (S01data), kept across updates
 #   /etc/dropbear -> /data/dropbear  the SSH server's host keys, likewise
 set -e
@@ -24,6 +25,12 @@ if [ -f "$FPGA" ]; then
 else
     echo "post-build: WARNING: no $FPGA (fpga/tz100_soc/build.sh): no FPGA image in the root filesystem"
 fi
+
+# U-Boot's boot scripts for /usr/sbin/tz100-bootenv (psud runs it from a slot marked good): the lines of
+# u-boot/tz100_env.txt that are scripts, as "name value" (fw_setenv -s). Not the slots' state.
+grep -E '^(bootdelay|rauc_select|rauc_boot|fpga_switch|bootcmd)=' "$BOARD_DIR/u-boot/tz100_env.txt" \
+    | sed 's/=/ /' > "$TARGET_DIR/etc/tz100_bootenv.txt"
+[ "$(wc -l < "$TARGET_DIR/etc/tz100_bootenv.txt")" = 5 ] || { echo "post-build: tz100_bootenv.txt: not five lines" >&2; exit 1; }
 
 # sudo reads its rules only from files nobody else can write (git keeps no such mode)
 chmod 0440 "$TARGET_DIR/etc/sudoers.d/admin"

@@ -26,6 +26,7 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
 | Clock | NTP and the time saved on /data (no RTC) |
 | Linux updates | RAUC bundles over psud's /update: A->B, B->A, fallback after three unconfirmed boots |
 | FPGA updates | from a power-up: golden switches to the application image; an upload reconfigures and is confirmed; with no request for 180 s the golden image comes back and stays |
+| Start time | (2026-12-10, faster_boot) the SoC's reset to psud serving: 9.1 s, from about 31 s (psud logs both times). From a reload of the golden image 10.6 s: U-Boot switches to the application image itself (1.5 s), Linux starts once. The card answers on the network about 17 s after the reset: the link is up 3.1 s after ifup and no lease is had in the 4 s after that |
 | Linux + FPGA together | one bundle: psud installs the FPGA image the root filesystem carries and reconfigures |
 | ADC (card ADS7056) | converts, SPI timing right; mux positions mapped to the card (fc3c351); every input at 0 V (the power board's isolated side off) |
 | Gate supplies | (2026-12-06, baseboard, 91 V and 120 V input) all six on one at a time; the current modulators wake with their supplies (iac_in on supply 2, i_dab on 4, iac_out on 6), zeros within 0.1 A; each supply loads the DC link by about 1 V through the precharge resistor |
@@ -201,6 +202,17 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    bipolar (AC) measurement of the input, not a real swing (vfilt_in would show it). The boost uses the
    reading only for the input's polarity before it starts; an AC input's control will need it clean (a period
    mean, or the channel's filter looked at).
+25. **The watchdog restarts the card in the middle of a Linux install** (2026-12-10, twice in four installs): the
+   upload or RAUC's write of the other slot keeps the eMMC busy, storage_check's synced write does not finish in
+   its 20 s and the daemon stops feeding ("watchdog pretimeout event", no eMMC error in the kernel's messages the
+   second time; the first had "Card stuck being busy" on /data). The card comes back on the slot it ran, the
+   other one half written and marked bad until the next install. Worked around by hand for an install:
+   `/etc/init.d/S10watchdog stop` first (the restart brings it back). To fix: storage_check passing while rauc
+   installs, or psud stopping the test for the install.
+26. **No lease in the 4 s after the link comes up** (2026-12-10): discovers sent every second from the link's
+   carrier get no offer for about 4.2 s, then one is answered in 0.2 s (the same from an `ifconfig eth0 up` on
+   the running card). Not known: the switch's port (not forwarding yet) or the MAC's receive side. With the
+   link's 3.1 s this is most of the time from Linux's start to the card answering.
 
 
 ## Bench setup (differs from the board repo's notes)
