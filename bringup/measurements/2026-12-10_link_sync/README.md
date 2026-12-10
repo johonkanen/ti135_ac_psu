@@ -38,7 +38,12 @@ readings stop. Every second period leaves them running.
 - The output bridge running: vdc_out sync is wrong. Std 2.6 .. 4.8 V, single readings 118 .. 136 V; at 0.5 the
   readings alternate 126.2 / 132.6 V; the intervals between readings 6.25, 7.8 and 10.9 us: some conversions are
   1.56 us late. The DHB controller followed them (its phase 6 .. 16 counts). No trip.
-- The cause, from board_adc: a second-sync request that comes just after the output's conversion started is
-  taken (nothing waits), but the output's frame, the mux's hold and its settling do not fit in the 3 us lead:
-  the link's frame starts late, off its place in the DHB's period, or before the mux has settled (the sync frame
-  does not wait for the settling). vfilt_out sync itself is as before (std 13 .. 19 counts, its own instants).
+- Not a late or unsettled conversion (first thought; board_adc_tb's
+  the_second_sync_just_after_the_first_on_its_instant: a second-sync request 0 .. 3.9 us after the first's
+  conversion converts on its instant on a settled mux every time). The readings' uneven intervals are the
+  results' delivery: a result is read in the next frame, which waits for the next sync's instant.
+- Likely the output bridge's own edges: the link requests the output's requests displace are those converted
+  8 .. 11 us after an edge (the output's conversion is 8 us after it), so of four a DHB period apart the ones left
+  are 1.75 .. 4.75 us after an edge; at 0.5 two are left, one after each kind of edge, reading 126.2 and 132.6 V.
+  With one every second period (above) the ones left were further from the edges and read right. Not yet
+  measured against the edges: a 50 Hz sine (bringup/bench/sine_50hz.py) passes every duty in one capture.

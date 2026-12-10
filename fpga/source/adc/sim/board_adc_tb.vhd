@@ -41,6 +41,7 @@ architecture vunit_simulation of board_adc_tb is
     signal sync_request    : boolean := false;
     signal sync_b_request  : boolean := false;
     signal b_results       : natural := 0;
+    signal b_frame_at      : time := 0 ns;      -- the last frame's start on position 0 (the second sync's)
 
     function mux_value(p : natural) return natural is
     begin
@@ -82,6 +83,9 @@ begin
         end if;
         if falling_edge(cs_n) then
             cs_fell_at <= now;
+            if to_integer(unsigned(mux)) = 0 then
+                b_frame_at <= now;
+            end if;
         end if;
         if falling_edge(cs_n) and now - mux_switched_at < settle_ns * 1 ns and now > 20 us then
             wrong_settling <= wrong_settling + 1;
@@ -130,6 +134,7 @@ begin
         variable good : boolean;
         variable window : std_logic_vector(0 to 8);
         variable started : time;
+        variable count_before, converted, dropped : natural := 0;
     begin
         test_runner_setup(runner, runner_cfg);
 
@@ -282,6 +287,47 @@ begin
                     bus_read(base + 8 + p, w);
                     check_equal(w, mux_value(p), "position " & integer'image(p) & " still right");
                 end loop;
+
+            elsif run("the_second_sync_just_after_the_first_on_its_instant") then
+                wait until is_calibrated for 50 us;
+                wait for 30 us;
+                -- the second's request 0 .. 3.9 us after the first's conversion starts: the first's frame, the
+                -- mux's hold and its settling fit in the lead, so the second's conversion is 3 us after its
+                -- request on a settled mux every time (on the bench, 2026-12-10, the link's readings beside the
+                -- output's were 118 .. 136 V of 130 V: not from a late or unsettled conversion)
+                for n in 0 to 39 loop
+                    wait for 20 us;
+                    wait until rising_edge(clock);
+                    sync_request <= true;
+                    wait until rising_edge(clock);
+                    sync_request <= false;
+                    wait until falling_edge(cs_n) and to_integer(unsigned(mux)) = 2 for 5 us;
+                    wait for n * 100 ns;                       -- 0 .. 3.9 us after the first's conversion
+                    wait until rising_edge(clock);
+                    sync_b_request <= true;
+                    started := now;
+                    count_before := b_results;
+                    wait until rising_edge(clock);
+                    sync_b_request <= false;
+                    wait until adc_out.sync_b_is_new for 8 us;
+                    if adc_out.sync_b_is_new then
+                        converted := converted + 1;
+                        wait for 1 ns;
+                        check_equal(to_integer(unsigned(adc_out.sync_b_result)), mux_value(0),
+                                    "the second sync's value, its request " & integer'image(n * 100) & " ns after the first's conversion");
+                        check(b_frame_at >= started and abs(real((b_frame_at - started) / 1 ns) - 3000.0) < 30.0,
+                              "the second sync's conversion on its instant, its request " & integer'image(n * 100)
+                              & " ns after the first's conversion: " & time'image(b_frame_at - started));
+                    else
+                        dropped := dropped + 1;
+                    end if;
+                end loop;
+                info("the second sync: " & integer'image(converted) & " converted, " & integer'image(dropped) & " dropped");
+                check_equal(converted, 40, "every one converted");
+                check_equal(wrong_settling, 0, "conversions before the mux settled");
+                check_equal(wrong_hold, 0, "mux switched within 100 ns of the sample");
+                bus_read(base + 19, v);
+                check(v >= 40, "every one of the first sync's converted");
 
             elsif run("single_position_back_to_back") then
                 bus_write(base + 0, 16#0801#);           -- position 3 only
