@@ -31,6 +31,13 @@
 			no-map;
 		};
 
+		/* what the on-chip boot loader started from: a page it writes before OpenSBI runs, which psud reads
+		 * (/dev/mem; fpga/tz100_soc/bootloader/boot_slot.h, daemon/src/update.rs BootInfo) */
+		boot_info@1edff000 {
+			reg = <0x1edff000 0x1000>;
+			no-map;
+		};
+
 		/* the kernel's messages of this start, read at the next one if the SoC was reset in between (a
 		 * watchdog reset after a hang, a panic, a reboot; not a power cycle or an FPGA reload, which lose
 		 * the memory): pstore's ramoops, rootfs_overlay/etc/init.d/S01datalog */

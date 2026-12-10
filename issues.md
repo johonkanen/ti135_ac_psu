@@ -51,7 +51,8 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    read 126-127 A without noise: their modulators are unpowered until the gate supplies are on.
 3. **No rail monitors**: R1301-R1305 are not fitted on this board (no footprints), mux X1/X2/X3/X5 float.
 4. **What still needs JTAG or the console** (2026-12-05): JTAG a blank card and a card that does not start (a
-   broken golden image or boot code; both are now written over the network, PLAN.md); the console the first
+   broken golden image, or a broken boot code in the first slot: the golden image is written over the network,
+   PLAN.md, the boot code into a second slot that falls back to the first, next.md); the console the first
    installation of the eMMC and a start that does not reach Linux (what Linux said before a reset is kept and
    shown on the system page, PLAN.md). Day to day: SSH (`bringup/card.sh`), the pages,
    `bringup/find_card.sh`. And: **JTAG loads disable internal reconfiguration**: after `load.sh` or `flash.sh` the FPGA cannot reconfigure

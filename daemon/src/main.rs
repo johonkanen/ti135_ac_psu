@@ -93,6 +93,11 @@ fn sim_flash(bus: Arc<dyn RegisterBus>, dir: PathBuf) -> update::FpgaUpdate {
             .map(|f| Box::new(f) as Box<dyn Flash>)
     };
     let update = update::FpgaUpdate::new(bus, open("fpga_application", 0x60_0000), open("fpga_state", 0x1_0000), false);
+    // the boot code's second slot, as started by a boot loader that knows it
+    let update = match open("boot_b", 0x1f_0000) {
+        Some(slot) => update.with_boot_b(slot, Some(update::BootInfo { slot_b: false, crc32: 0 }), dir.clone()),
+        None => update,
+    };
     // a golden image only when one was put there (images/golden.bin, say): uploads then checked against its chip
     match dir.join("fpga_golden").exists().then(|| open("fpga_golden", 0x60_0000)).flatten() {
         Some(golden) => update.with_golden(golden),
@@ -190,7 +195,9 @@ async fn main() {
     let update = Arc::new(if o.sim {
         sim_flash(bus.clone(), o.flash_dir.clone().unwrap_or_else(|| o.files_dir.join("flash")))
     } else {
-        update::FpgaUpdate::open_card(bus.clone()).with_marker(o.files_dir.join(".fpga_switching"))
+        update::FpgaUpdate::open_card(bus.clone())
+            .with_marker(o.files_dir.join(".fpga_switching"))
+            .with_card_boot_b(o.files_dir.clone())
     });
     if !o.sim {
         transmit_checksums(bus.as_ref());

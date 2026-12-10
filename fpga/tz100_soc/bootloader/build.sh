@@ -17,6 +17,9 @@ cp -r "$sw/bsp" "$work/"
 mkdir -p "$work/software"
 cp -r "$sw/software/standalone" "$work/software/"
 cp "${BOOTLOADER_CONFIG:-$here/bootloaderConfig.h}" "$work/software/standalone/bootloader/src/bootloaderConfig.h"
+# the choice between the boot code's two slots, tried on the PC first
+cc -Wall -o "$here/build/test_boot_slot" "$here/test_boot_slot.c" && "$here/build/test_boot_slot"
+cp "$here/boot_slot.h" "$work/software/standalone/bootloader/src/boot_slot.h"
 # the BSP links with -specs=nosys.specs (newlib); the Zephyr SDK has picolibc, whose libc.a the BSP's -lc takes:
 # an empty spec file (picolibc.specs would bring its own linker script)
 printf '# nosys.specs: empty, picolibc through -lc\n' > "$work/software/standalone/common/nosys.specs"

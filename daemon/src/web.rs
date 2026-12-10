@@ -475,29 +475,46 @@ async fn bundle_upload(web: Web, head: Vec<u8>, mut stream: axum::body::BodyData
 /// An FPGA application image (make_images.py's application_update.bin). Written and checked, then the FPGA
 /// reloads from it a second after the reply (the card restarts), unless the FPGA has fallen back to the golden
 /// image since its power-up: then the image waits for the next power cycle.
-/// The golden FPGA image or the boot code (update.rs: written only on a settled card, checked and written until
-/// right). Neither restarts anything: the golden image is loaded at the next power-up, the boot code runs at the
-/// next start. Not with the gate drivers powered.
+/// The golden FPGA image or the boot code (update.rs). The golden image is written only on a settled card,
+/// checked and written until right, and restarts nothing: it is loaded at the next power-up. The boot code goes
+/// into its second slot and is tried at once: the FPGA reloads from the application image a second after the
+/// reply (the card restarts), as after an FPGA upload; after a fallback of the FPGA it waits for the next power
+/// cycle. Not with the gate drivers powered.
 async fn boot_upload(web: Web, body: Bytes, golden: bool) -> Response {
     let (update, scope) = (web.update.clone(), web.scope.clone());
     let result = tokio::task::spawn_blocking(move || {
         if scope.fpga.gate_power_on() != 0 {
             return Err("the gate drivers are powered: power the supply off first".to_string());
         }
-        if golden { update.install_golden(&body) } else { update.install_boot(&body) }
+        let written = if golden { update.install_golden(&body) } else { update.install_boot(&body) };
+        written.map(|w| (w, update.fell_back()))
     })
     .await
     .unwrap_or_else(|_| Err("the install failed".into()));
     match result {
-        Ok(written) => reply(StatusCode::OK, json!({
-            "ok": true, "kind": if golden { "golden" } else { "boot" }, "size": written.size,
-            "crc32": format!("{:08x}", written.crc32), "changed": written.changed,
-            "message": match (written.changed, golden) {
-                (false, _) => "already in the flash: nothing written",
-                (true, true) => "written and read back: loaded at the next power-up",
-                (true, false) => "written and read back: runs at the next start",
-            },
-        })),
+        Ok((written, fell_back)) => {
+            let reloads = written.changed && !golden && !fell_back;
+            if reloads {
+                let update = web.update.clone();
+                let scope = web.scope.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    scope.flush_session();
+                    let _ = tokio::task::spawn_blocking(move || update.switch()).await;
+                });
+            }
+            reply(StatusCode::OK, json!({
+                "ok": true, "kind": if golden { "golden" } else { "boot" }, "size": written.size,
+                "crc32": format!("{:08x}", written.crc32), "changed": written.changed,
+                "message": match (written.changed, golden) {
+                    (false, _) => "already in the flash: nothing written",
+                    (true, true) => "written and read back: loaded at the next power-up",
+                    // the page waits for the card on these two (web/update.js)
+                    (true, false) if reloads => "trying",
+                    (true, false) => "power cycle",
+                },
+            }))
+        }
         Err(message) => failed(StatusCode::BAD_REQUEST, &message),
     }
 }

@@ -227,8 +227,12 @@
 						label = "fpga_state";
 						reg = <0xe00000 0x010000>;
 					};
+					/* the boot code's second slot: the application FPGA image's boot loader takes it
+					 * when it holds a whole boot code (fpga/tz100_soc/bootloader/boot_slot.h), psud
+					 * writes it (daemon/src/update.rs). The partitions opensbi and u-boot are the
+					 * first slot, the golden image's */
 					partition@e10000 {
-						label = "spare";
+						label = "boot_b";
 						reg = <0xe10000 0x1f0000>;
 					};
 				};

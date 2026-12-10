@@ -6,7 +6,8 @@
 #   update.raucb    the RAUC bundle of this build (the root filesystem, with the kernel in /boot), signed with the
 #                   development key (linux/rauc_keys.sh; RAUC_KEY and RAUC_CERT override it): installed into the
 #                   inactive slot over the network (psud's update page, or rauc install on the card)
-#   boot_update.bin flash_boot.bin behind a header, for psud's update page (the boot code over the network)
+#   boot_update.bin flash_boot.bin behind a header, for psud's update page (the boot code over the network: psud
+#                   writes its two parts into the boot code's second slot, daemon/src/update.rs)
 #   flash_boot.bin  OpenSBI and U-Boot as they sit in the SPI flash from 0x600000: fw_jump.bin at 0 (0x600000),
 #                   u-boot.bin at 0x80000 (0x680000). The on-chip boot loader copies them to DDR 0x02000000 and
 #                   0x02040000 (fpga/tz100_soc boot loader, br2-efinix's bootloaderConfig.h).

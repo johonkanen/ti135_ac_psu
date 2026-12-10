@@ -256,6 +256,37 @@ branch is built and not installed.
   without tries falls to the other, saveenv, the watchdog's reset from U-Boot, tftpboot (the Ethernet's delays),
   an eMMC read at HS200.
 
+## The boot code in two slots (branch kernel_update, 2026-12-10): written, NOT on a card
+
+So that a boot code installed over the network cannot leave a card for JTAG. Built and unit tested; nothing of
+it runs on a card, and it needs a new FPGA application image (the boot loader is part of the image).
+- The on-chip boot loader (fpga/tz100_soc/bootloader: boot_slot.h, tried on the PC by its build.sh) reads the
+  image's role: the golden image always copies slot A (flash 0x600000, as before), the application image slot B
+  (0xe10000, the partition that was "spare", now boot_b) when its header is whole, else slot A. It leaves what it
+  took in a page of the memory (0x1edff000, reserved in linux.dts). 1.2 kB of the 16 kB; compiled against the
+  BSP of the main checkout, not run.
+- psud writes boot_update.bin into slot B (the header erased first, written last), marks the application image
+  untried and reloads the FPGA. The boot code is then confirmed with the image, 10 s after a request served. If
+  nothing comes up, the image's fallback timer brings the golden image back, which starts from slot A; psud
+  there erases slot B's header and reloads the application image, which starts from slot A again: the card as it
+  was, about 4 minutes after the upload (180 s of the timer and two starts). Slot A is no longer written by psud.
+- psud refuses a boot code when the running application image's boot loader does not know slot B (no record in
+  the memory page): the card's present image. So nothing changes on the card until an application image built
+  from this branch's boot loader is installed (`fpga/tz100_soc/build.sh peri` builds the boot loader into the IP;
+  the FPGA sources of the image on the card were uncommitted in the main checkout on 2026-12-10).
+- To try on the card, in this order: the new application image (the console's "boot code: slot A, no boot code
+  in slot B"; the system page says slot A); boot_update.bin of this branch (U-Boot 2026.10, OpenSBI 1.7: "slot
+  B", confirmed); a boot code that does not start (a file of zeros behind a right header) and the card back by
+  itself; a power cut during the write (the header missing: slot A).
+- Not covered: a boot code that starts and is confirmed but is wrong in something else (install the one before
+  into slot B again); a boot code that damages U-Boot's environment (the redundant copy and the built-in default
+  are behind it). Both slots share the environment and the golden image keeps slot A's U-Boot, which must go on
+  starting whatever kernel is installed.
+- The fallback time (FALLBACK_SECONDS, 180 s, fpga/tz100_soc/build.sh) is not the boot's time alone: the timer is
+  stopped 10 s after the first request the card serves, at every load of the application image, a power-up
+  too. 30 s would leave 11 s for somebody to ask the card; 60 s is the least that looks safe as it is. Shorter
+  needs psud to confirm by itself (the link up, an address) instead of waiting for a request.
+
 ## Where it stands
 
 The first card (Ti135N484C4) runs this repository's images and is worked with over the network only: the pages

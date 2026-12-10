@@ -40,10 +40,15 @@ function describeFpga(f) {
   const image = i ? `application image ${i.sequence} (${i.size} bytes, CRC-32 ${i.crc32}, ` +
     `${i.confirmed ? 'working' : i.failed ? 'failed to load' : i.tried ? 'tried, not yet working' : 'not tried'})`
     : 'no application image';
-  if (f.role === 'application') return `FPGA: running the ${image}`;
+  // the boot code's slots (update.rs): the second one only with a boot loader that knows it
+  const b = f.boot;
+  const boot = !b ? '' : `. Boot code: slot ${b.slot}` +
+    (b.trial ? ` (CRC-32 ${b.trial} in the second slot, ${b.slot === 'B' ? 'not yet working' : 'to be tried'})` : '') +
+    (b.slots === 1 && f.role === 'application' ? ' (this image\'s boot loader knows only the first)' : '');
+  if (f.role === 'application') return `FPGA: running the ${image}${boot}`;
   return `FPGA: running the golden image` +
     (f.fell_back ? ' after an application image failed to load (a new one loads after a power cycle)' : '') +
-    `; ${image}`;
+    `; ${image}${boot}`;
 }
 
 // after an FPGA upload the FPGA reloads, the board comes back with the new image or the golden
@@ -72,6 +77,37 @@ async function waitForFpga(result) {
   } else {
     setStatus('update_status', `the FPGA is back on the golden image: the new image did not load ` +
               `(${f.fell_back ? 'it failed its check' : 'see the state below'})`, true);
+  }
+}
+
+// The boot code went into its second slot and the FPGA reloads to try it. One that does not start costs the
+// application image's fallback time, the golden image's start and the reload back: the card then answers from
+// the first slot's boot code again.
+async function waitForBoot() {
+  setStatus('update_status', 'written into the second slot and checked; the FPGA is reloading to try it…');
+  const started = performance.now();
+  await sleep(5000);
+  let reply = null;
+  while (performance.now() - started < 300000) {
+    try {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 2000);
+      const r = await fetch('/update', {cache: 'no-store', signal: controller.signal});
+      if (r.ok) { reply = await r.json(); break; }
+    } catch { /* not back yet */ }
+    await sleep(1000);
+  }
+  if (!reply) throw new Error('the card did not answer within 5 minutes');
+  await showSlots();
+  const f = reply.fpga || {};
+  const seconds = ((performance.now() - started) / 1000).toFixed(0);
+  if (f.role === 'application' && f.boot && f.boot.slot === 'B') {
+    setStatus('update_status', `done: the card started from the new boot code, back after ${seconds} s; ` +
+              'it counts as working after 10 s');
+    setTimeout(showSlots, 11000);
+  } else {
+    setStatus('update_status', `the new boot code did not start the card: after ${seconds} s it is back on ` +
+              `the first slot's boot code${f.role === 'golden' ? ', on the golden FPGA image' : ''}`, true);
   }
 }
 
@@ -139,7 +175,8 @@ async function showSlots() {
   return reply;
 }
 
-// what the card starts from: nothing stands behind these two, a write that fails leaves a card for JTAG
+// what the card starts from. Nothing stands behind the golden image: a write that fails leaves a card for JTAG.
+// The boot code goes into a second slot and is tried from there, the first one kept.
 const GOLDEN = 'the golden FPGA image';
 const BOOT = 'the boot code (OpenSBI and U-Boot)';
 
@@ -189,7 +226,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 $('install').onclick = async () => {
   if (!image) return;
-  if ((image.kind === GOLDEN || image.kind === BOOT) &&
+  if (image.kind === BOOT &&
+      !confirm(`Install ${image.kind}? It goes into the second slot and the card restarts to try it. If it does ` +
+               'not start, the card comes back by itself with the boot code it has now, after about 4 minutes.')) return;
+  if (image.kind === GOLDEN &&
       !confirm(`Write ${image.kind}? The card starts from it and has no second copy: it is checked, written and ` +
                'read back, but if the write fails or the power goes during it, the card needs JTAG. ' +
                'Do not power the card off until this page says it is done.')) return;
@@ -220,6 +260,10 @@ $('install').onclick = async () => {
       await waitForFpga(result);
       return;
     }
+    if (result.message === 'trying') {
+      await waitForBoot();
+      return;
+    }
     if (result.message === 'power cycle') {
       setStatus('update_status', 'installed and checked. The FPGA fell back to the golden image ' +
                 'before and loads no other image until it is powered off: power-cycle the card to load it.');
@@ -229,7 +273,7 @@ $('install').onclick = async () => {
     setStatus('update_status', `installed ${image.kind}: ${result.message}`);
     await showSlots();
   } catch (e) {
-    setStatus('update_status', image.kind === GOLDEN || image.kind === BOOT ? `failed: ${e.message}`
+    setStatus('update_status', image.kind === GOLDEN ? `failed: ${e.message}`
               : `failed: ${e.message}. The card keeps what it runs now.`, true);
   } finally {
     $('progress').hidden = true;

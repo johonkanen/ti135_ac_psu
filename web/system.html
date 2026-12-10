@@ -67,12 +67,16 @@
       upload replaces. A new application image is tried once and counts as working 10 s after its network has
       served a request; if it fails to load or hangs, the golden image comes back (by itself within 3 minutes for
       a hang) and the card takes another upload. The next Linux update brings its own FPGA image back.</p>
-    <p class="note">And what the card starts from, which nothing stands behind (a card with either broken needs
-      JTAG): the golden FPGA image, fpga/tz100_soc/images/golden_update.bin, taken only when the card runs that
-      same build as its confirmed application image; and the boot code, linux/output/images/boot_update.bin
-      (OpenSBI and U-Boot). Each is compared with the flash first (nothing is written if it is there), written,
-      read back and written again until right. The golden image is loaded at the next power-up, the boot code
-      runs at the next start. Do not power the card off while one is written.</p>
+    <p class="note">The boot code, linux/output/images/boot_update.bin (OpenSBI and U-Boot), goes into a second
+      slot of the flash, which only the application image starts from, and is tried at once: the card restarts.
+      If it does not come up, the golden image comes back with the first slot's boot code, the second slot is
+      emptied, and the card is back as it was after about 4 minutes. It needs an application image whose boot
+      loader knows the second slot.</p>
+    <p class="note">And what nothing stands behind (a card with it broken needs JTAG): the golden FPGA image,
+      fpga/tz100_soc/images/golden_update.bin, taken only when the card runs that same build as its confirmed
+      application image. It is compared with the flash first (nothing is written if it is there), written, read
+      back and written again until right, and loaded at the next power-up. Do not power the card off while it is
+      written.</p>
     <div id="fpga" class="status"></div>
     <table id="linux" hidden>
       <thead><tr><th>Linux slot</th><th>State</th><th>Boot</th><th>Version</th><th>Installed</th></tr></thead>

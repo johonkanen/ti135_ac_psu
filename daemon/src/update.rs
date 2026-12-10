@@ -3,10 +3,12 @@
 //! flash partitions (the device tree's, through /dev/mtdN):
 //!
 //!   fpga_golden       0x000000  the golden image, which the FPGA loads at power-up
-//!   opensbi, u-boot   0x600000  the boot code the on-chip boot loader copies to the memory
+//!   opensbi, u-boot   0x600000  the boot code's slot A, which the golden image's boot loader copies to the memory
 //!   fpga_application  0x800000  the application image, which an upload replaces
 //!   fpga_state        0xe00000  the record of the application image: its size, CRC-32 and sequence, and words
 //!                               cleared (programmed to 0 without an erase) as it is tried, confirmed and failed
+//!   boot_b            0xe10000  the boot code's slot B, which the application image's boot loader takes when it
+//!                               holds a whole boot code (fpga/tz100_soc/bootloader/boot_slot.h)
 //!
 //! Both images are the same design, built as golden or application (fpga/tz100_soc/build.sh); the role register
 //! tells which one runs. At start (psud's, once Linux is up) the golden image switches to the application image if
@@ -35,17 +37,27 @@
 //! record is erased before the image is, so an interrupted upload leaves the golden image running; after the image
 //! reads back the new record is written.
 //!
-//! The golden image and the boot code are written over the network too (decided 2026-12-05: a card with either
-//! broken is recovered over JTAG, which nothing else needs any more). Nothing stands behind them: a write that
-//! fails or is cut by a power loss leaves a card that does not start. So: each is compared with the flash first
+//! The golden image is written over the network too (decided 2026-12-05: a card with it
+//! broken is recovered over JTAG, which nothing else needs any more). Nothing stands behind it: a write that
+//! fails or is cut by a power loss leaves a card that does not start. So: it is compared with the flash first
 //! and not written when it is there already; written, it is read back and written again (three times at most)
-//! until it is right; and both only on a card that runs a confirmed application image.
+//! until it is right; and only on a card that runs a confirmed application image.
 //!   images/golden_update.bin (make_images.py): the same header with role 0 and address 0. Taken only when it
 //!   is the build that runs now as the application image (the version word at the header's end against the
 //!   version register, neither from changed sources): a golden image is the same design as its application
 //!   image, so what is written has been seen working on this card.
-//!   linux/output/images/boot_update.bin (post-image.sh): "TZ100BOT", OpenSBI and U-Boot as they sit in the
-//!   flash from 0x600000. Nothing can be tried of it beforehand: its size, its CRC-32 and the write are checked.
+//!
+//! The boot code (linux/output/images/boot_update.bin of post-image.sh: "TZ100BOT", OpenSBI and U-Boot as they
+//! sit in slot A) is tried like an application image, with slot A behind it (2026-12-10; before, it was written
+//! over slot A with nothing behind it). install_boot writes it into slot B, its header last, and marks the
+//! application image untried; the FPGA then reloads from the application image, whose boot loader takes slot
+//! B. A boot code that brings Linux and psud up is confirmed with the image (a request served). One that
+//! does not leaves the fallback timer running: the golden image comes back, its boot loader takes slot A, and
+//! psud there empties slot B (its header erased) and goes back to the application image, which starts with slot
+//! A again. Slot A is not written by psud: it is the one of bringup/flash.sh.
+//! This needs an application image whose boot loader knows slot B. It says so in a page of the memory
+//! (BootInfo); psud keeps the image's sequence number in a file (BOOT_LOADER_NOTE) to know it on the golden image
+//! as well. With any other image the boot code is refused.
 
 use std::fs::{File, OpenOptions};
 use std::io;
@@ -87,6 +99,21 @@ pub const BOOT_MAGIC: &[u8; 8] = b"TZ100BOT";
 const BOOT_KIND: u32 = 2;
 const BOOT_ADDRESS: u32 = 0x60_0000;
 const OPENSBI_SIZE: usize = 0x8_0000;
+// slot B (fpga/tz100_soc/bootloader/boot_slot.h, which the boot loader is built from): the header's six words
+// (the magic, OpenSBI's size, U-Boot's size, the upload's CRC-32, the check word), then each part at its offset
+const BOOT_B_MAGIC: &[u8; 8] = b"TZ100BTB";
+const BOOT_B_HEADER_SIZE: usize = 24;
+const BOOT_B_OPENSBI_OFFSET: u32 = 0x1000;
+const BOOT_B_UBOOT_OFFSET: u32 = 0x4_1000;
+const BOOT_OPENSBI_MAX: usize = 0x4_0000;
+const BOOT_B_UBOOT_MAX: usize = 0x1a_f000;
+/// the page of the memory the boot loader leaves its record in (linux.dts: reserved-memory boot_info)
+const BOOT_INFO_MEMORY: u64 = 0x1edf_f000;
+const BOOT_INFO_MAGIC: u32 = 0x4942_5a54; // "TZBI"
+/// files beside the reload's marker: the sequence number of the application image whose boot loader was seen to
+/// know slot B, and the CRC-32 of a boot code written into slot B and not confirmed yet
+const BOOT_LOADER_NOTE: &str = ".boot_b_loader";
+const BOOT_TRIAL_NOTE: &str = ".boot_b_trial";
 const WRITE_ATTEMPTS: usize = 3;
 /// the application image of the root filesystem (linux/br2-tz100/board/tz100_psu/post-build.sh)
 pub const BUNDLED: &str = "/usr/share/psud/fpga/application_update.bin";
@@ -278,6 +305,45 @@ fn record_bytes(size: u32, crc: u32, sequence: u32) -> [u8; RECORD_SIZE] {
     r
 }
 
+/// slot B's header for a boot code of these sizes
+fn boot_b_header(opensbi: usize, uboot: usize, crc: u32) -> [u8; BOOT_B_HEADER_SIZE] {
+    let mut h = [0u8; BOOT_B_HEADER_SIZE];
+    h[..8].copy_from_slice(BOOT_B_MAGIC);
+    for (i, v) in [opensbi as u32, uboot as u32, crc].iter().enumerate() {
+        h[8 + 4 * i..12 + 4 * i].copy_from_slice(&v.to_le_bytes());
+    }
+    let check = !(0..5).fold(0u32, |x, i| x ^ word(&h, 4 * i));
+    h[20..24].copy_from_slice(&check.to_le_bytes());
+    h
+}
+
+/// What the on-chip boot loader says it started from (boot_slot.h): only a boot loader that knows slot B leaves
+/// this record.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BootInfo {
+    /// true: slot B; false: slot A (the golden image, or slot B without a whole boot code)
+    pub slot_b: bool,
+    /// slot B: the CRC-32 of the file it was installed from
+    pub crc32: u32,
+}
+
+impl BootInfo {
+    /// from the record's seven words: the magic, version 1, the slot, the reason, the two sizes, the CRC-32
+    pub fn parse(record: &[u8]) -> Option<BootInfo> {
+        if record.len() < 28 || word(record, 0) != BOOT_INFO_MAGIC || word(record, 4) != 1 || word(record, 8) > 1 {
+            return None;
+        }
+        Some(BootInfo { slot_b: word(record, 8) == 1, crc32: word(record, 24) })
+    }
+
+    /// the card's: read from the memory (/dev/mem; the page is outside what Linux uses)
+    pub fn read_card() -> Option<BootInfo> {
+        let mut record = [0u8; 28];
+        File::open("/dev/mem").and_then(|f| f.read_exact_at(&mut record, BOOT_INFO_MEMORY)).ok()?;
+        BootInfo::parse(&record)
+    }
+}
+
 // ------------------------------------------------------------------------------------------------- the update
 
 #[derive(Debug)]
@@ -298,8 +364,12 @@ pub struct FpgaUpdate {
     /// the chip, from the golden image's bitstream header (None: no golden image to read, not checked)
     golden_device: Option<String>,
     golden: Option<Mutex<Box<dyn Flash>>>,
-    /// the boot code's partitions: OpenSBI, U-Boot
-    boot: Option<Mutex<(Box<dyn Flash>, Box<dyn Flash>)>>,
+    /// the boot code's slot B
+    boot_b: Option<Mutex<Box<dyn Flash>>>,
+    /// the boot loader's record of this start (None: a boot loader that knows only slot A)
+    boot_info: Option<BootInfo>,
+    /// where BOOT_LOADER_NOTE and BOOT_TRIAL_NOTE are kept (the data partition)
+    boot_notes: Option<std::path::PathBuf>,
     /// A file that says a reload to the application image has been asked for (its sequence number in it),
     /// written before the reload and removed by the application image's start. Found by a start on the golden
     /// image, the reload came back to the golden image (seen on the card 2026-12-05: at once, and without the
@@ -308,7 +378,7 @@ pub struct FpgaUpdate {
     switching: Option<std::path::PathBuf>,
 }
 
-/// What a write of the golden image or the boot code did.
+/// What a write of the golden image or the boot code did (the boot code: changed when slot B was written).
 #[derive(Debug)]
 pub struct Written {
     pub size: u32,
@@ -345,6 +415,31 @@ fn write_surely(flash: &mut dyn Flash, data: &[u8], what: &str) -> Result<bool, 
                  power the card off; upload it again"))
 }
 
+/// A part of the boot code's slot B at its offset (a multiple of the erase block): erased, written and read back,
+/// again until it reads back. A failure leaves the slot without its header, so nothing depends on it.
+fn write_at(flash: &mut dyn Flash, offset: u32, data: &[u8], what: &str) -> Result<(), String> {
+    let block = flash.erase_size();
+    if data.is_empty() || offset % block != 0 || offset as usize + data.len() > flash.size() as usize {
+        return Err(format!("{what} does not fit the boot code's second slot"));
+    }
+    let erase_len = (data.len() as u32).div_ceil(block) * block;
+    let mut back = vec![0; data.len()];
+    let mut last = String::new();
+    for attempt in 1..=WRITE_ATTEMPTS {
+        let result = flash.erase(offset, erase_len)
+            .and_then(|_| flash.write(offset, data))
+            .and_then(|_| flash.read(offset, &mut back));
+        match result {
+            Ok(()) if back == data => return Ok(()),
+            Ok(()) => last = "it does not read back".into(),
+            Err(e) => last = e.to_string(),
+        }
+        eprintln!("psud: writing {what} into the boot code's second slot, attempt {attempt}: {last}");
+    }
+    Err(format!("writing {what} failed {WRITE_ATTEMPTS} times ({last}): the second slot is left empty, the card \
+                 starts with the first slot's boot code"))
+}
+
 /// the device a bitstream's text header names ("Device: Ti135N484"), from its first bytes
 pub fn bitstream_device(image: &[u8]) -> Option<String> {
     let head = &image[..image.len().min(1024)];
@@ -368,7 +463,9 @@ impl FpgaUpdate {
             reconfigures,
             golden_device: None,
             golden: None,
-            boot: None,
+            boot_b: None,
+            boot_info: None,
+            boot_notes: None,
             switching: None,
         }
     }
@@ -387,10 +484,37 @@ impl FpgaUpdate {
         sequence
     }
 
-    /// the boot code's partitions (OpenSBI, U-Boot)
-    pub fn with_boot(mut self, opensbi: Box<dyn Flash>, uboot: Box<dyn Flash>) -> FpgaUpdate {
-        self.boot = Some(Mutex::new((opensbi, uboot)));
+    /// the boot code's slot B, the boot loader's record of this start and the directory of the notes
+    pub fn with_boot_b(mut self, slot: Box<dyn Flash>, info: Option<BootInfo>, notes: std::path::PathBuf) -> FpgaUpdate {
+        self.boot_b = Some(Mutex::new(slot));
+        self.boot_info = info;
+        self.boot_notes = Some(notes);
         self
+    }
+
+    /// the card's: the partition boot_b (a device tree without it: the boot code is not taken) and the boot
+    /// loader's record
+    pub fn with_card_boot_b(self, notes: std::path::PathBuf) -> FpgaUpdate {
+        match MtdFlash::open("boot_b") {
+            Ok(slot) => self.with_boot_b(Box::new(slot), BootInfo::read_card(), notes),
+            Err(e) => {
+                eprintln!("psud: flash partition boot_b: {e}: no boot code updates");
+                self
+            }
+        }
+    }
+
+    fn boot_note(&self, name: &str) -> Option<u32> {
+        let text = std::fs::read_to_string(self.boot_notes.as_ref()?.join(name)).ok()?;
+        u32::from_str_radix(text.trim(), 16).ok()
+    }
+
+    fn set_boot_note(&self, name: &str, value: Option<u32>) {
+        let Some(dir) = &self.boot_notes else { return };
+        let _ = match value {
+            Some(v) => std::fs::write(dir.join(name), format!("{v:08x}\n")),
+            None => std::fs::remove_file(dir.join(name)),
+        };
     }
 
     /// the golden image's device, read from its partition: uploads must be for the same chip
@@ -418,10 +542,7 @@ impl FpgaUpdate {
             Some(golden) => update.with_golden(golden),
             None => update,
         };
-        match (open("opensbi"), open("u-boot")) {
-            (Some(opensbi), Some(uboot)) => update.with_boot(opensbi, uboot),
-            _ => update,
-        }
+        update
     }
 
     /// the role of the running image: golden, application, or None for a design without remote_update
@@ -570,8 +691,8 @@ impl FpgaUpdate {
         upload.len() >= HEADER_SIZE && &upload[..8] == MAGIC && word(upload, 12) == ROLE_GOLDEN as u32
     }
 
-    /// the card runs an application image that has been confirmed: the state the golden image and the boot code
-    /// are written in
+    /// the card runs an application image that has been confirmed: the state the golden image is written in, and
+    /// the boot code from an application image
     fn settled(&self) -> Result<(), String> {
         if self.role() != Some(ROLE_APPLICATION) || self.fell_back() {
             return Err("the card runs its golden image: first an application image that works".into());
@@ -626,9 +747,9 @@ impl FpgaUpdate {
         Ok(Written { size, crc32: crc, changed })
     }
 
-    /// The boot code (boot_update.bin: OpenSBI and U-Boot) into its two partitions.
+    /// The boot code (boot_update.bin: OpenSBI and U-Boot) into slot B, to be tried by the application image: see
+    /// the module's text. The caller reloads the FPGA (switch) when it was written.
     pub fn install_boot(&self, upload: &[u8]) -> Result<Written, String> {
-        let Some(boot) = &self.boot else { return Err("no flash partitions for the boot code".into()) };
         if upload.len() < HEADER_SIZE || &upload[..8] != BOOT_MAGIC || word(upload, 8) as usize != HEADER_SIZE
             || word(upload, 12) != BOOT_KIND || word(upload, 16) != BOOT_ADDRESS
         {
@@ -651,15 +772,89 @@ impl FpgaUpdate {
         if opensbi.len() < 1024 || uboot.len() < 1024 {
             return Err("OpenSBI or U-Boot is missing in the boot code".into());
         }
-        self.settled()?;
-        let mut boot = boot.lock().unwrap();
-        let (opensbi_flash, uboot_flash) = &mut *boot;
-        let changed_uboot = write_surely(uboot_flash.as_mut(), &uboot, "U-Boot")?;
-        let changed_opensbi = write_surely(opensbi_flash.as_mut(), &opensbi, "OpenSBI")?;
-        let changed = changed_uboot || changed_opensbi;
-        eprintln!("psud: boot code: OpenSBI {} bytes, U-Boot {} bytes, crc32 {crc:08x}{}", opensbi.len(), uboot.len(),
-                  if changed { "" } else { ", already in the flash" });
-        Ok(Written { size, crc32: crc, changed })
+        if opensbi.len() > BOOT_OPENSBI_MAX || uboot.len() > BOOT_B_UBOOT_MAX {
+            return Err("OpenSBI or U-Boot is larger than its place in the boot code's second slot".into());
+        }
+        let Some(slot) = &self.boot_b else {
+            return Err("no flash partition for the boot code's second slot (boot_b)".into());
+        };
+        self.boot_b_usable()?;
+        let header = boot_b_header(opensbi.len(), uboot.len(), crc);
+        let mut slot = slot.lock().unwrap();
+        let holds = |slot: &mut dyn Flash, offset: u32, data: &[u8]| {
+            let mut back = vec![0; data.len()];
+            slot.read(offset, &mut back).is_ok() && back == data
+        };
+        if holds(slot.as_mut(), 0, &header) && holds(slot.as_mut(), BOOT_B_OPENSBI_OFFSET, &opensbi)
+            && holds(slot.as_mut(), BOOT_B_UBOOT_OFFSET, &uboot)
+        {
+            eprintln!("psud: boot code crc32 {crc:08x}: already in slot B");
+            return Ok(Written { size, crc32: crc, changed: false });
+        }
+        // without its header the slot is empty to the boot loader, which then takes slot A: the header goes
+        // first and comes back last, when both parts read back
+        let block = slot.erase_size();
+        slot.erase(0, block).map_err(|e| format!("erasing the second slot's header: {e}"))?;
+        write_at(slot.as_mut(), BOOT_B_OPENSBI_OFFSET, &opensbi, "OpenSBI")?;
+        write_at(slot.as_mut(), BOOT_B_UBOOT_OFFSET, &uboot, "U-Boot")?;
+        write_at(slot.as_mut(), 0, &header, "the second slot's header")?;
+        drop(slot);
+        self.set_boot_note(BOOT_TRIAL_NOTE, Some(crc));
+        self.untried_again()?;
+        eprintln!("psud: boot code crc32 {crc:08x} in slot B: OpenSBI {} bytes, U-Boot {} bytes; the application \
+                   image tries it", opensbi.len(), uboot.len());
+        Ok(Written { size, crc32: crc, changed: true })
+    }
+
+    /// Slot B can be written and will be tried: the application image's boot loader knows it, and the image
+    /// itself works (on the application image: confirmed; on the golden image the application image is not
+    /// running, and whatever it is marked, the new boot code gets it a new try).
+    fn boot_b_usable(&self) -> Result<(), String> {
+        let unknown = "this card's FPGA application image has a boot loader that knows only the first boot code \
+                       slot: install an application image built with the second slot first";
+        match self.role() {
+            Some(ROLE_APPLICATION) => {
+                if self.boot_info.is_none() {
+                    return Err(unknown.into());
+                }
+                self.settled()
+            }
+            Some(_) => match (self.read_state(), self.boot_note(BOOT_LOADER_NOTE)) {
+                (Some(s), Some(sequence)) if s.sequence == sequence => Ok(()),
+                (None, _) => Err("no FPGA application image to try the boot code with".into()),
+                _ => Err(unknown.into()),
+            },
+            None => Err("no FPGA update registers in this design".into()),
+        }
+    }
+
+    /// The application image's record written again without its flags: untried, so that it is tried (again) and
+    /// confirmed with the boot code it then starts with.
+    fn untried_again(&self) -> Result<(), String> {
+        let Some(s) = self.read_state() else { return Err("no FPGA application image".into()) };
+        let Some(state) = &self.state else { return Err("no flash partition for the FPGA state".into()) };
+        let mut state = state.lock().unwrap();
+        let record = record_bytes(s.size, s.crc32, s.sequence);
+        let mut back = [0u8; RECORD_SIZE];
+        let block = state.erase_size();
+        state.erase(0, block)
+            .and_then(|_| state.write(0, &record))
+            .and_then(|_| state.read(0, &mut back))
+            .map_err(|e| format!("writing the FPGA state failed: {e}"))?;
+        if back != record {
+            return Err("writing the FPGA state failed: it does not read back".into());
+        }
+        Ok(())
+    }
+
+    /// Slot B's header erased: the boot loader takes slot A from now on.
+    fn empty_boot_b(&self) {
+        let Some(slot) = &self.boot_b else { return };
+        let mut slot = slot.lock().unwrap();
+        let block = slot.erase_size();
+        if let Err(e) = slot.erase(0, block) {
+            eprintln!("psud: erasing the boot code's second slot: {e}");
+        }
     }
 
     /// Installs the root filesystem's application image (BUNDLED) if the flash's record names another; true
@@ -768,6 +963,16 @@ impl FpgaUpdate {
             self.clear_flag(CONFIRMED);
             eprintln!("psud: FPGA application image {} confirmed", s.sequence);
         }
+        if let Some(crc) = self.boot_note(BOOT_TRIAL_NOTE) {
+            match self.boot_info {
+                Some(BootInfo { slot_b: true, crc32 }) if crc32 == crc => {
+                    eprintln!("psud: boot code crc32 {crc:08x} (slot B) confirmed")
+                }
+                _ => eprintln!("psud: boot code crc32 {crc:08x} was written into slot B, but this start did not take \
+                                it"),
+            }
+            self.set_boot_note(BOOT_TRIAL_NOTE, None);
+        }
     }
 
     /// A request served over the network: frames have gone both ways through the FPGA's MAC. The confirmation
@@ -790,6 +995,20 @@ impl FpgaUpdate {
             Some(ROLE_APPLICATION) => {
                 self.take_marker(); // the reload arrived
                 self.rearm();
+                // a boot loader that knows slot B: remembered for a start on the golden image
+                match (self.boot_info, self.read_state()) {
+                    (Some(info), Some(s)) => {
+                        if self.boot_note(BOOT_LOADER_NOTE) != Some(s.sequence) {
+                            self.set_boot_note(BOOT_LOADER_NOTE, Some(s.sequence));
+                        }
+                        if info.slot_b {
+                            eprintln!("psud: boot code: slot B, crc32 {:08x}", info.crc32);
+                        } else {
+                            eprintln!("psud: boot code: slot A (no boot code in slot B)");
+                        }
+                    }
+                    _ => self.set_boot_note(BOOT_LOADER_NOTE, None),
+                }
                 let fallback = self.bus.read(REG_FALLBACK);
                 if fallback & FALLBACK_ARMED != 0 {
                     eprintln!("psud: FPGA fallback timer: the golden image in {} s unless a request is served",
@@ -798,6 +1017,22 @@ impl FpgaUpdate {
                 false
             }
             Some(_) => {
+                // a boot code written into slot B, tried with the application image and never confirmed: this
+                // is the golden image again, started from slot A. Slot B is emptied and the application image
+                // gets a new try, with slot A's boot code.
+                if let Some(crc) = self.boot_note(BOOT_TRIAL_NOTE)
+                    && self.read_state().is_some_and(|s| s.tried && !s.confirmed)
+                {
+                    eprintln!("psud: boot code crc32 {crc:08x} (slot B) did not bring the card up within the \
+                               application image's fallback time: slot B emptied, the application image starts \
+                               with slot A's boot code again");
+                    self.empty_boot_b();
+                    self.set_boot_note(BOOT_TRIAL_NOTE, None);
+                    self.take_marker();
+                    if let Err(e) = self.untried_again() {
+                        eprintln!("psud: {e}");
+                    }
+                }
                 let state = self.read_state();
                 // a reload asked for at the last start, and this is the golden image again
                 if let (Some(asked), Some(s)) = (self.take_marker(), &state)
@@ -859,6 +1094,14 @@ impl FpgaUpdate {
         if role == Some(ROLE_APPLICATION) {
             let fallback = self.bus.read(REG_FALLBACK);
             status["fallback_s"] = json!(if fallback & FALLBACK_ARMED != 0 { fallback >> 16 } else { 0 });
+        }
+        if self.boot_b.is_some() {
+            // slots: 2 when the running image's boot loader knows slot B (the golden image: not known here)
+            status["boot"] = json!({
+                "slot": match self.boot_info { Some(BootInfo { slot_b: true, .. }) if role == Some(ROLE_APPLICATION) => "B", _ => "A" },
+                "slots": if self.boot_info.is_some() && role == Some(ROLE_APPLICATION) { 2 } else { 1 },
+                "trial": self.boot_note(BOOT_TRIAL_NOTE).map(|crc| format!("{crc:08x}")),
+            });
         }
         if let Some(s) = self.read_state() {
             status["image"] = json!({
@@ -922,8 +1165,13 @@ mod tests {
         i
     }
 
-    /// a card on a confirmed application image of build `version`, with its golden and boot code partitions
+    /// a card on a confirmed application image of build `version`, with its golden image and the boot code's
+    /// slot B, started from slot A by a boot loader that knows slot B
     fn settled_card(name: &str, version: u32) -> Card {
+        settled_card_booted(name, version, Some(BootInfo { slot_b: false, crc32: 0 }))
+    }
+
+    fn settled_card_booted(name: &str, version: u32, info: Option<BootInfo>) -> Card {
         let dir = std::env::temp_dir().join(format!("psud_update_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -934,7 +1182,8 @@ mod tests {
         let update = FpgaUpdate::new(bus.clone(), Some(flash("fpga_application", 0x60_0000)),
                                      Some(flash("fpga_state", 0x1_0000)), false)
             .with_golden(flash("fpga_golden", 0x60_0000))
-            .with_boot(flash("opensbi", 0x8_0000), flash("u-boot", 0x10_0000));
+            .with_boot_b(flash("boot_b", 0x1f_0000), info, dir.clone())
+            .with_marker(dir.join(".fpga_switching"));
         update.install(&upload(&image())).unwrap();
         update.clear_flag(TRIED);
         update.clear_flag(CONFIRMED);
@@ -997,25 +1246,128 @@ mod tests {
         assert!(c.update.install_golden(&golden_upload(&image(), 0x05b2d671)).unwrap_err().contains("golden image"));
     }
 
+    fn boot_parts() -> (Vec<u8>, Vec<u8>) {
+        (vec![0x13u8; 130_001], (0..600_000u32).map(|n| (n * 3) as u8 | 1).collect())
+    }
+
+    fn slot_b(c: &Card, offset: u32, len: usize) -> Vec<u8> {
+        let mut back = vec![0; len];
+        c.update.boot_b.as_ref().unwrap().lock().unwrap().read(offset, &mut back).unwrap();
+        back
+    }
+
     #[test]
-    fn the_boot_code_goes_into_its_two_partitions() {
+    fn the_boot_code_goes_into_slot_b_and_the_image_is_tried_again() {
         let c = settled_card("boot", 0x05b2d671);
-        let (opensbi, uboot) = (vec![0x13u8; 130_000], (0..600_000u32).map(|n| (n * 3) as u8 | 1).collect::<Vec<u8>>());
-        let done = c.update.install_boot(&boot_upload(&opensbi, &uboot)).unwrap();
-        assert!(done.changed);
-        let mut boot = c.update.boot.as_ref().unwrap().lock().unwrap();
-        let (mut a, mut b) = (vec![0; opensbi.len() + 1], vec![0; uboot.len()]);
-        boot.0.read(0, &mut a).unwrap();
-        boot.1.read(0, &mut b).unwrap();
-        assert!(a[..opensbi.len()] == opensbi[..] && a[opensbi.len()] == 0xff && b == uboot);
-        drop(boot);
-        assert!(!c.update.install_boot(&boot_upload(&opensbi, &uboot)).unwrap().changed);
+        let (opensbi, uboot) = boot_parts();
+        let file = boot_upload(&opensbi, &uboot);
+        let crc = word(&file, 24);
+        let done = c.update.install_boot(&file).unwrap();
+        assert!(done.changed && done.crc32 == crc);
+        // the header the boot loader checks (boot_slot.h), the parts at their offsets, nothing after them
+        let header = slot_b(&c, 0, BOOT_B_HEADER_SIZE);
+        assert_eq!(&header[..8], b"TZ100BTB");
+        assert_eq!((word(&header, 8), word(&header, 12), word(&header, 16)), (130_001, 600_000, crc));
+        assert_eq!(word(&header, 20), !(0x3031_5a54 ^ 0x4254_4230 ^ 130_001 ^ 600_000 ^ crc));
+        assert_eq!(slot_b(&c, 0x1000, opensbi.len()), opensbi);
+        assert_eq!(slot_b(&c, 0x1000 + opensbi.len() as u32, 1), [0xff]);
+        assert_eq!(slot_b(&c, 0x4_1000, uboot.len()), uboot);
+        // the application image is to be tried and confirmed again, with this boot code
+        let state = c.update.read_state().unwrap();
+        assert!(!state.tried && !state.confirmed && !state.failed);
+        assert_eq!(c.update.status()["boot"], json!({"slot": "A", "slots": 2, "trial": format!("{crc:08x}")}));
+        // the reload (not in the tests) marks it tried; a second upload before it finds the boot code there, and
+        // writes nothing
+        c.update.switch();
+        assert!(c.update.read_state().unwrap().tried);
         // not the boot code
-        let mut damaged = boot_upload(&opensbi, &uboot);
+        let mut damaged = file.clone();
         damaged[100] ^= 1;
         assert!(c.update.install_boot(&damaged).unwrap_err().contains("CRC"));
         assert!(c.update.install_boot(&boot_upload(&opensbi, &[])).is_err());
         assert!(c.update.install_boot(&upload(&image())).unwrap_err().contains("header"));
+        assert!(c.update.install_boot(&boot_upload(&vec![1; BOOT_OPENSBI_MAX + 1], &uboot)).unwrap_err().contains("larger"));
+    }
+
+    #[test]
+    fn a_boot_code_already_in_slot_b_is_not_written() {
+        let c = settled_card("boot_same", 0x05b2d671);
+        let (opensbi, uboot) = boot_parts();
+        assert!(c.update.install_boot(&boot_upload(&opensbi, &uboot)).unwrap().changed);
+        // tried and confirmed with it
+        c.update.clear_flag(TRIED);
+        c.update.clear_flag(CONFIRMED);
+        assert!(!c.update.install_boot(&boot_upload(&opensbi, &uboot)).unwrap().changed);
+        assert!(c.update.read_state().unwrap().confirmed, "the record stays");
+        // another one is
+        assert!(c.update.install_boot(&boot_upload(&opensbi, &uboot[1..])).unwrap().changed);
+    }
+
+    #[test]
+    fn the_boot_code_only_with_a_boot_loader_that_knows_slot_b() {
+        // an application image with the boot loader of before: no record of the start
+        let c = settled_card_booted("boot_old", 0x05b2d671, None);
+        let (opensbi, uboot) = boot_parts();
+        assert!(c.update.install_boot(&boot_upload(&opensbi, &uboot)).unwrap_err().contains("only the first"));
+        assert_eq!(slot_b(&c, 0, 8), [0xff; 8], "nothing written");
+        assert!(c.update.read_state().unwrap().confirmed);
+        assert_eq!(c.update.status()["boot"]["slots"], 1);
+        // a card without the partition
+        let c = card("boot_none", ROLE_APPLICATION);
+        assert!(c.update.install_boot(&boot_upload(&opensbi, &uboot)).unwrap_err().contains("boot_b"));
+    }
+
+    #[test]
+    fn a_boot_code_that_starts_is_confirmed_with_the_image() {
+        let (opensbi, uboot) = boot_parts();
+        let file = boot_upload(&opensbi, &uboot);
+        let crc = word(&file, 24);
+        // the start after the install: the boot loader took slot B
+        let c = settled_card_booted("boot_ok", 0x05b2d671, Some(BootInfo { slot_b: true, crc32: crc }));
+        c.update.set_boot_note(BOOT_TRIAL_NOTE, Some(crc));
+        c.update.untried_again().unwrap();
+        c.update.switch();
+        c.bus.write(REG_FALLBACK, (170 << 16) | FALLBACK_ARMED);
+        assert!(!c.update.decide());
+        assert_eq!(c.update.status()["boot"], json!({"slot": "B", "slots": 2, "trial": format!("{crc:08x}")}));
+        c.update.confirm();
+        assert!(c.update.read_state().unwrap().confirmed);
+        assert_eq!(c.update.boot_note(BOOT_TRIAL_NOTE), None);
+        assert_eq!(c.update.boot_note(BOOT_LOADER_NOTE), Some(c.update.read_state().unwrap().sequence));
+        assert_eq!(c.update.status()["boot"]["trial"], Value::Null);
+    }
+
+    #[test]
+    fn a_boot_code_that_does_not_start_is_dropped_on_the_golden_image() {
+        let c = settled_card("boot_bad", 0x05b2d671);
+        let (opensbi, uboot) = boot_parts();
+        assert!(!c.update.decide()); // the application image's start: its boot loader noted
+        c.update.install_boot(&boot_upload(&opensbi, &uboot)).unwrap();
+        c.update.switch(); // tried, the reload's marker written
+        assert_eq!(&slot_b(&c, 0, 8), b"TZ100BTB");
+        // nothing came up: the fallback timer brought the golden image back, which starts from slot A
+        c.bus.write(REG_ROLE, ROLE_MAGIC | ROLE_GOLDEN as u32);
+        assert!(c.update.decide(), "the application image again, now with slot A");
+        assert_eq!(slot_b(&c, 0, 8), [0xff; 8], "slot B is empty to the boot loader");
+        assert_eq!(c.update.boot_note(BOOT_TRIAL_NOTE), None);
+        let state = c.update.read_state().unwrap();
+        assert!(!state.tried && !state.failed, "the image is not blamed");
+        // and the golden image takes a boot code for this application image, not for another
+        assert!(c.update.install_boot(&boot_upload(&opensbi, &uboot)).unwrap().changed);
+        c.update.set_boot_note(BOOT_LOADER_NOTE, Some(state.sequence + 1));
+        assert!(c.update.install_boot(&boot_upload(&opensbi, &uboot[1..])).unwrap_err().contains("only the first"));
+    }
+
+    #[test]
+    fn a_power_loss_before_the_boot_code_was_tried_leaves_it_to_be_tried() {
+        let c = settled_card("boot_untried", 0x05b2d671);
+        let (opensbi, uboot) = boot_parts();
+        c.update.install_boot(&boot_upload(&opensbi, &uboot)).unwrap();
+        // no reload: the power went. The golden image at the next power-up
+        c.bus.write(REG_ROLE, ROLE_MAGIC | ROLE_GOLDEN as u32);
+        assert!(c.update.decide(), "a first try");
+        assert_eq!(&slot_b(&c, 0, 8), b"TZ100BTB");
+        assert!(c.update.boot_note(BOOT_TRIAL_NOTE).is_some());
     }
 
     /// a flash whose first `bad` writes store a wrong byte

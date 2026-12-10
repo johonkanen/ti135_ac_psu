@@ -182,6 +182,11 @@ The FPGA's remote update (PLAN.md phase 6b, `daemon/src/update.rs`), in this ord
 U-Boot and Linux can write the other partitions (`sf update`, `flashcp`): the boot images. The golden image at 0
 is written only over JTAG.
 
+The boot code has two slots (fpga/tz100_soc/bootloader/boot_slot.h): slot A at 0x600000, which bringup/flash.sh
+writes and the golden image always starts from, and slot B at 0xe10000 (partition `boot_b`), which psud's /update
+writes and the application image starts from when it holds a whole boot code. The boot loader's first line after
+its banner says which: "boot code: slot B", "slot A, no boot code in slot B" or "slot A, the golden image".
+
 ## 9. Power stage
 
 With the PSU logic in the design (PLAN.md phase 6), before the power stage is connected or powered:

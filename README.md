@@ -45,7 +45,7 @@ which record it; the other commands build for the recorded chip (`fpga_device.py
 ## Linux
 
 `linux/build.sh` (Buildroot; the first build takes about half an hour). Images in `linux/output/images/`:
-`update.raucb` (the update a card takes over the network), `boot_update.bin` (OpenSBI and U-Boot, likewise),
+`update.raucb` (the update a card takes over the network), `boot_update.bin` (OpenSBI and U-Boot, likewise: into a second slot, tried, the first one kept),
 `emmc.img` and `flash_boot.bin` (a first installation). Host
 packages as Buildroot's manual lists them; the Zephyr SDK 1.0.1 (`~/zephyr-sdk-1.0.1`) builds the FPGA's on-chip
 boot loader.
