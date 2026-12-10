@@ -199,9 +199,9 @@ browser.
 ## Linux 7.3, Buildroot 2026.11, U-Boot 2026.10, OpenSBI 1.7 (branch kernel_update, 2026-12-10): Linux installed, the boot code NOT
 
 Everything of the card's Linux build brought to the newest versions that work here, rebased onto main (8f67431).
-The card runs the bundle of 42c81a9 in slot A since 2026-12-10 (Linux 7.3.8, Buildroot 2026.11's userland, the
-FPGA image it had: 0304ed8a); slot B still holds Linux 6.6.110 (`rauc status mark-active other` and a reboot go
-back to it). The boot code on the card is the old one (U-Boot 2025.01, OpenSBI 1.6): boot_update.bin of this
+The card runs Linux 7.3.8 since 2026-12-10 (Buildroot 2026.11's userland, the FPGA image it had: 0304ed8a):
+first the bundle of 42c81a9 in slot A, with Linux 6.6.110 kept in slot B, then 26880da in slot B (below), so both
+slots hold 7.3.8 now. The boot code on the card is the old one (U-Boot 2025.01, OpenSBI 1.6): boot_update.bin of this
 branch is built and not installed.
 - The first start with 7.3 on the card found three things, each fixed and installed:
   - psud did not find its registers: 7.3 names the UIO device psu@e8100000, 6.6 named it psu. The device tree now
@@ -256,7 +256,7 @@ branch is built and not installed.
   without tries falls to the other, saveenv, the watchdog's reset from U-Boot, tftpboot (the Ethernet's delays),
   an eMMC read at HS200.
 
-## The boot code in two slots (branch kernel_update, 2026-12-10): written, NOT on a card
+## The boot code in two slots (branch kernel_update, 2026-12-10): psud's side on the card, the boot loader NOT
 
 So that a boot code installed over the network cannot leave a card for JTAG. Built and unit tested; nothing of
 it runs on a card, and it needs a new FPGA application image (the boot loader is part of the image).
@@ -292,6 +292,12 @@ it runs on a card, and it needs a new FPGA application image (the boot loader is
   To watch on the card with the new image: the seconds left when the timer stops (psud's log) on a first try;
   30 s leaves little for a slow start (a Linux slot that hangs to its watchdog takes 60 s: the FPGA then goes back
   to the golden image first, and comes to the application image again from there).
+
+- On the card since 2026-12-10 (the bundle of 26880da, slot B; slot A holds 42c81a9, Linux 6.6 is gone from
+  the card): the partition boot_b and the reserved page are there; psud said "the gateway answers: the network
+  works" and marked the slot good 45 s after the install with no request sent to it; boot_update.bin was refused
+  ("knows only the first boot code slot"), nothing written. Everything that needs the new boot loader waits for
+  the FPGA image.
 
 ## Where it stands
 
