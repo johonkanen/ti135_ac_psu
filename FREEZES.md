@@ -35,8 +35,8 @@ Known:
 - The eMMC runs HS200 with tuning values 3..7 passing and 5 chosen (`issues.md`, Proven). The host is Efinix's
   emmc_host_controller v1.3 (efinix_ess 97dbe2e), the driver efx_emmc with this repository's patches 0014 and
   0017 for 7.3, and earlier ones for PIO writes and a tuning fallback (`linux/br2-tz100/board/tz100_psu/linux/patches`,
-  the device tree's `emmc0` in `tz100_psu.dtsi`). A worktree `/home/jari/dev/hs400` (branch hs400) exists; what
-  it holds was not looked at for this document.
+  the device tree's `emmc0` in `tz100_psu.dtsi`). A worktree `/home/jari/dev/hs400` (branch hs400) exists but
+  holds nothing yet: no commit past c164a29, no changed file (2026-12-15).
 - U-Boot's eMMC writes were not trusted with the old controller (issue 6).
 
 ### B. The first start of the application image after a power-on hangs
