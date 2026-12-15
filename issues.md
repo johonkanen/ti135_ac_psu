@@ -248,6 +248,12 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    - 8c2af89's image did start Linux on 12-10 (starts 278 and 283), both after a reload on a card that had been
      running; this was its first start after a power-on. Whether that is the difference is not known.
    - The fdt_high warning and "reserving fdt memory region failed" on the LCD are on every start, not this.
+   - It is the second time: on 2026-12-11 the first cold start with this same image (then application image
+     19, the same crc32) did not reach Linux's root either, that time with "mmc0: Card stuck being busy" at
+     11.5 and 21.6 s, and the card fell back to slot B the same way (branch kernel_update, e18e931, not on main:
+     its issues.md entry is also numbered 27). 8c2af89 was installed again after it and ran, warm. Two cold
+     starts, two failures, in two different drivers (the eMMC, the SPI flash); e2972cd's image has started
+     cold both times after them.
    - Only starts where psud runs are counted, so how many starts hung is known from the tries alone (the golden
      image's start took one of the three).
    - To do, with the user at the card: 8c2af89 installed again and several cold starts, before its FPGA build
