@@ -122,6 +122,16 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    21.7 s in socket writes. This time it ended with "the receive DMA had stopped: ring armed again", so the
    receive side had stood for the whole time with the DMA still busy (the watchdog looks at busy only) and came
    back when the ring was full. The next two streams (one at 7.35 MS/s for 20 s) ran clean.
+   Again 2026-12-15 on e2972cd's FPGA with 43d80f9's Linux (7.3.8), and this time it did not come back: 12
+   periods into a 75 V, 50 Hz sine from idle (sine_50hz.py: one /ws connection open for 10 s, the third start
+   of the day, two runs before it clean) the status stopped arriving; no ping, no ARP for over 15 minutes. The
+   panel went on (the readings changing), the Ethernet LED blinking, "link up"; the cable out and in changed
+   nothing; a power cycle brought it back. The kernel's messages of it are lost with the power cycle.
+   The power stage through it: the script's stop and power off never arrived. By psud's design the output's
+   and the boost's watchdogs (1 s in the FPGA) are no longer kicked 3 s after the last message, so both should
+   have stopped about 4 s in; psud's log does not say so (it has the start, then only "stopped by the face
+   panel's STOP button"), and nothing in psud stops the DHB or the sequencer for a client that is gone. To do:
+   psud to log a watchdog's stop and to stop the whole supply when whoever started it has gone silent.
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
    from dhb_test's old default. Not inverted, a run's first period at phase 0 drew -50 A (the current reading's
@@ -240,8 +250,8 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
      image's start took one of the three).
    - To do, with the user at the card: 8c2af89 installed again and several cold starts, before its FPGA build
      (or any other with the IPs generated again) is trusted; if it repeats, what the SPI flash's driver waits
-     for. Until then the card stays on e2972cd, which has everything but 43d80f9 (psud reads the boot loader's
-     record through a mapping) and 8c2af89 itself; the next install overwrites slot A.
+     for. Until then the card stays on slot B: 43d80f9's Linux and psud with e2972cd's FPGA image (no FPGA change
+     between the two), so it lacks 8c2af89's FPGA build alone; the next install overwrites slot A.
 
 
 ## Bench setup (differs from the board repo's notes)
