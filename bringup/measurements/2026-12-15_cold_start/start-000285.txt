@@ -1,0 +1,8 @@
+total 12
+drwxr-xr-x    2 root     root          4096 Jan  1  1970 .
+drwxr-xr-x   12 root     root          4096 Jan  1  1970 ..
+-r--r--r--    1 root     root           109 Jan  1  1970 console-ramoops-0
+== /data/log/starts/start-000285/console-ramoops-0
+[    0.289400] spinal-lib,spi-1.1 e8030000.spi: error -ENXIO: IRQ index 0 not found
+
+ECC: No errors detected
