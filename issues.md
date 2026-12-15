@@ -252,13 +252,21 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
      19, the same crc32) did not reach Linux's root either, that time with "mmc0: Card stuck being busy" at
      11.5 and 21.6 s, and the card fell back to slot B the same way (branch kernel_update, e18e931, not on main:
      its issues.md entry is also numbered 27). 8c2af89 was installed again after it and ran, warm. Two cold
-     starts, two failures, in two different drivers (the eMMC, the SPI flash); e2972cd's image has started
-     cold both times after them.
+     starts, two failures, in two different drivers (the eMMC, the SPI flash).
+   - NOT 8c2af89's image alone (2026-12-15, the day's third power-on, after the network had gone again with the
+     card idle): Linux from slot B under e2972cd's image (application image 22) hung the same way, "mmc0: Card
+     stuck being busy" at 11.4 and 21.5 s in the kept log, slot B ran out of its tries, U-Boot refilled both
+     and slot A started, put 8c2af89's image back (image 23) and ran, confirmed. The day's second power-on
+     (after a short time off) had started e2972cd's image at the first try. So: a start of the application
+     image after a power-on fails some of the time on either image, in the eMMC or the SPI flash, and the same
+     image runs minutes later; which image is in the flash is not it. What the failed starts share is not
+     known (the time off, the card's temperature, the supply's rise are not recorded).
    - Only starts where psud runs are counted, so how many starts hung is known from the tries alone (the golden
      image's start took one of the three).
-   - To do, with the user at the card: 8c2af89 installed again and several cold starts, before its FPGA build
-     (or any other with the IPs generated again) is trusted; if it repeats, what the SPI flash's driver waits
-     for. Until then the card stays on slot B: 43d80f9's Linux and psud with e2972cd's FPGA image (no FPGA change
+   - To do, with the user at the card: several power-ons with the time off noted (seconds, minutes, a night),
+     the starts counted that hang, on one image; what the eMMC's and the SPI flash's drivers wait for then.
+     2026-12-15: a6275b0's bundle installed (the new psud, e2972cd's FPGA image copied from the card, now
+     application image 24), running from slot B. Until then the card stays on slot B: 43d80f9's Linux and psud with e2972cd's FPGA image (no FPGA change
      between the two), so it lacks 8c2af89's FPGA build alone; the next install overwrites slot A.
 
 
