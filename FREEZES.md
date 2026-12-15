@@ -171,8 +171,8 @@ of the same constraints) and the golden build beside it.
     edge. Where the window ends above is out of sight;
   - the eMMC's clock pin, which the driver shifts by "135 degrees" in HS200 (`EMMC_BASE_CLK_SHIFT_135`, 3
     steps), is shifted by 45 degrees: 0.625 ns where the IP means 1.875 ns. That shift is what gives the card
-    its setup and hold on CMD and DAT. Which of the two it shortens I have not worked out (the polarity of
-    `emmc_clk_HI/LO` is inside the IP).
+    its setup and hold on CMD and DAT: its hold time, if the clock pin rises on the edge the data changes on
+    (assumed; the polarity of `emmc_clk_HI/LO` is inside the IP).
 - **Against that margin:** the FPGA's own share of the path from the clock pin to the sampling register (clock
   networks, pad clock to out) spans 1.49 to 2.24 ns over the model's range, and JEDEC lets an HS200 device's
   output move by -0.35 to +1.55 ns with temperature after tuning (quoted from memory: check in JESD84-B51).
@@ -181,10 +181,33 @@ of the same constraints) and the golden build beside it.
   either the map of a cold start is another one, or the fault is on the way out (CMD and DAT to the card, the
   clock pin's shift). The kept log of the next hung start (patch 0019) tells which.
 
-To try, in this order: (1) the tuning map of a hung start; (2) in the driver, the clock pin's shift as a
-number to try (3 now: 1, 5, 7) and the sampling point further from the failing edge (6 or 7) on a cold start;
-(3) the PLL at 800 MHz with dividers 4 again, and why CMD1 went unanswered with it: with true 45 degree steps
-the tuning sees the whole period.
+### The eMMC fix prepared, not yet on the card (2026-12-15, the card off)
+
+The controller's source is encrypted, so it cannot be run in a simulator here. In its place a model of the
+timing at the pins from the reports' delays, `bringup/emmc_timing.py` (run it for the tables). It assumes the
+clock pin rises on the edge CMD and DAT change on, so the clock pin's shift is the card's hold time; the
+bring-up's "no hold time with the clock pin on clk_200m itself" fits that. What it says of the card as it is
+(15 degree steps, clock shift 3, sampling point 5):
+
+- hold on CMD and DAT 0.67 to 0.83 ns, where HS200 asks for 0.8 ns (setup 4.2 ns of 1.4 asked). Too little
+  hold is what the bring-up saw as "CMD1 unanswered and writes left the card busy": the same symptom as A;
+- the sampling point 0.42 ns above the failing edge, with at least 2 ns of window above it.
+
+The change, in main and built, **not installed and not tried on a cold card**:
+
+- kernel patch 0020: `hs200_clk_shift` (the clock pin's shift in HS200) and `tuning_partial_scan` (the map
+  does not wrap around; a run of passes that reaches the map's end goes on beyond it, so the point furthest
+  from a failing point seen is taken) as device tree properties; the map's line names the clock shift;
+- `tz100_psu.dtsi`: `tuning_partial_scan` and `hs200_clk_shift = <4>`. By the model: hold 0.88 to 1.04 ns,
+  the sampling point 7, 0.63 ns above the failing edge. Clock shift 5 would give hold 1.08 to 1.25 ns and
+  0.42 ns; each step moves 0.2 ns from the one to the other, which is all that 15 degree steps leave.
+- U-Boot's driver is as it was (its own shift of 3 steps where it uses HS200).
+
+On the card, in this order: (1) a cold power-on with the image that is on it now (49469a8), for the tuning map
+of a hung start; (2) install the build with the change, read the map on a warm start (expected by the model:
+`00001111`, point 7 chosen), run the storage test; (3) cold power-ons with it, counted as before. If the hangs
+stay: clock shift 5, then the PLL at 800 MHz with dividers 4 (true 45 degree steps: hold 1.9 ns and the whole
+period in the scan) and why CMD1 went unanswered with it on 12-04.
 
 Before each power-on read the start count, `BOOT_x_LEFT` and the newest directory under `/data/log/starts`;
 read `BOOT_x_LEFT` again only after "the booted slot is marked good" (it reads one less until then). After a
@@ -216,8 +239,9 @@ hang wait: the card comes back in about a minute by itself, and a second power c
 - The card (evening): `49469a8`'s Linux and psud in slot A with e2972cd's FPGA image (application image 24),
   marked good, start 301, `BOOT_ORDER=A B`, both slots with 3 tries; slot B holds a6275b0's Linux, good. The
   supply off.
-- This checkout: `linux/output` is a full build of 49469a8 with Buildroot 2026.11 (patch 0019 was applied to
-  its kernel tree by hand and the kernel built again, not from a clean tree). **Its FPGA image is not a
+- This checkout: `linux/output` is a build of the commit with patch 0020 and the eMMC's device tree change
+  (later than the card's 49469a8; patches 0019 and 0020 were applied to its kernel tree by hand and the kernel
+  built again, not from a clean tree). Its `update.raucb` is the one to install for step (2) above. **Its FPGA image is not a
   build of this tree**: `fpga/tz100_soc/images/application_update.bin` is e2972cd's image copied from the card
   (crc32 55d82633); the tree's previous one is beside it as `application_update.bin.c164a29`. A build of the
   FPGA here (`fpga/tz100_soc/build.sh compile`, then `images`) replaces it. `linux/output_buildroot_2025_02`

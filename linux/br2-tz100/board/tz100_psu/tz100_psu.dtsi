@@ -356,6 +356,16 @@
 			/* HS200 tuning: the first good window (the card's bring-up: Efinix's default needs the
 			 * adjustment register to flag each point, which it never does on this card) */
 			tuning_first_half_sample;
+			/* The eMMC PLL's phase steps are 15 degrees on this card (post-divided clock 2400 MHz,
+			 * fpga/tz100_soc/gen_peri.py), not the 45 the driver counts in (patch 0020, FREEZES.md,
+			 * bringup/emmc_timing.py). The tuning's 8 points cover 105 degrees: no wrapping around,
+			 * and of 00011111 the point furthest from the failing edge (7, not the center 5). */
+			tuning_partial_scan;
+			/* The clock pin's shift in HS200, the card's hold time on CMD and DAT: 4 steps, 0.83 ns
+			 * and the pads' 0.04 to 0.21 ns (HS200 asks for 0.8 ns; the driver's 3 steps gave 0.67
+			 * to 0.83). Each step more takes 0.2 ns from the sampling point's distance to the
+			 * failing edge. Not yet tried on a cold card (2026-12-15). */
+			hs200_clk_shift = <4>;
 			/* as br2-efinix's emmc.json for the same hard SoC */
 			dma-coherent;
 			status = "okay";

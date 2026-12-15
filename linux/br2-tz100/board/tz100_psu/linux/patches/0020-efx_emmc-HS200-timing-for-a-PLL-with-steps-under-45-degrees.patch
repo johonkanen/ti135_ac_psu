@@ -1,0 +1,151 @@
+efx_emmc: HS200 timing for a PLL with steps under 45 degrees
+
+The driver counts the PLL's dynamic phase shift in steps of 45 degrees, 8 to the period. A step is half a period
+of the PLL's post-divided clock: 45 degrees with that clock at 800 MHz, as Efinix's design has it, 15 degrees
+with this card's 2400 MHz (fpga/tz100_soc/gen_peri.py). Two things follow on this card, and the device tree can
+now say both (FREEZES.md, bringup/emmc_timing.py):
+
+hs200_clk_shift (0..7, default 3 as before): the clock pin's shift in HS200, which is the card's hold time on
+CMD and DAT. The 3 steps meant as 135 degrees are 45 here, 0.625 ns: 0.67 to 0.83 ns of hold with the pads'
+delays, where HS200 asks for 0.8 ns.
+
+tuning_partial_scan: the tuning's 8 points cover 105 degrees, not the period. The map was taken as wrapping
+around and its longest run's center chosen: of 00011111 point 5, half a nanosecond above the failing edge, with
+the window going on past point 7 for at least 2 ns more. With the property the map does not wrap, and a run
+that reaches an end of the map is taken to go on beyond it: the point furthest from a failing point seen.
+
+The tuning's map names the clock shift it was made with.
+
+--- a/drivers/mmc/host/efx_emmc.h
++++ b/drivers/mmc/host/efx_emmc.h
+@@ -192,6 +192,8 @@
+ 	int irq;
+ 	bool tuning_first_half_sample;
+ 	bool tuning_result_selection_edge;
++	bool tuning_partial_scan;	/* the 8 steps do not cover the clock's period */
++	u32 hs200_clk_shift;	/* the clock pin's shift in HS200, in the PLL's steps */
+ 
+ 	struct mmc_request *mrq;
+ 	struct mmc_request *mrq_done;
+--- a/drivers/mmc/host/efx_emmc_core.c
++++ b/drivers/mmc/host/efx_emmc_core.c
+@@ -682,12 +682,12 @@
+ 		    host->tuning_done = false;
+ 		    efx_emmc_set_timing_config(host, host->hs200_sample_count,
+                                                host->hs200_pll_shift, EMMC_BASE_CLK_CAL_PORT);
+-		    efx_emmc_base_clk_shift(host, EMMC_BASE_CLK_SHIFT_135);
++		    efx_emmc_base_clk_shift(host, host->hs200_clk_shift);
+ 		    dev_dbg(&host->pdev->dev, "HS200 mode - tuning required\n");
+ 		} else {
+ 		    efx_emmc_set_timing_config(host, host->hs200_sample_count,
+ 		                               host->hs200_pll_shift, EMMC_BASE_CLK_CAL_PORT);
+-		    efx_emmc_base_clk_shift(host, EMMC_BASE_CLK_SHIFT_135);
++		    efx_emmc_base_clk_shift(host, host->hs200_clk_shift);
+ 		    dev_dbg(&host->pdev->dev,
+ 		            "HS200 mode - already tuned, restored timing (sample=%u, pll=%u)\n",
+ 		            host->hs200_sample_count, host->hs200_pll_shift);
+--- a/drivers/mmc/host/efx_emmc_platform.c
++++ b/drivers/mmc/host/efx_emmc_platform.c
+@@ -157,6 +157,8 @@
+ 	host->tuned_timing_modes = 0;
+ 	host->tuning_first_half_sample = false;
+ 	host->tuning_result_selection_edge = false;
++	host->hs200_clk_shift = EMMC_BASE_CLK_SHIFT_135;
++	host->tuning_partial_scan = false;
+ 
+ 	INIT_DELAYED_WORK(&host->hs400_retune_work, efx_emmc_hs400_retune_work);
+ 
+@@ -200,6 +202,25 @@
+ 	    dev_info(&pdev->dev, "First half sample enabled from DT\n");
+ 	}
+ 
++	/* The 8 steps of the sampling clock's shift cover less than a period (steps under 45 degrees): the map
++	 * does not wrap around, and a window that runs to an end of the map goes on beyond it */
++	if (of_property_read_bool(pdev->dev.of_node, "tuning_partial_scan")) {
++	    host->tuning_partial_scan = true;
++	    dev_info(&pdev->dev, "Tuning: the scan covers a part of the period (from DT)\n");
++	}
++
++	/* The clock pin's shift in HS200, in steps of the PLL's dynamic shift (0..7): the card's hold time on CMD
++	 * and DAT. The default 3 is 135 degrees where a step is 45 (the PLL's post-divided clock at 800 MHz, as
++	 * Efinix's design); with another PLL the device tree gives the count that makes the hold time. */
++	if (!of_property_read_u32(pdev->dev.of_node, "hs200_clk_shift", &host->hs200_clk_shift)) {
++	    if (host->hs200_clk_shift >= EFX_EMMC_MAX_PLL_SHIFT) {
++	        dev_warn(&pdev->dev, "hs200_clk_shift %u from DT is out of range: %u used\n",
++	                 host->hs200_clk_shift, EMMC_BASE_CLK_SHIFT_135);
++	        host->hs200_clk_shift = EMMC_BASE_CLK_SHIFT_135;
++	    }
++	    dev_info(&pdev->dev, "HS200 clock shift from DT: %u steps\n", host->hs200_clk_shift);
++	}
++
+ 	host->clk = devm_clk_get(&pdev->dev, NULL);
+ 	if (IS_ERR(host->clk)) {
+ 	ret = PTR_ERR(host->clk);
+--- a/drivers/mmc/host/efx_emmc_tuning.c
++++ b/drivers/mmc/host/efx_emmc_tuning.c
+@@ -224,6 +224,30 @@
+ 	return center;
+ }
+ 
++/* The sampling point in a map that covers only a part of the clock's period (row: one sample count, length
++ * points): no wrapping around. Of the longest run of passes, the point furthest from a failing point seen: a run
++ * that reaches an end of the map goes on beyond it (the card's data is valid for more than half the period), so
++ * its end there is not an edge. The center if failing points are seen on both sides or on neither. */
++static int efx_emmc_partial_scan_point(u8 *row, int length)
++{
++	int max_len = 0, max_start = -1, current_len = 0, i;
++
++	for (i = 0; i < length; i++) {
++		current_len = row[i] ? current_len + 1 : 0;
++		if (current_len > max_len) {
++			max_len = current_len;
++			max_start = i - current_len + 1;
++		}
++	}
++	if (max_start < 0)
++		return -1;
++	if (max_start > 0 && max_start + max_len == length)
++		return length - 1;
++	if (max_start == 0 && max_len < length)
++		return 0;
++	return max_start + (max_len - 1) / 2;
++}
++
+ int efx_emmc_find_optimal_timing(struct efx_emmc_host *host,
+ 				  u8 result_map[][EFX_EMMC_MAX_PLL_SHIFT],
+ 				  u32 max_sample_count)
+@@ -384,8 +408,13 @@
+             */
+             original_length = max_sample_count * EFX_EMMC_MAX_PLL_SHIFT;
+ 
+-            // Default is based on center of the map result
+-            if (!host->tuning_result_selection_edge) {
++            if (host->tuning_partial_scan && max_sample_count == 1) {
++                selected_index = efx_emmc_partial_scan_point(flat_map, EFX_EMMC_MAX_PLL_SHIFT);
++                max_consecutive_length = efx_emmc_find_longest_consecutive_ones(flat_map,
++                                                                             EFX_EMMC_MAX_PLL_SHIFT);
++                dev_info(&host->pdev->dev,
++                    "SDR mode - a part of the period scanned: the point furthest from a failing edge seen\n");
++            } else if (!host->tuning_result_selection_edge) {
+                 selected_index = efx_emmc_find_center_of_consecutive_ones(flat_map, flat_length);
+                 dev_info(&host->pdev->dev,
+                     "SDR mode - using center of longest consecutive 1's\n");
+@@ -455,7 +484,7 @@
+ 		efx_emmc_set_timing_config(host, sample, pll, EMMC_BASE_CLK_CAL_PORT);
+ 
+ 		if (mmc->ios.timing == MMC_TIMING_MMC_HS200)
+-			efx_emmc_base_clk_shift(host, EMMC_BASE_CLK_SHIFT_135);
++			efx_emmc_base_clk_shift(host, host->hs200_clk_shift);
+ 		else if (mmc->ios.timing == MMC_TIMING_MMC_HS400)
+ 			efx_emmc_base_clk_shift(host, EMMC_BASE_CLK_SHIFT_90);
+ 
+@@ -560,7 +589,8 @@
+ find_optimal:
+ 
+ 	if (!test_bit(mmc->ios.timing, &host->tuned_timing_modes)) {
+-	dev_info(&host->pdev->dev, "Tuning result map:\n");
++	dev_info(&host->pdev->dev, "Tuning result map (clock shift %u):\n",
++		 mmc->ios.timing == MMC_TIMING_MMC_HS200 ? host->hs200_clk_shift : EMMC_BASE_CLK_SHIFT_90);
+ 	for (sample_count = 0; sample_count < max_sample_count;
+ 	     sample_count++) {
+ 	    char row_str[32] = "";
