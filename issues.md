@@ -129,9 +129,11 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    nothing; a power cycle brought it back. The kernel's messages of it are lost with the power cycle.
    The power stage through it: the script's stop and power off never arrived. By psud's design the output's
    and the boost's watchdogs (1 s in the FPGA) are no longer kicked 3 s after the last message, so both should
-   have stopped about 4 s in; psud's log does not say so (it has the start, then only "stopped by the face
-   panel's STOP button"), and nothing in psud stops the DHB or the sequencer for a client that is gone. To do:
-   psud to log a watchdog's stop and to stop the whole supply when whoever started it has gone silent.
+   have stopped about 4 s in, and the sequencer ends the run when the boost stops by itself (its reason 7), the
+   DHB with it; psud's log did not say any of it (it has the start, then only "stopped by the face panel's
+   STOP button"), so whether that is what happened is not known. Since then psud stops the supply itself 3 s
+   after the last message, a second before the watchdog would, and logs that, a script's stop and why a run
+   ended by the sequencer's own reason (scope.rs, supply_watch; not on the card yet).
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
    from dhb_test's old default. Not inverted, a run's first period at phase 0 drew -50 A (the current reading's

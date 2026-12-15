@@ -38,6 +38,22 @@ const CLIENT_SILENCE: Duration = Duration::from_millis(3000);
 /// the acquisition's waits are in slices of this: new settings, a stop or a force take effect within one
 const WAIT_SLICE: Duration = Duration::from_millis(10);
 const HEADER_MAX: usize = 512;
+
+/// why the sequencer's last start ended (supply_sequencer.vhd, register 0's bits 15:12); none for a stop
+fn start_ended(reason: u32) -> Option<&'static str> {
+    Some(match reason {
+        0 => return None,
+        1 => "a trip",
+        2 => "the gate driver supplies not on in time",
+        3 => "the DHB not running in time",
+        4 => "the output not running in time",
+        6 => "the boost not at its reference in time",
+        7 => "the boost stopped by itself (its watchdog or its overvoltage stop)",
+        8 => "the DHB stopped by itself",
+        9 => "the boost not stopped for the relay in time",
+        _ => "a reason this psud does not know",
+    })
+}
 /// the DHB's run when the supply starts: held running by the sequencer
 const SUPPLY_DHB_RUN_MS: u32 = 100;
 
@@ -110,6 +126,8 @@ struct State {
     last_status: Instant,
     heard: Instant,
     panel_started: bool,
+    /// the sequencer was in a start, idle or running at the last look
+    supply_up: bool,
     power_off_at: Option<Instant>,
     power_settled_at: Option<Instant>,
     save_at: Option<Instant>,
@@ -207,6 +225,7 @@ impl Scope {
                 last_status: now,
                 heard: now - CLIENT_SILENCE * 2,
                 panel_started: false,
+                supply_up: false,
                 power_off_at: None,
                 power_settled_at: None,
                 save_at: None,
@@ -507,6 +526,37 @@ impl Scope {
         self.fpga.sequencer_output_on();
     }
 
+    /// The housekeeping's look at the supply, every WATCHDOG_KICK: the FPGA's watchdogs kicked while someone is
+    /// there (a page or a script heard from within CLIENT_SILENCE, or the panel's START until the supply stops);
+    /// with nobody there and the sequencer up the supply is stopped here, a second before the boost's watchdog
+    /// would end it (the sequencer's reason 7), and the log says so. A run that ended for a reason of the
+    /// sequencer's own is logged too.
+    fn supply_watch(&self, s: &mut State, now: Instant) {
+        let sequencer = self.fpga.sequencer_state();
+        let step = sequencer & 0xf;
+        if step == 0 || step == 9 {
+            s.panel_started = false;
+        }
+        let up = matches!(step, 1..=8 | 10..=12);
+        if s.supply_up && !up {
+            if let Some(why) = start_ended(sequencer >> 12 & 0xf) {
+                eprintln!("psud: the supply's run ended: {why}");
+            }
+        }
+        s.supply_up = up;
+        if now - s.heard < CLIENT_SILENCE || s.panel_started {
+            self.fpga.output_kick();
+            self.fpga.boost_kick();
+        } else if up {
+            eprintln!(
+                "psud: nothing heard from a page or a script for {} s with the supply up: stopped",
+                CLIENT_SILENCE.as_secs()
+            );
+            self.supply_stop();
+            s.supply_up = false;
+        }
+    }
+
     fn supply_power(&self, s: &mut State, on: bool) {
         if on {
             s.power_off_at = None;
@@ -636,7 +686,12 @@ impl Scope {
             "output_on" => self.output_on(&mut s),
             "output_off" => f.sequencer_output_off(),
             "supply_run" => self.supply_run(&mut s),
-            "supply_stop" => self.supply_stop(),
+            "supply_stop" => {
+                if s.supply_up {
+                    eprintln!("psud: stopped by a page or a script");
+                }
+                self.supply_stop()
+            }
             "dhb_clear_trip" => f.dhb_clear_trips(),
             "dhb_stop" => f.dhb_stop(),
             "touch_calibrate" => self.touch.request_calibration(),
@@ -706,14 +761,7 @@ impl Scope {
                 let mut s = self.state.lock().unwrap();
                 if now - last_kick >= WATCHDOG_KICK {
                     last_kick = now;
-                    let step = self.fpga.sequencer_state() & 0xf;
-                    if step == 0 || step == 9 {
-                        s.panel_started = false;
-                    }
-                    if now - s.heard < CLIENT_SILENCE || s.panel_started {
-                        self.fpga.output_kick();
-                        self.fpga.boost_kick();
-                    }
+                    self.supply_watch(&mut s, now);
                 }
                 if s.power_off_at.is_some_and(|at| now >= at) {
                     s.power_off_at = None;
@@ -1028,6 +1076,38 @@ mod tests {
         scope.fpga.write(1340, 6); // the sequencer at idle
         scope.handle_command(r#"{"type":"supply_run"}"#);
         assert_eq!(scope.fpga.read(1340), 6, "refused while idle");
+    }
+
+    #[test]
+    fn the_supply_is_stopped_when_nobody_is_heard_from() {
+        let scope = scope();
+        let at = Instant::now();
+        scope.handle_command(r#"{"type":"heartbeat"}"#);
+        scope.fpga.write(1340, 6); // the sequencer at idle
+        scope.supply_watch(&mut scope.state.lock().unwrap(), at + Duration::from_millis(2900));
+        assert_eq!(scope.fpga.read(1340), 6, "left running while someone is there");
+        assert_eq!((scope.fpga.read(1140 + 12), scope.fpga.read(1260 + 9)), (1, 1), "the watchdogs kicked");
+        scope.supply_watch(&mut scope.state.lock().unwrap(), at + Duration::from_millis(3100));
+        assert_eq!(scope.fpga.read(1340), 2, "the sequencer's stop");
+        // the panel's START holds without a page
+        scope.fpga.write(1340, 6);
+        {
+            let mut s = scope.state.lock().unwrap();
+            s.panel_started = true;
+            scope.supply_watch(&mut s, at + Duration::from_secs(60));
+        }
+        assert_eq!(scope.fpga.read(1340), 6, "the panel's start is not stopped");
+        // nobody there and the supply off: nothing written
+        scope.fpga.write(1340, 0);
+        scope.supply_watch(&mut scope.state.lock().unwrap(), at + Duration::from_secs(60));
+        assert_eq!(scope.fpga.read(1340), 0);
+    }
+
+    #[test]
+    fn why_a_run_ended() {
+        assert_eq!(start_ended(0), None);
+        assert_eq!(start_ended(7), Some("the boost stopped by itself (its watchdog or its overvoltage stop)"));
+        assert!(start_ended(5).is_some());
     }
 
     #[test]
