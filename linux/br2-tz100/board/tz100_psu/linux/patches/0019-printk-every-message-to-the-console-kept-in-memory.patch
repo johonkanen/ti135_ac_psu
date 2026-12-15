@@ -1,0 +1,20 @@
+printk: every message to the console kept in memory
+
+The kernel starts quiet (CONSOLE_LOGLEVEL_DEFAULT 4: its 300 lines took the 115200 baud console's time), and the
+console loglevel holds for every console, so the one kept over a reset (pstore's ramoops) had only the warnings
+of a start that hung before init: of the eMMC's stalls at the first start after a power-on, "Card stuck being
+busy" twice and nothing of the tuning before it (FREEZES.md, 2026-12-15). The ramoops console now takes every
+message whatever the loglevel; writing it is a copy into memory. The serial console and the LCD stay quiet.
+
+--- a/kernel/printk/printk.c
++++ b/kernel/printk/printk.c
+@@ -3134,7 +3134,8 @@
+ 
+ 	*handover = false;
+ 
+-	if (!printk_get_next_message(&pmsg, con->seq, is_extended, true))
++	/* the console kept in memory (pstore's ramoops) takes every message, whatever the console loglevel */
++	if (!printk_get_next_message(&pmsg, con->seq, is_extended, strcmp(con->name, "ramoops") != 0))
+ 		return false;
+ 
+ 	con->dropped += pmsg.dropped;
