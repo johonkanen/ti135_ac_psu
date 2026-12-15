@@ -133,7 +133,10 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    DHB with it; psud's log did not say any of it (it has the start, then only "stopped by the face panel's
    STOP button"), so whether that is what happened is not known. Since then psud stops the supply itself 3 s
    after the last message, a second before the watchdog would, and logs that, a script's stop and why a run
-   ended by the sequencer's own reason (scope.rs, supply_watch; not on the card yet).
+   ended by the sequencer's own reason (scope.rs, supply_watch). On the card in a6275b0 and checked 2026-12-15
+   (bringup/bench/supply_watch.py): idle, the script's connection closed without a stop, stopped 3.1 s later
+   with the log's line. A page open in a browser counts as someone there (its heartbeat each second): with
+   one open the supply stayed up.
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
    from dhb_test's old default. Not inverted, a run's first period at phase 0 drew -50 A (the current reading's
