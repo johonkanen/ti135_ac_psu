@@ -47,15 +47,24 @@ Known:
 | 2026-12-15, first (the card off since 12-10) | 8c2af89 (image 21) | hung at 0.289 s, right after the SPI's "IRQ index 0 not found": on a good start the next line, 5 ms later, is the SPI flash found and its partitions. Photo and log: `bringup/measurements/2026-12-15_cold_start` |
 | 2026-12-15, second (off for seconds, after a network drop) | e2972cd (image 22) | started at the first try |
 | 2026-12-15, third (off for seconds, after a network drop) | e2972cd (image 22) | hung on the eMMC, slot B's tries used up, slot A started |
+| 2026-12-15 evening, three in a row, off about 10 s each | e2972cd (image 24), a6275b0's Linux | started at the first try, all three (starts 294, 295, 296) |
+| 2026-12-15 evening, off about 10 min | the same | hung on the eMMC once (kept log `start-000296`: the message at 11.4 and 21.6 s), then the golden image by the 30 s timer, start 297 under it, psud's switch, start 298 good. No slot try used |
 
 Known:
-- Three of four power-ons. Each time the card came back by itself: the application image's 30 s timer brings the
+- **The time off counts (2026-12-15 evening).** Hung starts by the time off: about 10 s, 1 of 5; 10 minutes or
+  more, 2 of 2; not recorded, 1 of 1 (12-11). The user: a card unused for hours takes longer still to come up
+  (more hung starts in a row, not counted yet). So the colder or the more discharged the card, the likelier the
+  first eMMC start fails, and it works a minute later. Temperature and a rail that discharges slowly both fit;
+  nothing separates them yet. Eight power-ons in all: few.
+- Four of eight power-ons. Each time the card came back by itself: the application image's 30 s timer brings the
   golden image, a slot runs out of its three tries, the other slot starts and writes its own FPGA image.
 - Not one FPGA image: 8c2af89 (every IP generated again by Efinity 2026.2) and e2972cd (the IPs of November)
   both hung, and both ran minutes later. I first blamed 8c2af89; the third power-on showed that wrong.
-- The sequence at a power-on: the golden image configures, U-Boot loads Linux from the eMMC, psud asks for the
-  application image, the FPGA reconfigures, U-Boot and Linux start again under it. The hangs are in that second
-  start. Under the golden image the same Linux reaches psud every time.
+- The sequence at a power-on, corrected 2026-12-15 evening from the start counts: a good power-on is one Linux
+  start, under the application image ("FPGA application image 24 loaded by U-Boot" in psud's log; the golden
+  image configures first and U-Boot goes on to the application image without Linux in between). The hang is in
+  that first Linux start. The path over Linux under the golden image and psud's "switching to application
+  image" is the recovery after the 30 s timer, and Linux under the golden image has reached psud every time.
 - Two different devices hang, the eMMC and the SPI flash, in the same situation. Both are driven through the
   fabric's pins of the same FPGA. That points at something they share early after a power-on (a rail, a bank's
   I/O voltage, a clock, a reset) more than at one driver. This is a guess; nothing measured supports it yet.
@@ -90,6 +99,16 @@ on the network: psud now stops the supply 3 s after the last message from a page
 - `/data/log/starts/start-000N/`: the kernel's messages kept from before a reset (pstore's ramoops, copied by
   `S01datalog`). They survive a reset and the watchdog, not a power cycle. `/system` shows the last ones as
   `earlier_starts`.
+  From 49469a8 (patch 0019) the kept console takes every kernel message, not only the warnings of the quiet
+  start: a start that hangs before init keeps its whole log, the eMMC's tuning map in it (checked on the card
+  with a line written at console level 4; no hung start caught with it yet). **A start that reaches init keeps
+  only what came after about 2 s**: `S01datalog` deletes the pstore files after copying them, and deleting the
+  console's file empties the buffer of the running start too. To mend: leave the `rm -f /sys/fs/pstore/*` out
+  (the buffer starts anew at every start anyway), build, install, restart twice and look for "Linux version" in
+  the kept log.
+- psud's log loses its end at a power cut: start 295's lines, read from the card a minute before the power went,
+  were a run of zero bytes afterwards (2026-12-15). Not flushed to the eMMC. Do not count on `psud.log` for the
+  last start before a power cycle; issue 22's settings file not written may be the same thing. Not looked into.
 - The watchdog daemon runs `/usr/sbin/storage_check` (a synced write on both file systems, 20 s to do it): a
   stalled eMMC restarts the card about 90 s later with the kernel's messages kept. `/tmp/storage_check_fail`
   makes it fail, to try the path.
@@ -107,6 +126,24 @@ on the network: psud now stops the supply 3 s after the last message from a page
   `find_card.sh` and `/system`.
 - The skill `adp3450-scope`: the bench's oscilloscope (ADP3450) from WSL. CH1 was on the card's 5 V input.
 - `bringup/bench/`: the power stage's scripts (not needed for this work).
+
+## Where we left off (2026-12-15 evening)
+
+A series of power-ons with the user at the card (the table under B). Next, in this order:
+
+1. Mend `S01datalog` (above) so that good starts keep their whole log too: then a good start's tuning map and a
+   hung start's can be laid side by side.
+2. A power-on after a night off, the user watching: how many hung starts before the good one, and the kept logs
+   of each (now whole). Does the tuning map differ from `00011111` (shifts 3 to 7 of 0 to 7 pass, 5 chosen: the
+   window reaches the top of the range, so where it ends above 7 is not seen), does tuning fail, or does the
+   card stall before or after it?
+3. The scope on the eMMC's supply and the 1.8 V rail over a 10 s and a 10 minute power-off: do the rails come
+   down at all in 10 s?
+4. More power-ons at times between 10 s and 10 min (1 min, 3 min) for where the rate changes.
+
+Before each power-on read the start count, `BOOT_x_LEFT` and the newest directory under `/data/log/starts`;
+read `BOOT_x_LEFT` again only after "the booted slot is marked good" (it reads one less until then). After a
+hang wait: the card comes back in about a minute by itself, and a second power cycle loses the kept log.
 
 ## Where I would start
 
@@ -131,9 +168,11 @@ on the network: psud now stops the supply 3 s after the last message from a page
 
 ## The state of things on 2026-12-15
 
-- The card: `a6275b0`'s Linux and psud in slot B with e2972cd's FPGA image (application image 24), confirmed;
-  slot A holds 8c2af89's Linux and FPGA image, good. The supply off.
-- This checkout: `linux/output` is a full build of a6275b0 with Buildroot 2026.11. **Its FPGA image is not a
+- The card (evening): `49469a8`'s Linux and psud in slot A with e2972cd's FPGA image (application image 24),
+  marked good, start 301, `BOOT_ORDER=A B`, both slots with 3 tries; slot B holds a6275b0's Linux, good. The
+  supply off.
+- This checkout: `linux/output` is a full build of 49469a8 with Buildroot 2026.11 (patch 0019 was applied to
+  its kernel tree by hand and the kernel built again, not from a clean tree). **Its FPGA image is not a
   build of this tree**: `fpga/tz100_soc/images/application_update.bin` is e2972cd's image copied from the card
   (crc32 55d82633); the tree's previous one is beside it as `application_update.bin.c164a29`. A build of the
   FPGA here (`fpga/tz100_soc/build.sh compile`, then `images`) replaces it. `linux/output_buildroot_2025_02`
