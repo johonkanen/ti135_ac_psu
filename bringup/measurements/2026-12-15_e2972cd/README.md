@@ -46,3 +46,31 @@ network 12 periods in (issues.md 13); nothing of it is kept.
 - The free running reading goes to 152.5 V (75 V) and 157.3 V (100 V), over the 150 V the card had as
   dhb_overvoltage on 12-10, and nothing tripped: what the protection compares, and its setting on this slot,
   not looked at yet.
+
+## The overvoltage protection against these readings
+
+dhb_protection trips when a link reads over its limit for a set number of readings in a row; on the card 150 V
+and 8 readings (registers 1121, 1125, psud's settings). It reads the scaler's link channels, so link_reading's
+choice: the free running reading with link sync off, the sync reading with it on.
+
+Readings over a limit in the captures (count, the longest run in a row):
+
+|                | over 140 V | over 145 V | over 150 V |
+|----------------|------------|------------|------------|
+| 50 V, sync off | 39, 1      | 12, 1      | 0          |
+| 75 V, sync off | 100, 1     | 40, 1      | 8, 1       |
+| 100 V, sync off| 60, 1      | 25, 1      | 9, 1       |
+| 50 V, sync on  | 61, 40     | 23, 23     | 0          |
+| 75 V, sync on  | 64, 29     | 37, 22     | 8, 8       |
+| 100 V, sync on | 52, 21     | 30, 20     | 13, 13     |
+
+- Link sync off: the readings over the limit are single ones, never two in a row, so the count of 8 keeps the
+  protection quiet; that is why nothing tripped at 152 and 157 V.
+- Link sync on: the protection has the sync reading (130.7 V at most). But the free running readings then come
+  in runs: each sync conversion restarts the ADC's round, so they fall at one place against the output's edges,
+  and near -16 V of output they read 151 .. 157 V for 200 .. 300 us on end (8 in a row at 75 V, 13 at 100 V)
+  with the link at 130 V.
+- So the fallback is not safe as it is: were the sync readings to stop for the hold window (500 us) in that
+  stretch, the protection would be handed 8 readings over 150 V in a row and trip, and the DHB's controller a
+  link 25 V high. Not seen (the longest time without a changed sync value is 375 us), but the margin is one
+  hold window, and 1423 / 1427 say more than half of the secondary's requests do not convert.
