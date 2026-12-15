@@ -149,6 +149,43 @@ too. To test it apart from the rails: cool the FPGA and the eMMC on a running ca
 without a power cycle, or keep the card warm through a 10 minute power-off. And read the FPGA's timing at the
 fast corner for the eMMC's and the flash's pins: are they constrained, and with what margin.
 
+### The FPGA's timing for the eMMC's and the flash's pins, read 2026-12-15
+
+From `fpga/tz100_soc/outflow_application` (the build of 2026-12-10; the card's e2972cd image is another build
+of the same constraints) and the golden build beside it.
+
+- **Inside the FPGA nothing is wrong.** One timing model (C4, typical process, 0 to 85 C, with its maximum and
+  minimum delays). Every pin of the eMMC and of the flash has its register in the pad and is constrained
+  (`tz100_soc.sdc` 166, 222 to 310). Core to pad registers: setup slack 0.63 ns at the least, hold 2.5 ns. All
+  clocks meet setup and hold (hold 0.026 ns and more, after hold fixing). The place and route does not decide
+  the timing at the pins, which fits the hangs on several builds.
+- **The flash is not a timing matter.** It runs at 10 MHz at most from a 200 MHz clock; the pads' clock to out
+  is 1.3 to 2.2 ns. Its one hang (0.289 s, 12-15) needs another explanation.
+- **The eMMC's phase steps are 15 degrees, not the 45 the IP and the drivers count in.** Efinix's guide
+  (`fpga/efinix_ess/docs/app/ug_emmc.md` 148): one step of the PLL's shift is half a period of the post-divided
+  clock, so that clock must be 800 MHz (output dividers 4, as in `Ti375C529_devkit.peri.xml`). This card's
+  `emmc_pll` has 2400 MHz and dividers 12 (`gen_peri.py` 120; c0215a6 went back to it because the build with
+  dividers of 4 did not answer CMD1). So one step is 208 ps and:
+  - the HS200 tuning looks at 0 to 1.46 ns of the 5 ns period, 8 points. `00011111`: fails to 0.42 ns, passes
+    from 0.62 ns to the end of what it can see. The chosen point (5, 1.04 ns) is 0.4 to 0.6 ns above a failing
+    edge. Where the window ends above is out of sight;
+  - the eMMC's clock pin, which the driver shifts by "135 degrees" in HS200 (`EMMC_BASE_CLK_SHIFT_135`, 3
+    steps), is shifted by 45 degrees: 0.625 ns where the IP means 1.875 ns. That shift is what gives the card
+    its setup and hold on CMD and DAT. Which of the two it shortens I have not worked out (the polarity of
+    `emmc_clk_HI/LO` is inside the IP).
+- **Against that margin:** the FPGA's own share of the path from the clock pin to the sampling register (clock
+  networks, pad clock to out) spans 1.49 to 2.24 ns over the model's range, and JEDEC lets an HS200 device's
+  output move by -0.35 to +1.55 ns with temperature after tuning (quoted from memory: check in JESD84-B51).
+  A sampling point half a nanosecond from an edge does not cover either.
+- Not explained by this: the stall begins within about 0.1 s of the tuning, too soon for a drift by warming. So
+  either the map of a cold start is another one, or the fault is on the way out (CMD and DAT to the card, the
+  clock pin's shift). The kept log of the next hung start (patch 0019) tells which.
+
+To try, in this order: (1) the tuning map of a hung start; (2) in the driver, the clock pin's shift as a
+number to try (3 now: 1, 5, 7) and the sampling point further from the failing edge (6 or 7) on a cold start;
+(3) the PLL at 800 MHz with dividers 4 again, and why CMD1 went unanswered with it: with true 45 degree steps
+the tuning sees the whole period.
+
 Before each power-on read the start count, `BOOT_x_LEFT` and the newest directory under `/data/log/starts`;
 read `BOOT_x_LEFT` again only after "the booted slot is marked good" (it reads one less until then). After a
 hang wait: the card comes back in about a minute by itself, and a second power cycle loses the kept log.
