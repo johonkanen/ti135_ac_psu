@@ -141,6 +141,14 @@ A series of power-ons with the user at the card (the table under B). Next, in th
    down at all in 10 s?
 4. More power-ons at times between 10 s and 10 min (1 min, 3 min) for where the rate changes.
 
+The user's reading (2026-12-15): a warm card has other timing than a cold one, and that may be the whole of
+it. For it: the stall begins right after tuning (the first "stuck" message at 11.4 s is a 10 s wait run out, so
+it began near 1.4 s, and tuning ends at 1.33 s on a good start), and cold silicon is faster, which is where
+hold and minimum delay failures show; the SPI flash, also through the fabric's pins, hung once on a cold card
+too. To test it apart from the rails: cool the FPGA and the eMMC on a running card (freezer spray) and `reboot`
+without a power cycle, or keep the card warm through a 10 minute power-off. And read the FPGA's timing at the
+fast corner for the eMMC's and the flash's pins: are they constrained, and with what margin.
+
 Before each power-on read the start count, `BOOT_x_LEFT` and the newest directory under `/data/log/starts`;
 read `BOOT_x_LEFT` again only after "the booted slot is marked good" (it reads one less until then). After a
 hang wait: the card comes back in about a minute by itself, and a second power cycle loses the kept log.
