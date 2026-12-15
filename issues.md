@@ -271,6 +271,11 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
      2026-12-15: a6275b0's bundle installed (the new psud, e2972cd's FPGA image copied from the card, now
      application image 24), running from slot B. Until then the card stays on slot B: 43d80f9's Linux and psud with e2972cd's FPGA image (no FPGA change
      between the two), so it lacks 8c2af89's FPGA build alone; the next install overwrites slot A.
+28. **The freezes gathered** (2026-12-15): the eMMC's stalls ("Card stuck being busy": 12-06, issues 19, 22, 25
+   and 27), the hung first start of the application image after a power-on (issue 27: three of four power-ons,
+   on two FPGA images, in the eMMC or the SPI flash) and the card leaving the network (issue 13) are open, none
+   with a known cause. `FREEZES.md` has them side by side with the evidence, what is ruled out, what the card
+   keeps of a hang and where to start. Each event stays in its own entry here.
 
 
 ## Bench setup (differs from the board repo's notes)
