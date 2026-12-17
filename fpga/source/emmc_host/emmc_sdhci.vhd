@@ -17,7 +17,9 @@ library ieee;
 --   3C host control 2 (31..16)             40, 44 capabilities
 --   54 ADMA error                          58 ADMA table address
 --   FC version (31..16)
---   100 vendor: the receive latency (3..0), the enhanced strobe (8), the eMMC's RST_n (16), the card's pins
+--   100 vendor: the receive latency (3..0), the enhanced strobe (8), the hold test (12: a read's card clock
+--       held one clock in four at random, which only the right receive latency or one less reads through: how a driver
+--       finds the latency), the eMMC's RST_n (16), the card's pins
 --       and the memory port taken from the host beside this one (24)
 --   104 vendor: the receive clock's phase (2..0, the PLL's steps), the lines taken on its falling edge (3) and
 --       from the pins' registers on this clock's falling edge (4), the clock pin's phase (10..8); a write sets
@@ -121,6 +123,8 @@ architecture rtl of emmc_sdhci is
     type write_states is (write_idle, write_answer, write_data, write_block);
     signal write_state  : write_states := write_idle;
     signal card_runs    : boolean := true;
+    -- the hold test's clocks: a shift register that does not repeat in 127, so that no other latency reads right
+    signal hold_phase   : std_logic_vector(6 downto 0) := "1010101";
 
     -- the buffer register's blocks
     signal pio_active   : boolean := false;
@@ -383,8 +387,10 @@ begin
             end if;
 
             -- a read holds the card's clock while the buffer has little room
-            card_runs <= not (transfer_active and is_read and not card_done
-                              and fifo_count > fifo_depth - g_hold_margin);
+            hold_phase <= hold_phase(5 downto 0) & (hold_phase(6) xor hold_phase(5));
+            card_runs  <= not (transfer_active and is_read and not card_done
+                               and (fifo_count > fifo_depth - g_hold_margin
+                                    or (reg100(12) = '1' and hold_phase(1 downto 0) = "00")));
 
             ----------------------------------------------------------------
             -- the buffer register's blocks: one opened when it is all there, or has all its room

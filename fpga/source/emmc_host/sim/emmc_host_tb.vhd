@@ -84,6 +84,8 @@ architecture vunit_simulation of emmc_host_tb is
         expect_model,        -- a: the model's count or state, b: its value
         expect_held,         -- a: 1 the card's clock has been held since the last such step, 0 not
         expect_interrupt,    -- a: the interrupt's line
+        try_read,            -- a: a number: a read's end awaited, noted in tries(a) as right or not, the status cleared
+        expect_tries,        -- argument: the tries that were right, a bit each
         check_bus);
 
     type step_record is record
@@ -489,7 +491,32 @@ architecture vunit_simulation of emmc_host_tb is
                & command(13, rca) & step(check_bus);
     end function;
 
-    type tests is (registers, dma_reads, dma_writes, pio, errors, hs400_plain, hs400_enhanced);
+    -- The receive latency found as a driver's tuning finds it: the tuning block read with the hold test at each
+    -- latency; the largest that reads right is the true one (here 4; 3 reads right too, the card holding its bit
+    -- while its clock stands). Without the hold test every latency reads right.
+    function latency_script return step_array is
+        constant each : step_array :=
+            write(r_vendor, x"00011000") & descriptor(table_0, data_0, 128, true) & prepare(1, table_0, 128)
+            & send(21, zero, r1 + with_data, mode_dma + mode_read) & step(try_read, 0)
+            -- as a driver after a tuning block that failed: the lines reset, the card stopped
+            & write(r_clock, x"06000000", 8) & step(wait_present, 0, 0, 0, zero, x"00000003") & step(pause, 2000)
+            & send(12, zero, r1b) & step(try_read, 31) & write(r_clock, x"06000000", 8) & step(pause, 2000);
+        variable s : step_array(0 to 16 * each'length - 1);
+    begin
+        for i in 0 to 7 loop
+            -- with the hold test, then without
+            s(i * each'length to (i + 1) * each'length - 1) := each;
+            s(i * each'length).argument := to_word(16#11000# + i);
+            s(i * each'length + 9).a := i;
+            s((8 + i) * each'length to (9 + i) * each'length - 1) := each;
+            s((8 + i) * each'length).argument := to_word(16#10000# + i);
+            s((8 + i) * each'length + 9).a := 8 + i;
+        end loop;
+        return into_hs200 & s & step(expect_tries, 0, 0, 0, x"0000FF18", x"0000FFFF") & write(r_vendor, x"00010004")
+               & dma_read(3, 2, data_0 + 16#1000#);
+    end function;
+
+    type tests is (registers, dma_reads, dma_writes, pio, errors, hs400_plain, hs400_enhanced, latency);
     constant max_steps : positive := 900;
     type script_table is array (tests) of step_array(0 to max_steps - 1);
 
@@ -508,7 +535,8 @@ architecture vunit_simulation of emmc_host_tb is
         pio            => padded(pio_script),
         errors         => padded(errors_script),
         hs400_plain    => padded(hs400_script(into_hs400)),
-        hs400_enhanced => padded(hs400_script(into_hs400_enhanced)));
+        hs400_enhanced => padded(hs400_script(into_hs400_enhanced)),
+        latency        => padded(latency_script));
 
     signal test     : tests := registers;
     signal running  : boolean := false;
@@ -546,6 +574,7 @@ architecture vunit_simulation of emmc_host_tb is
     signal model_control : emmc_model_control_record := emmc_model_control_init;
     signal status   : emmc_model_status_record;
     signal slow     : boolean := false;
+    signal tries    : word := (others => '0');
     signal write_bursts, read_bursts : natural;
 
     -- the card's clock held by the host in a read
@@ -581,6 +610,8 @@ begin
                 test <= hs400_plain;
             elsif run("hs400_with_the_enhanced_strobe") then
                 test <= hs400_enhanced;
+            elsif run("the_receive_latency_is_found_with_the_hold_test") then
+                test <= latency;
             end if;
             running <= true;
             wait until finished for simtime_in_clocks*clock_period;
@@ -905,6 +936,30 @@ begin
 
                     WHEN expect_interrupt =>
                         check_equal(interrupt = '1', s.a = 1, at_step & "the interrupt's line");
+                        next_step;
+
+                    WHEN try_read =>
+                        -- transfer complete without an error, or any error (the command's too)
+                        if part = 0 then
+                            bus_read(r_int_status);
+                            part <= 1;
+                        elsif part = 1 then
+                            if (bus_data and x"FFFF8002") /= zero then
+                                tries(s.a) <= '1' when (bus_data and x"FFFF8000") = zero else '0';
+                                bus_write(r_int_status, ones);
+                                part <= 2;
+                            elsif step_clocks > 3000 then
+                                tries(s.a) <= '0';         -- nothing came: a driver's own time limit
+                                part <= 2;
+                            else
+                                part <= 0;
+                            end if;
+                        else
+                            next_step;
+                        end if;
+
+                    WHEN expect_tries =>
+                        check_equal(tries and s.mask, s.argument and s.mask, at_step & "the tries that read right");
                         next_step;
 
                     WHEN check_bus =>

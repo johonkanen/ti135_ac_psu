@@ -2,7 +2,7 @@
 
 Written 2026-12-17. The host is built and simulated through its registers, HS400 with the strobe included, and
 an application image with both hosts builds in Efinity with its timing met ("What is built" and "In the FPGA"
-below). Nothing has been on the card, and the drivers' glue is not written. `issues.md` has the card's state, `BRINGUP.md` step 6 the eMMC as it runs now (Efinix's
+below). Linux's glue is written and compiles ("Linux's glue"). Nothing has been on the card. `issues.md` has the card's state, `BRINGUP.md` step 6 the eMMC as it runs now (Efinix's
 controller, HS200).
 
 "Driver" is taken here as the whole of it: the host controller in the FPGA and the software that drives it.
@@ -281,9 +281,53 @@ and `clk_200m` are in asynchronous groups, as Efinix's design has them). It has 
 software's choice of the capture edge (0x104 bit 4) to mean something: a maximum delay there, and the edge for
 each phase from the timing report.
 
-Next: the glue for Linux (the plan's step 5) and the first steps on the card: EXT_CSD's byte 184, the input
-delay's step, and this image started beside Efinix's host. Before that the branch needs main (34 commits, the
-eMMC's 15 degree fix and the build scripts' fixes among them).
+## Linux's glue (step 5, 2026-12-17)
+
+The branch has main now (merged 2026-12-17: Linux 7.3.8, the eMMC's 15 degree fix, the build scripts' fixes).
+
+- **`sdhci-tz100`**, kernel patch 0030 (`linux/br2-tz100/board/tz100_psu/linux/patches`): on `sdhci-pltfm`,
+  250 lines. It checks the host's "eMMC" register, takes the pins (0x100 bit 24), sets the PLL's phases, and
+  tells the sdhci core what the host does not have: `SDHCI_QUIRK_32BIT_ADMA_SIZE` (a request whose pieces are
+  not whole 32 bit words at such addresses goes by the buffer register), `SDHCI_QUIRK2_ACMD23_BROKEN` (the core
+  sends CMD23 itself; the automatic CMD12 is off without its quirk), `SDHCI_QUIRK2_PRESET_VALUE_BROKEN`.
+  Compiled against main's Linux 7.3.8 tree without a warning; the patch applies there. Not built into an
+  image and not run.
+- **Its tuning** (HS200): the tuning block read at the receive clock's 16 points (8 PLL steps in each half of
+  the period), the middle of the longest run taken; then the receive latency: the host's hold test on (0x100
+  bit 12: a read's card clock held one clock in four at random), the tuning block read at each latency from
+  15 down, the first that reads right taken. Simulated as the driver does it (`emmc_host_tb`, "the receive
+  latency is found"): with the hold test only the true latency and one less read right, without it all do. A
+  hold test of every fourth clock let the latencies four apart through as well: found there, hence at random.
+- **The enhanced strobe**: the core's `hs400_enhanced_strobe` sets 0x100 bit 8; leaving HS400 clears it.
+- **Device tree**: `emmc1` (0xe9500000, PLIC 22) in `tz100_psu.dtsi`, disabled; `linux-emmc-own.dts` is
+  `linux.dts` with `emmc1` in `emmc0`'s place, built beside it as `linux-emmc-own.dtb`. Its properties for
+  what the card has to tell: `tz100,clock-shift` (6), `tz100,rx-point` and `tz100,rx-latency` for the modes
+  without a tuning (11 and 4, the simulation's), `tz100,capture-falling` (0).
+- **Kernel configuration**: `CONFIG_MMC_SDHCI`, `_PLTFM`, `_TZ100` beside Efinix's driver.
+
+What the glue's defaults do not know, and the card will tell:
+
+- the receive point and latency at 400 kHz to 50 MHz (legacy, high speed): any point reads at 400 kHz, so an
+  initialisation shows itself; high speed's window is to be scanned by hand (the properties);
+- which capture edge goes with which point (the unconstrained way from the pins' registers, above);
+- Efinix's own tuning on the card reads 00011111 over the first half's 8 points with its clock shift of 3
+  (main's device tree): our scan should find the same edge about three steps later with our shift of 6.
+
+## On the card, when it is powered (the plan's "Onto the card", steps 1 to 4)
+
+Nothing of this is done. In order:
+
+1. `mmc extcsd read /dev/mmcblk0` on the running card (or the kernel's `ext_csd` in debugfs when it has one):
+   byte 184, the enhanced strobe. It decides between the two HS400 modes above.
+2. The application image of this branch in a bundle with the root filesystem it has now (both hosts, Efinix's
+   owning the pins): the card must start and run as before. This alone tries what the image changes for
+   Efinix's controller: its input registers on the clock multiplexer's output. Its tuning map tells (the kept
+   log).
+3. Linux from RAM with `linux-emmc-own.dtb` and this branch's kernel (a one-shot U-Boot variable, TFTP; the
+   normal start if anything fails): the eMMC not mounted, `sdhci-tz100` bound. The initialisation at 400 kHz,
+   then each mode in the plan's order, reads and writes above 6 GiB only.
+4. With HS400 running: the lines' input delay (`INDELAY` in `gen_peri.py`, a build a value until its step is
+   known) against read errors, cold and warm.
 
 ## What is not known
 

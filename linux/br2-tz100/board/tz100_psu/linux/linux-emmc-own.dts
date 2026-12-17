@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: MIT
+// The Tz100 card's Linux device tree with the eMMC on the host of our own (emmc1, the driver sdhci-tz100) in
+// place of Efinix's controller (emmc0): for the trials of EMMC_HOST_PLAN.md, started from RAM.
+
+#include "linux.dts"
+
+/ {
+	aliases {
+		mmc0 = &emmc1;
+	};
+};
+
+&emmc0 {
+	status = "disabled";
+};
+
+&emmc1 {
+	status = "okay";
+};

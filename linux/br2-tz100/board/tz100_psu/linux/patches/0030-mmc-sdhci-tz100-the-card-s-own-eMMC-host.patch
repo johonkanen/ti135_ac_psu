@@ -1,0 +1,299 @@
+From: Jari Honkanen
+Subject: [PATCH] mmc: sdhci-tz100: the card's own eMMC host
+
+The eMMC host of fpga/source/emmc_host (EMMC_HOST_PLAN.md) beside Efinix's controller: SDHCI's registers on the
+SoC's AXI slot 6, so the sdhci core does the protocol. This driver tells the core what the host does not have
+(the automatic CMD23, ADMA2 descriptors that are not of whole words, presets), takes the card's pins from
+Efinix's controller, sets the PLL's phases, tunes HS200 (the receive clock's point, then the receive latency by
+the host's hold test) and turns the enhanced strobe on and off.
+
+Written for Linux 7.3 (the kernel of the repository's main branch); compiled against it, not run on the card.
+---
+diff -urN a/drivers/mmc/host/Kconfig b/drivers/mmc/host/Kconfig
+--- a/drivers/mmc/host/Kconfig
++++ b/drivers/mmc/host/Kconfig
+@@ -238,6 +238,17 @@
+ 
+ 	  If unsure, say N.
+ 
++config MMC_SDHCI_TZ100
++	tristate "SDHCI support for the Tz100 card's own eMMC host"
++	depends on MMC_SDHCI_PLTFM
++	depends on OF
++	help
++	  The eMMC host in the Tz100 card's FPGA that is not Efinix's
++	  (fpga/source/emmc_host): SDHCI's registers, HS200 and HS400 with the
++	  card's data strobe.
++
++	  If unsure, say N.
++
+ config MMC_SDHCI_OF_DWCMSHC
+ 	tristate "SDHCI OF support for the Synopsys DWC MSHC"
+ 	depends on MMC_SDHCI_PLTFM
+diff -urN a/drivers/mmc/host/Makefile b/drivers/mmc/host/Makefile
+--- a/drivers/mmc/host/Makefile
++++ b/drivers/mmc/host/Makefile
+@@ -89,6 +89,7 @@
+ obj-$(CONFIG_MMC_SDHCI_OF_AT91)		+= sdhci-of-at91.o
+ obj-$(CONFIG_MMC_SDHCI_OF_ESDHC)	+= sdhci-of-esdhc.o
+ obj-$(CONFIG_MMC_SDHCI_OF_HLWD)		+= sdhci-of-hlwd.o
++obj-$(CONFIG_MMC_SDHCI_TZ100)		+= sdhci-tz100.o
+ obj-$(CONFIG_MMC_SDHCI_OF_DWCMSHC)	+= sdhci-of-dwcmshc.o
+ obj-$(CONFIG_MMC_SDHCI_OF_K1)		+= sdhci-of-k1.o
+ obj-$(CONFIG_MMC_SDHCI_OF_SPARX5)	+= sdhci-of-sparx5.o
+diff -urN a/drivers/mmc/host/sdhci-tz100.c b/drivers/mmc/host/sdhci-tz100.c
+--- a/drivers/mmc/host/sdhci-tz100.c	1970-01-01 02:00:00.000000000 +0200
++++ b/drivers/mmc/host/sdhci-tz100.c
+@@ -0,0 +1,252 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * The Tz100 card's own eMMC host (fpga/source/emmc_host): SDHCI's registers, with what the host does not have
++ * told to the sdhci core, and its vendor registers: the pins taken from Efinix's controller beside it, the
++ * PLL's phases, the receive latency, the enhanced strobe.
++ *
++ * HS200: the tuning steps the receive clock through its sixteen points (eight PLL steps of the period's first
++ * half and eight of its second), takes the middle of the longest run that reads the tuning block, and then
++ * finds the receive latency with the host's hold test: the largest that still reads the block right.
++ * HS400: a read's blocks, a written block's CRC status and, with the enhanced strobe, the answers come by the
++ * card's data strobe; the host turns its receive clock by itself.
++ */
++#include <linux/bitfield.h>
++#include <linux/delay.h>
++#include <linux/mmc/host.h>
++#include <linux/mmc/mmc.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++
++#include "sdhci-pltfm.h"
++
++#define TZ100_VENDOR		0x100
++#define  TZ100_LATENCY		GENMASK(3, 0)
++#define  TZ100_ENHANCED_STROBE	BIT(8)
++#define  TZ100_HOLD_TEST	BIT(12)
++#define  TZ100_OWN_PINS		BIT(24)
++#define TZ100_PHASE		0x104
++#define  TZ100_RX_STEPS		GENMASK(2, 0)
++#define  TZ100_RX_FALLING	BIT(3)
++#define  TZ100_CAPTURE_FALLING	BIT(4)
++#define  TZ100_CLOCK_SHIFT	GENMASK(10, 8)
++#define TZ100_ID		0x108
++#define  TZ100_ID_VALUE		0x654d4d43	/* "eMMC" */
++
++#define TZ100_POINTS		16
++#define TZ100_LATENCIES		16
++
++struct tz100_host {
++	u32 clock_shift;	/* the clock pin behind the lines, PLL steps */
++	u32 point;		/* the receive clock's point, 0..15: bit 3 the period's second half */
++	u32 latency;
++	u32 capture_falling;	/* a bit a point: the pins' registers taken on the host clock's falling edge */
++};
++
++static struct tz100_host *tz100_priv(struct sdhci_host *host)
++{
++	return sdhci_pltfm_priv(sdhci_priv(host));
++}
++
++static void tz100_set_point(struct sdhci_host *host, u32 point)
++{
++	struct tz100_host *tz = tz100_priv(host);
++	u32 phase = FIELD_PREP(TZ100_CLOCK_SHIFT, tz->clock_shift) |
++		    FIELD_PREP(TZ100_RX_STEPS, point & 7);
++
++	if (point & 8)
++		phase |= TZ100_RX_FALLING;
++	if (tz->capture_falling & BIT(point))
++		phase |= TZ100_CAPTURE_FALLING;
++	sdhci_writel(host, phase, TZ100_PHASE);
++	/* the host sets the PLL's two outputs one after the other: some 60 of its clocks */
++	usleep_range(10, 20);
++}
++
++static void tz100_update_vendor(struct sdhci_host *host, u32 mask, u32 value)
++{
++	u32 vendor = sdhci_readl(host, TZ100_VENDOR);
++
++	sdhci_writel(host, (vendor & ~mask) | value, TZ100_VENDOR);
++}
++
++static void tz100_set_latency(struct sdhci_host *host, u32 latency)
++{
++	tz100_update_vendor(host, TZ100_LATENCY, FIELD_PREP(TZ100_LATENCY, latency));
++}
++
++/* the tuning block at the phase and latency set; a failed one leaves the card sending */
++static bool tz100_block_reads(struct sdhci_host *host, u32 opcode)
++{
++	if (!mmc_send_tuning(host->mmc, opcode, NULL))
++		return true;
++	mmc_send_abort_tuning(host->mmc, opcode);
++	return false;
++}
++
++static int tz100_execute_tuning(struct sdhci_host *host, u32 opcode)
++{
++	struct tz100_host *tz = tz100_priv(host);
++	struct device *dev = mmc_dev(host->mmc);
++	bool reads[TZ100_POINTS];
++	int point, start, length, best_start = 0, best_length = 0;
++	int latency;
++	char map[TZ100_POINTS + 1];
++
++	for (point = 0; point < TZ100_POINTS; point++) {
++		tz100_set_point(host, point);
++		reads[point] = tz100_block_reads(host, opcode);
++		map[point] = reads[point] ? '1' : '0';
++	}
++	map[TZ100_POINTS] = 0;
++
++	/*
++	 * The longest run of points that read, the last point next to the first: the points are the period's two
++	 * halves, each for as far as the PLL's steps reach into it.
++	 */
++	for (start = 0; start < TZ100_POINTS; start++) {
++		if (!reads[start] || reads[(start + TZ100_POINTS - 1) % TZ100_POINTS])
++			continue;
++		for (length = 1; length < TZ100_POINTS && reads[(start + length) % TZ100_POINTS]; length++)
++			;
++		if (length > best_length) {
++			best_start = start;
++			best_length = length;
++		}
++	}
++	if (!best_length && reads[0])
++		best_length = TZ100_POINTS;		/* every point reads */
++	if (!best_length) {
++		dev_err(dev, "tuning: no receive point reads the tuning block (%s)\n", map);
++		return -EIO;
++	}
++	tz->point = (best_start + best_length / 2) % TZ100_POINTS;
++	tz100_set_point(host, tz->point);
++
++	/* the latency: with the card's clock held at random only the true one and one less read right */
++	tz100_update_vendor(host, TZ100_HOLD_TEST, TZ100_HOLD_TEST);
++	for (latency = TZ100_LATENCIES - 1; latency >= 0; latency--) {
++		tz100_set_latency(host, latency);
++		if (tz100_block_reads(host, opcode))
++			break;
++	}
++	tz100_update_vendor(host, TZ100_HOLD_TEST, 0);
++	if (latency < 0) {
++		dev_err(dev, "tuning: no receive latency reads the tuning block at point %u (%s)\n", tz->point, map);
++		tz100_set_latency(host, tz->latency);
++		return -EIO;
++	}
++	tz->latency = latency;
++	dev_info(dev, "tuning: points %s, point %u, latency %d\n", map, tz->point, latency);
++	return 0;
++}
++
++static void tz100_hs400_enhanced_strobe(struct mmc_host *mmc, struct mmc_ios *ios)
++{
++	struct sdhci_host *host = mmc_priv(mmc);
++
++	tz100_update_vendor(host, TZ100_ENHANCED_STROBE, ios->enhanced_strobe ? TZ100_ENHANCED_STROBE : 0);
++}
++
++static void tz100_set_uhs_signaling(struct sdhci_host *host, unsigned int timing)
++{
++	/* the answers by the strobe only in HS400: the core takes the mode away before it asks for the strobe again */
++	if (timing != MMC_TIMING_MMC_HS400)
++		tz100_update_vendor(host, TZ100_ENHANCED_STROBE, 0);
++	sdhci_set_uhs_signaling(host, timing);
++}
++
++static const struct sdhci_ops tz100_ops = {
++	.set_clock = sdhci_set_clock,
++	.set_bus_width = sdhci_set_bus_width,
++	.reset = sdhci_reset,
++	.set_uhs_signaling = tz100_set_uhs_signaling,
++	.platform_execute_tuning = tz100_execute_tuning,
++};
++
++/*
++ * What the host does not have: the automatic CMD23 (the core sends CMD23 itself), ADMA2 descriptors that are not
++ * of whole 32 bit words (those requests go by the buffer register), the preset values.
++ */
++static const struct sdhci_pltfm_data tz100_pdata = {
++	.ops = &tz100_ops,
++	.quirks = SDHCI_QUIRK_32BIT_ADMA_SIZE,
++	.quirks2 = SDHCI_QUIRK2_ACMD23_BROKEN | SDHCI_QUIRK2_PRESET_VALUE_BROKEN,
++};
++
++static int tz100_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct sdhci_host *host;
++	struct tz100_host *tz;
++	int ret;
++
++	host = sdhci_pltfm_init(pdev, &tz100_pdata, sizeof(*tz));
++	if (IS_ERR(host))
++		return PTR_ERR(host);
++	tz = tz100_priv(host);
++
++	if (sdhci_readl(host, TZ100_ID) != TZ100_ID_VALUE)
++		return dev_err_probe(dev, -ENODEV, "no eMMC host of ours at these registers\n");
++
++	/* a quarter period of the clock pin behind the lines; the receive clock for the modes without a tuning */
++	tz->clock_shift = 6;
++	tz->point = 11;
++	tz->latency = 4;
++	device_property_read_u32(dev, "tz100,clock-shift", &tz->clock_shift);
++	device_property_read_u32(dev, "tz100,rx-point", &tz->point);
++	device_property_read_u32(dev, "tz100,rx-latency", &tz->latency);
++	device_property_read_u32(dev, "tz100,capture-falling", &tz->capture_falling);
++	if (tz->clock_shift > 7 || tz->point >= TZ100_POINTS || tz->latency >= TZ100_LATENCIES)
++		return dev_err_probe(dev, -EINVAL, "a phase or latency out of range in the device tree\n");
++
++	ret = mmc_of_parse(host->mmc);
++	if (ret)
++		return ret;
++	sdhci_get_of_property(pdev);
++
++	/*
++	 * The card's pins, the PLL's phases and the memory port are Efinix's controller's until taken. Its driver
++	 * must not be bound (the device tree has one of the two hosts), and its controller is at rest after
++	 * U-Boot's last transfer.
++	 */
++	tz100_update_vendor(host, TZ100_OWN_PINS | TZ100_HOLD_TEST | TZ100_ENHANCED_STROBE | TZ100_LATENCY,
++			    TZ100_OWN_PINS | FIELD_PREP(TZ100_LATENCY, tz->latency));
++	tz100_set_point(host, tz->point);
++
++	host->mmc_host_ops.hs400_enhanced_strobe = tz100_hs400_enhanced_strobe;
++
++	ret = sdhci_add_host(host);
++	if (ret)
++		tz100_update_vendor(host, TZ100_OWN_PINS, 0);
++	return ret;
++}
++
++static void tz100_remove(struct platform_device *pdev)
++{
++	struct sdhci_host *host = platform_get_drvdata(pdev);
++
++	sdhci_pltfm_remove(pdev);
++	tz100_update_vendor(host, TZ100_OWN_PINS, 0);
++}
++
++static const struct of_device_id tz100_of_match[] = {
++	{ .compatible = "tz100,emmc-host" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, tz100_of_match);
++
++static struct platform_driver tz100_driver = {
++	.driver = {
++		.name = "sdhci-tz100",
++		.probe_type = PROBE_PREFER_ASYNCHRONOUS,
++		.of_match_table = tz100_of_match,
++		.pm = &sdhci_pltfm_pmops,
++	},
++	.probe = tz100_probe,
++	.remove = tz100_remove,
++};
++module_platform_driver(tz100_driver);
++
++MODULE_DESCRIPTION("SDHCI driver of the Tz100 card's own eMMC host");
++MODULE_LICENSE("GPL");
