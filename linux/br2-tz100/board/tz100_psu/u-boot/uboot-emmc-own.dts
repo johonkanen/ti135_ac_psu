@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: MIT
+// U-Boot's device tree of the Tz100 card with the eMMC on the host of our own (emmc1, the driver tz100_sdhci)
+// in place of Efinix's controller: for the change of hosts of EMMC_HOST_PLAN.md and the trials before it (a
+// U-Boot built with this tree, started from RAM). Not built by the defconfig: uboot.dts is the card's.
+// Up to HS200: HS400 is Linux's.
+
+#include "uboot.dts"
+
+/ {
+	aliases {
+		mmc0 = &emmc1;
+	};
+};
+
+&emmc0 {
+	status = "disabled";
+};
+
+&emmc1 {
+	/delete-property/ mmc-hs400-1_8v;
+	/delete-property/ mmc-hs400-enhanced-strobe;
+	status = "okay";
+};

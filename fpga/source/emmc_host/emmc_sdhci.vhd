@@ -35,7 +35,7 @@ library ieee;
 -- card must not start the data in the clocks that takes (the host's emmc_host tells how many).
 -- A read holds the card's clock while the buffer is nearly full; a written block starts when
 -- all of it is in the buffer. Transfer complete comes when a read's data is all in the memory (by the register:
--- all from the card), when a write's last block has left the card's busy, and after an answer with busy when
+-- all read by the software), when a write's last block has left the card's busy, and after an answer with busy when
 -- the busy ends.
 --
 -- Not served, and for the driver's glue to know (EMMC_HOST_PLAN.md): the automatic CMD12 and CMD23, SDMA, the
@@ -379,7 +379,9 @@ begin
                         raise(int_adma) := '1';
                         abort := true;
                     end if;
-                elsif card_done then
+                elsif card_done and pio_blocks = 0 and pio_left = 0 then
+                    -- by the buffer register: when the software has taken the last word (U-Boot's sdhci stops
+                    -- reading at transfer complete)
                     raise(int_transfer_complete) := '1';
                     transfer_active <= false;
                     strobed_read    <= false;

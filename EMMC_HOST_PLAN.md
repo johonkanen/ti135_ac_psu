@@ -2,7 +2,8 @@
 
 Written 2026-12-17. The host is built and simulated through its registers, HS400 with the strobe included, and
 an application image with both hosts builds in Efinity with its timing met ("What is built" and "In the FPGA"
-below). Linux's glue is written and compiles ("Linux's glue"). Nothing has been on the card. `issues.md` has the card's state, `BRINGUP.md` step 6 the eMMC as it runs now (Efinix's
+below). Linux's and U-Boot's glue are written and compile ("Linux's glue", "U-Boot's glue"). Nothing has been
+on the card: the trials there and the change of hosts are what is left. `issues.md` has the card's state, `BRINGUP.md` step 6 the eMMC as it runs now (Efinix's
 controller, HS200).
 
 "Driver" is taken here as the whole of it: the host controller in the FPGA and the software that drives it.
@@ -312,6 +313,39 @@ What the glue's defaults do not know, and the card will tell:
 - which capture edge goes with which point (the unconstrained way from the pins' registers, above);
 - Efinix's own tuning on the card reads 00011111 over the first half's 8 points with its clock shift of 3
   (main's device tree): our scan should find the same edge about three steps later with our shift of 6.
+
+## U-Boot's glue (step 6, 2026-12-17)
+
+- **`tz100_sdhci`**, U-Boot patch 0110 (`linux/br2-tz100/board/tz100_psu/u-boot/patches`): on U-Boot's sdhci
+  with ADMA2, 200 lines. The same pins, phases and tuning as Linux's driver; up to HS200. It gives the pins
+  back to Efinix's controller before the operating system starts (a Linux with Efinix's driver still works
+  after it; `sdhci-tz100` takes them itself). Compiled with the card's U-Boot 2026.10 configuration without a
+  warning; the patch applies. Not built into a U-Boot, not run.
+- **Device tree**: `uboot-emmc-own.dts` is `uboot.dts` with `emmc1` in `emmc0`'s place and without HS400. The
+  defconfig builds `uboot.dts` as before: the card's U-Boot does not change until the change of hosts.
+- **U-Boot's configuration**: `CONFIG_MMC_SDHCI`, `_ADMA`, `_TZ100` beside Efinix's driver.
+- Found while reading U-Boot's sdhci: it stops reading the buffer register at transfer complete, so the host
+  gives transfer complete to such a read when the software has taken the last word, not when the card has
+  sent it (`emmc_sdhci`; Linux reads the buffer first either way).
+- U-Boot's ADMA2 takes a buffer as it is: one at an address that is not a multiple of 4 ends in the host's
+  ADMA error (Linux sends those by the buffer register). The kernel's and the bundles' load addresses are
+  whole words.
+
+**The change of hosts** (not done: it is decided at the gate below, with the card):
+
+1. Linux: a bundle whose slot has `emmc1` in `linux.dts` (what `linux-emmc-own.dts` is now), with the
+   application image of both hosts. The other slot, with Efinix's driver, is the way back, and U-Boot still
+   reads the eMMC by Efinix's controller: nothing in the flash changes.
+2. U-Boot, tried from RAM first: a U-Boot built with `uboot-emmc-own.dts`, loaded by the card's own U-Boot
+   over TFTP and started with `go` under the application image. It shows the driver, HS200's tuning and the
+   read rate (Efinix's: 13 MB/s) without a write to the flash.
+3. U-Boot and the golden image in the flash, together: a U-Boot that names `emmc1` finds no host in a golden
+   image without one (an access to the empty slot 6 is never answered), and the card then does not start. A
+   failed step here is a JTAG session, so it comes last, when the application image has run with our host for
+   a while; until then the golden image and U-Boot stay as they are and the card always starts by Efinix's
+   controller.
+4. Efinix's controller out of the images (7500 logic elements, the pins' and the memory port's multiplexers),
+   when nothing starts by it any more.
 
 ## On the card, when it is powered (the plan's "Onto the card", steps 1 to 4)
 
