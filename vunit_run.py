@@ -70,6 +70,12 @@ lib.add_source_files(source / "dhb" / "sim" / "*.vhd")
 # the eMMC host of our own (EMMC_HOST_PLAN.md)
 lib.add_source_files(source / "emmc_host" / "*.vhd")
 lib.add_source_files(source / "emmc_host" / "sim" / "*.vhd")
+# HS400's strobe: the card's clock-to-strobe delay over its range, and the strobe's way to the pin registers
+# early and late in the bits' window (the lines are not valid within 0.4 ns of the strobe's edges)
+for test in ("hs400_reads_and_writes_by_the_strobe", "hs400_with_the_enhanced_strobe"):
+    for card_ns, strobe_ns in ((1.5, 1.25), (0.6, 1.25), (4.4, 1.25), (7.3, 1.25), (1.5, 0.6), (1.5, 1.9)):
+        lib.test_bench("emmc_link_tb").test(test).add_config(
+            name=f"card_{card_ns}_strobe_{strobe_ns}", generics=dict(hs400_delay_ns=card_ns, strobe_delay_ns=strobe_ns))
 # the PSU logic around the SoC
 lib.add_source_files(psu / "fpga_registers_pkg.vhd")
 lib.add_source_files(psu / "ad_subsystem_pkg.vhd")

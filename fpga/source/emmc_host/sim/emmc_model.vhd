@@ -10,19 +10,29 @@ library ieee;
 -- writes, with the CRCs checked and made, busy, and the bus's timing in each mode.
 --
 -- Commands: 0, 1, 2, 3, 9, 7, 8, 6, 13, 16, 23, 17, 18, 21, 24, 25, 12. A command with a wrong CRC, one not
--- known or one not allowed in the card's state is not answered (and counted). The memory is emmc_model_pkg's
--- emmc_memory, addressed by sectors.
+-- known or one not allowed in the card's state is not answered (and counted). The memory is
+-- emmc_model_memory_pkg's emmc_memory, addressed by sectors.
 --
--- Timing, by EXT_CSD's HS_TIMING as the host has set it:
+-- Timing, by EXT_CSD's HS_TIMING (185) as the host has set it:
 --   0 legacy      the card's lines change g_legacy_delay after the clock's falling edge
 --   1 high speed  g_hs_delay after the rising edge (the standard: 2.5 to 13.7 ns)
 --   2 HS200       g_hs200_delay after the rising edge (the standard: anything up to two periods, constant),
 --                 and not valid ('X') for g_hs200_invalid from there: the window a tuning has to find
--- The host's bits are read on rising edges; one that changes within g_setup before an edge or g_hold after it
--- is counted in status.timing_errors.
+--   3 HS400       what the card sends with the strobe leaves g_hs400_delay after the clock's edges, DS and the
+--                 lines together, the lines not valid within g_hs400_skew of DS's edges (the standard: 0.4 ns).
+--                 With the strobe: read blocks and the CRC status of written ones, and with the enhanced strobe
+--                 (bit 7 of the bus width written to EXT_CSD 183) the answers. Without it, as HS200: answers
+--                 otherwise, busy always.
+-- Two bytes a clock (bus widths 5 and 6 in EXT_CSD 183, HS400's 6): a block's first byte on the rising edge and
+-- its second on the falling one, two CRC16s a line (of its rising edge bits and of its falling edge bits, a bit
+-- of each a clock), the start and end bits and the CRC status a clock long. (From memory of JESD84-B51: to be
+-- held against the standard and a card.)
 --
--- Not here yet: HS400 and the data strobe, the enhanced strobe, commands during busy (the model is deaf from an
--- answer with busy to the busy's end).
+-- The host's bits are read on the clock's rising edges, and with two bytes a clock a block's on both; one that
+-- changes within the setup time before an edge or the hold time after it is counted in status.timing_errors
+-- (g_setup, g_hold; a block's two bytes a clock: g_ddr_setup, g_ddr_hold).
+--
+-- Not here: commands during busy (the model is deaf from an answer with busy to the busy's end).
 entity emmc_model is
     generic(
         g_ncr          : positive := 5;      -- clocks from a command's end bit to its answer's start bit
@@ -36,13 +46,18 @@ entity emmc_model is
         g_hs_delay     : time := 8 ns;
         g_hs200_delay  : time := 3 ns;
         g_hs200_invalid : time := 2 ns;      -- of each bit's period in HS200 (the standard: up to 0.425 of it)
+        g_hs400_delay  : time := 1.5 ns;
+        g_hs400_skew   : time := 0.4 ns;
         g_setup        : time := 1.4 ns;
-        g_hold         : time := 0.8 ns
+        g_hold         : time := 0.8 ns;
+        g_ddr_setup    : time := 0.4 ns;
+        g_ddr_hold     : time := 0.4 ns
     );
     port(
         clk     : in std_logic;
         cmd     : inout std_logic;
         dat     : inout std_logic_vector(7 downto 0);
+        ds      : out std_logic;
         control : in emmc_model_control_record := emmc_model_control_init;
         status  : out emmc_model_status_record
     );
@@ -54,6 +69,8 @@ architecture behavioural of emmc_model is
 
     signal timing : natural range 0 to 3 := 0;
     signal lines  : natural range 1 to 8 := 1;
+    signal ddr    : boolean := false;
+    signal enhanced : boolean := false;
     signal is_selected : boolean := false;
 
     -- requests between the processes: a count that moves is a request
@@ -66,15 +83,19 @@ architecture behavioural of emmc_model is
     signal read_active, write_active : boolean := false;
 
     signal cmd_receiving, dat_receiving : boolean := false;
-    signal last_rise : time := 0 ns;
+    signal last_rise, last_fall : time := 0 ns;
 
     signal commands, command_crc_errors, illegal_commands : natural := 0;
     signal blocks_read, blocks_written, data_crc_errors : natural := 0;
     signal cmd_timing_errors, dat_timing_errors, hold_errors : natural := 0;
 
+    -- the strobe as each process drives it
+    signal ds_cmd, ds_read, ds_write : std_logic := '0';
+
     type ext_csd_type is array (0 to 511) of natural range 0 to 255;
     signal ext_csd : ext_csd_type;
 
+    -- what goes without the strobe
     impure function out_delay return time is
     begin
         case timing is
@@ -82,6 +103,11 @@ architecture behavioural of emmc_model is
             when 1 => return g_hs_delay;
             when others => return g_hs200_delay;
         end case;
+    end function;
+
+    impure function strobed return boolean is
+    begin
+        return timing = 3;
     end function;
 
     -- the clock edge the card's next bit leaves on
@@ -100,6 +126,8 @@ begin
                blocks_read => blocks_read, blocks_written => blocks_written, data_crc_errors => data_crc_errors,
                timing_errors => cmd_timing_errors + dat_timing_errors + hold_errors, timing => timing,
                lines => lines, is_selected => is_selected);
+
+    ds <= ds_cmd or ds_read or ds_write;
 
     ------------------------------------------------------------------------
     -- commands and answers
@@ -135,6 +163,25 @@ begin
             return s;
         end function;
 
+        -- the answer's next bit (or the line let go) on the clock's next launching edge
+        procedure put(v : std_logic) is
+        begin
+            if strobed and enhanced then
+                wait until rising_edge(clk);
+                ds_cmd <= transport '1' after g_hs400_delay;
+                cmd    <= transport 'X' after g_hs400_delay - g_hs400_skew, v after g_hs400_delay + g_hs400_skew;
+                wait until falling_edge(clk);
+                ds_cmd <= transport '0' after g_hs400_delay;
+            else
+                launch_edge(clk, timing);
+                if timing >= 2 then
+                    cmd <= transport 'X' after out_delay, v after out_delay + g_hs200_invalid;
+                else
+                    cmd <= transport v after out_delay;
+                end if;
+            end if;
+        end procedure;
+
         procedure send(bits : std_logic_vector) is
             variable v : std_logic_vector(bits'length-1 downto 0) := bits;
         begin
@@ -148,16 +195,12 @@ begin
                 v(3) := not v(3);
             end if;
             for i in v'range loop
-                launch_edge(clk, timing);
-                if timing = 2 then
-                    cmd <= transport 'X' after out_delay, v(i) after out_delay + g_hs200_invalid;
-                else
-                    cmd <= transport v(i) after out_delay;
-                end if;
+                put(v(i));
             end loop;
+            -- let go a clock after the end bit; without a strobe for it
             launch_edge(clk, timing);
-            if timing = 2 then
-                cmd <= transport 'X' after out_delay, 'Z' after out_delay + g_hs200_invalid;
+            if strobed and enhanced then
+                cmd <= transport 'Z' after g_hs400_delay + g_hs400_skew;
             else
                 cmd <= transport 'Z' after out_delay;
             end if;
@@ -250,6 +293,8 @@ begin
                             cmd1s  := 0;
                             timing <= 0;
                             lines  <= 1;
+                            ddr    <= false;
+                            enhanced <= false;
                             is_selected  <= false;
                             stop_request <= stop_request + 1;
                             for i in ext_csd'range loop
@@ -345,10 +390,12 @@ begin
                                                 timing <= switch_value mod 16;
                                             elsif switch_index = 183 then
                                                 case switch_value mod 16 is
-                                                    when 1 => lines <= 4;
-                                                    when 2 => lines <= 8;
+                                                    when 1 | 5  => lines <= 4;
+                                                    when 2 | 6  => lines <= 8;
                                                     when others => lines <= 1;
                                                 end case;
+                                                ddr      <= switch_value mod 16 >= 5;
+                                                enhanced <= switch_value >= 128;
                                             end if;
                                         end if;
                                     when 8 =>
@@ -396,8 +443,17 @@ begin
     end process;
 
     ------------------------------------------------------------------------
-    -- an answer's busy on DAT0: from two clocks after the command
+    -- an answer's busy on DAT0: from two clocks after the command, without the strobe
     busy_p : process
+        procedure put0(v : std_logic) is
+        begin
+            launch_edge(clk, timing);
+            if timing >= 2 then
+                dat(0) <= transport 'X' after out_delay, v after out_delay + g_hs200_invalid;
+            else
+                dat(0) <= transport v after out_delay;
+            end if;
+        end procedure;
     begin
         dat(0) <= 'Z';
         loop
@@ -405,28 +461,13 @@ begin
             wait until rising_edge(clk);
             wait until rising_edge(clk);
             if busy_clocks > 0 then
-                launch_edge(clk, timing);
-                if timing = 2 then
-                    dat(0) <= transport 'X' after out_delay, '0' after out_delay + g_hs200_invalid;
-                else
-                    dat(0) <= transport '0' after out_delay;
-                end if;
+                put0('0');
                 for i in 1 to busy_clocks loop
                     wait until rising_edge(clk);
                 end loop;
-                launch_edge(clk, timing);
-                if timing = 2 then
-                    dat(0) <= transport 'X' after out_delay, '1' after out_delay + g_hs200_invalid;
-                else
-                    dat(0) <= transport '1' after out_delay;
-                end if;
+                put0('1');
                 busy_done <= busy_request;      -- the card hears commands again as DAT0 rises
-                launch_edge(clk, timing);
-                if timing = 2 then
-                    dat(0) <= transport 'X' after out_delay, 'Z' after out_delay + g_hs200_invalid;
-                else
-                    dat(0) <= transport 'Z' after out_delay;
-                end if;
+                put0('Z');
             end if;
             busy_done <= busy_request;
         end loop;
@@ -440,13 +481,23 @@ begin
         variable left    : natural;
         variable forever : boolean;
         variable length  : natural;
-        variable byte    : std_logic_vector(7 downto 0);
-        variable crcs    : crc16_array;
+        variable byte, second : std_logic_vector(7 downto 0);
+        variable crcs, crcs_late : crc16_array;
         variable stopped : boolean;
+        variable n       : natural;
 
         impure function is_stopped return boolean is
         begin
             return stop_request /= stops;
+        end function;
+
+        impure function data_byte(n : natural) return std_logic_vector is
+        begin
+            case read_kind is
+                when memory_blocks_kind => return std_logic_vector(to_unsigned(emmc_memory.read(sector * 512 + n), 8));
+                when ext_csd_kind       => return std_logic_vector(to_unsigned(ext_csd(n), 8));
+                when tuning_kind        => return std_logic_vector(to_unsigned(tuning_byte(lines, n), 8));
+            end case;
         end function;
 
         -- the lines' next values, on the clock's next launching edge
@@ -454,7 +505,7 @@ begin
         begin
             launch_edge(clk, timing);
             for i in 0 to lines - 1 loop
-                if timing = 2 then
+                if timing >= 2 then
                     dat(i) <= transport 'X' after out_delay, v(i) after out_delay + g_hs200_invalid;
                 else
                     dat(i) <= transport v(i) after out_delay;
@@ -468,6 +519,17 @@ begin
             for i in 0 to 7 loop
                 crcs(i) := crc16_next(crcs(i), v(i));
             end loop;
+        end procedure;
+
+        -- a clock of HS400: the strobe, and the lines with its two edges
+        procedure put_strobed(first, second : std_logic_vector(7 downto 0)) is
+        begin
+            wait until rising_edge(clk);
+            ds_read <= transport '1' after g_hs400_delay;
+            dat     <= transport "XXXXXXXX" after g_hs400_delay - g_hs400_skew, first after g_hs400_delay + g_hs400_skew;
+            wait until falling_edge(clk);
+            ds_read <= transport '0' after g_hs400_delay;
+            dat     <= transport "XXXXXXXX" after g_hs400_delay - g_hs400_skew, second after g_hs400_delay + g_hs400_skew;
         end procedure;
     begin
         dat <= (others => 'Z');
@@ -488,50 +550,82 @@ begin
                 else
                     length := 512;
                 end if;
-                crcs := (others => crc16_init);
-                put(x"00");
-                stopped := false;
-                for n in 0 to length - 1 loop
-                    case read_kind is
-                        when memory_blocks_kind => byte := std_logic_vector(to_unsigned(emmc_memory.read(sector * 512 + n), 8));
-                        when ext_csd_kind       => byte := std_logic_vector(to_unsigned(ext_csd(n), 8));
-                        when tuning_kind        => byte := std_logic_vector(to_unsigned(tuning_byte(lines, n), 8));
-                    end case;
-                    case lines is
-                        when 8 =>
-                            put_data(byte);
-                        when 4 =>
-                            put_data("0000" & byte(7 downto 4));
-                            put_data("0000" & byte(3 downto 0));
-                        when others =>
-                            for b in 7 downto 0 loop
-                                put_data("0000000" & byte(b));
-                            end loop;
-                    end case;
-                    if is_stopped then
-                        stopped := true;
-                        exit;
-                    end if;
-                end loop;
-                if not stopped then
-                    if control.wrong_data_crc then
-                        crcs(0)(7) := not crcs(0)(7);
-                    end if;
-                    for b in 15 downto 0 loop
+                crcs      := (others => crc16_init);
+                crcs_late := (others => crc16_init);
+                stopped   := false;
+                if strobed then
+                    put_strobed(x"00", x"00");
+                    n := 0;
+                    while n < length loop
+                        byte   := data_byte(n);
+                        second := data_byte(n + 1);
+                        put_strobed(byte, second);
                         for i in 0 to 7 loop
-                            byte(i) := crcs(i)(b);
+                            crcs(i)      := crc16_next(crcs(i), byte(i));
+                            crcs_late(i) := crc16_next(crcs_late(i), second(i));
                         end loop;
-                        put(byte);
+                        n := n + 2;
+                        if is_stopped then
+                            stopped := true;
+                            exit;
+                        end if;
                     end loop;
-                    put(x"FF");
-                    blocks_read <= blocks_read + 1;
-                end if;
-                -- the lines let go a clock after the end bit, or at once when stopped
-                launch_edge(clk, timing);
-                if timing = 2 then
-                    dat <= transport "XXXXXXXX" after out_delay, "ZZZZZZZZ" after out_delay + g_hs200_invalid;
+                    if not stopped then
+                        if control.wrong_data_crc then
+                            crcs_late(0)(7) := not crcs_late(0)(7);
+                        end if;
+                        for b in 15 downto 0 loop
+                            for i in 0 to 7 loop
+                                byte(i)   := crcs(i)(b);
+                                second(i) := crcs_late(i)(b);
+                            end loop;
+                            put_strobed(byte, second);
+                        end loop;
+                        put_strobed(x"FF", x"FF");
+                        blocks_read <= blocks_read + 1;
+                    end if;
+                    wait until rising_edge(clk);
+                    dat <= transport "ZZZZZZZZ" after g_hs400_delay + g_hs400_skew;
                 else
-                    dat <= transport "ZZZZZZZZ" after out_delay;
+                    put(x"00");
+                    for n in 0 to length - 1 loop
+                        byte := data_byte(n);
+                        case lines is
+                            when 8 =>
+                                put_data(byte);
+                            when 4 =>
+                                put_data("0000" & byte(7 downto 4));
+                                put_data("0000" & byte(3 downto 0));
+                            when others =>
+                                for b in 7 downto 0 loop
+                                    put_data("0000000" & byte(b));
+                                end loop;
+                        end case;
+                        if is_stopped then
+                            stopped := true;
+                            exit;
+                        end if;
+                    end loop;
+                    if not stopped then
+                        if control.wrong_data_crc then
+                            crcs(0)(7) := not crcs(0)(7);
+                        end if;
+                        for b in 15 downto 0 loop
+                            for i in 0 to 7 loop
+                                byte(i) := crcs(i)(b);
+                            end loop;
+                            put(byte);
+                        end loop;
+                        put(x"FF");
+                        blocks_read <= blocks_read + 1;
+                    end if;
+                    -- the lines let go a clock after the end bit, or at once when stopped
+                    launch_edge(clk, timing);
+                    if timing >= 2 then
+                        dat <= transport "XXXXXXXX" after out_delay, "ZZZZZZZZ" after out_delay + g_hs200_invalid;
+                    else
+                        dat <= transport "ZZZZZZZZ" after out_delay;
+                    end if;
                 end if;
                 exit when stopped;
                 sector := sector + 1;
@@ -557,38 +651,60 @@ begin
         type block_bytes is array (0 to 511) of natural range 0 to 255;
         variable bytes   : block_bytes;
         variable byte    : std_logic_vector(7 downto 0);
-        variable crcs    : crc16_array;
+        variable crcs, crcs_late : crc16_array;
         variable v       : std_logic_vector(7 downto 0);
         variable good    : boolean;
         variable token   : std_logic_vector(2 downto 0);
         variable started : boolean;
 
-        procedure take(v : out std_logic_vector(7 downto 0)) is
+        -- the lines at the clock's next rising edge (or, late, its falling one)
+        procedure take(v : out std_logic_vector(7 downto 0); late : boolean := false) is
+            variable setup : time := g_setup;
         begin
-            wait until rising_edge(clk);
+            if late then
+                wait until falling_edge(clk);
+            else
+                wait until rising_edge(clk);
+            end if;
             v := to_x01(dat);
-            if dat'last_event < g_setup then
+            if ddr then
+                setup := g_ddr_setup;
+            end if;
+            if dat'last_event < setup then
                 dat_timing_errors <= dat_timing_errors + 1;
             end if;
         end procedure;
 
-        procedure take_data(v : out std_logic_vector(7 downto 0)) is
+        procedure take_data(v : out std_logic_vector(7 downto 0); late : boolean := false) is
             variable t : std_logic_vector(7 downto 0);
         begin
-            take(t);
+            take(t, late);
             for i in 0 to 7 loop
-                crcs(i) := crc16_next(crcs(i), t(i));
+                if late then
+                    crcs_late(i) := crc16_next(crcs_late(i), t(i));
+                else
+                    crcs(i) := crc16_next(crcs(i), t(i));
+                end if;
             end loop;
             v := t;
         end procedure;
 
-        procedure put0(v : std_logic) is
+        -- DAT0's next value: with the strobe (the CRC status in HS400) or without
+        procedure put0(v : std_logic; with_strobe : boolean := false) is
         begin
-            launch_edge(clk, timing);
-            if timing = 2 then
-                dat(0) <= transport 'X' after out_delay, v after out_delay + g_hs200_invalid;
+            if with_strobe then
+                wait until rising_edge(clk);
+                ds_write <= transport '1' after g_hs400_delay;
+                dat(0)   <= transport 'X' after g_hs400_delay - g_hs400_skew, v after g_hs400_delay + g_hs400_skew;
+                wait until falling_edge(clk);
+                ds_write <= transport '0' after g_hs400_delay;
             else
-                dat(0) <= transport v after out_delay;
+                launch_edge(clk, timing);
+                if timing >= 2 then
+                    dat(0) <= transport 'X' after out_delay, v after out_delay + g_hs200_invalid;
+                else
+                    dat(0) <= transport v after out_delay;
+                end if;
             end if;
         end procedure;
     begin
@@ -609,35 +725,54 @@ begin
                     started := to_x01(dat(0)) = '0';
                 end loop;
                 dat_receiving <= true;
-                crcs := (others => crc16_init);
-                for n in 0 to 511 loop
-                    case lines is
-                        when 8 =>
-                            take_data(byte);
-                        when 4 =>
-                            take_data(v);
-                            byte(7 downto 4) := v(3 downto 0);
-                            take_data(v);
-                            byte(3 downto 0) := v(3 downto 0);
-                        when others =>
-                            for b in 7 downto 0 loop
+                crcs      := (others => crc16_init);
+                crcs_late := (others => crc16_init);
+                if ddr then
+                    take(v, true);                         -- the start bit's second half
+                    for n in 0 to 255 loop
+                        take_data(byte);
+                        bytes(2 * n) := to_integer(unsigned(byte));
+                        take_data(byte, true);
+                        bytes(2 * n + 1) := to_integer(unsigned(byte));
+                    end loop;
+                    for b in 15 downto 0 loop
+                        take_data(v);
+                        take_data(v, true);
+                    end loop;
+                else
+                    for n in 0 to 511 loop
+                        case lines is
+                            when 8 =>
+                                take_data(byte);
+                            when 4 =>
                                 take_data(v);
-                                byte(b) := v(0);
-                            end loop;
-                    end case;
-                    bytes(n) := to_integer(unsigned(byte));
-                end loop;
-                for b in 15 downto 0 loop
-                    take_data(v);
-                end loop;
+                                byte(7 downto 4) := v(3 downto 0);
+                                take_data(v);
+                                byte(3 downto 0) := v(3 downto 0);
+                            when others =>
+                                for b in 7 downto 0 loop
+                                    take_data(v);
+                                    byte(b) := v(0);
+                                end loop;
+                        end case;
+                        bytes(n) := to_integer(unsigned(byte));
+                    end loop;
+                    for b in 15 downto 0 loop
+                        take_data(v);
+                    end loop;
+                end if;
                 good := true;
                 for i in 0 to lines - 1 loop
-                    if crcs(i) /= crc16_init then
+                    if crcs(i) /= crc16_init or (ddr and crcs_late(i) /= crc16_init) then
                         good := false;
                     end if;
                 end loop;
                 take(v);                                   -- the end bit
-                wait for g_hold;
+                if ddr then
+                    wait for g_ddr_hold;
+                else
+                    wait for g_hold;
+                end if;
                 dat_receiving <= false;
 
                 if good then
@@ -658,11 +793,11 @@ begin
                 -- the CRC status two clocks after the end bit, then busy
                 if not control.no_crc_status then
                     wait until rising_edge(clk);
-                    put0('0');
+                    put0('0', strobed);
                     for i in 2 downto 0 loop
-                        put0(token(i));
+                        put0(token(i), strobed);
                     end loop;
-                    put0('1');
+                    put0('1', strobed);
                     if good and g_write_busy > 0 then
                         put0('0');
                         for i in 1 to g_write_busy - 1 loop
@@ -684,11 +819,13 @@ begin
     end process;
 
     ------------------------------------------------------------------------
-    -- the host's bits must stay for g_hold after each rising edge
+    -- the host's bits must stay for the hold time after each edge that reads them
     process(clk)
     begin
         if rising_edge(clk) then
             last_rise <= now;
+        elsif falling_edge(clk) then
+            last_fall <= now;
         end if;
     end process;
 
@@ -699,8 +836,15 @@ begin
         if cmd'event and cmd_receiving and now - last_rise < g_hold and now > last_rise then
             violated := true;
         end if;
-        if dat'event and dat_receiving and now - last_rise < g_hold and now > last_rise then
-            violated := true;
+        if dat'event and dat_receiving then
+            if ddr then
+                if (now - last_rise < g_ddr_hold and now > last_rise)
+                   or (now - last_fall < g_ddr_hold and now > last_fall) then
+                    violated := true;
+                end if;
+            elsif now - last_rise < g_hold and now > last_rise then
+                violated := true;
+            end if;
         end if;
         if violated then
             hold_errors <= hold_errors + 1;

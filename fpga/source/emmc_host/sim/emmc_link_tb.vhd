@@ -17,7 +17,9 @@ context vunit_lib.vunit_context;
 -- check). The stimulus process does the script's step on each clock and goes to the next when the step is
 -- through. The model counts the host's bits that change too near its clock's rising edges: none may.
 entity emmc_link_tb is
-  generic (runner_cfg : string);
+  generic (runner_cfg : string;
+           hs400_delay_ns  : real := 1.5;     -- the model's: the card's clock to its strobe and lines in HS400
+           strobe_delay_ns : real := 1.25);   -- the pins': the strobe to the registers it clocks
 end;
 
 architecture vunit_simulation of emmc_link_tb is
@@ -49,12 +51,14 @@ architecture vunit_simulation of emmc_link_tb is
         phase,               -- a: the input registers' clock in steps of 625 ps
         pause,               -- a: clocks
         width,               -- a: the lines the host's data parts use
+        mode,                -- a: 0 the clocked samples, 1 HS400 (blocks by the strobe, two bytes a clock),
+                             --    2 HS400 with the enhanced strobe (the answers by the strobe too)
         begin_read,          -- a: blocks awaited, b: words a block; with the read command that follows
         await_read,          -- a: blocks ended
         await_read_or,       -- a: blocks ended, or b: clocks gone
         reset_read,
         check_read,          -- a: the sector, b: blocks: what was read is the memory, no errors
-        check_ext_csd, check_tuning,
+        check_ext_csd, check_ext_csd_hs400, check_tuning,
         expect_read_crc_errors,   -- a: how many
         expect_read_bad,     -- a CRC error or a block missing
         begin_write,         -- a: blocks, b: the salt of their test bytes
@@ -157,6 +161,25 @@ architecture vunit_simulation of emmc_link_tb is
     function into_hs200 return step_array is
     begin
         return step(rate, 4, 3) & initialise & set_width(8) & hs200;
+    end function;
+
+    -- HS400 as Linux gets there: HS200 (where it tunes), back to high speed, two bytes a clock, HS400's timing,
+    -- the clock to 200 MHz. The answers stay as in HS200.
+    function into_hs400 return step_array is
+    begin
+        return into_hs200 & high_speed & switch(183, 6)
+               & command(6, x"03B90300", short_response_busy) & step(await_busy)
+               & step(rate, 0, 3) & step(mode, 1) & command(13, rca) & step(expect_state, 4)
+               & step(expect_model, model_timing, 3);
+    end function;
+
+    -- with the enhanced strobe: from high speed straight to HS400, nothing tuned, the answers by the strobe
+    function into_hs400_enhanced return step_array is
+    begin
+        return step(rate, 4, 3) & initialise & high_speed & switch(183, 16#86#)
+               & command(6, x"03B90300", short_response_busy) & step(await_busy)
+               & step(rate, 0, 3) & step(mode, 2) & command(13, rca) & step(expect_state, 4)
+               & step(expect_model, model_timing, 3);
     end function;
 
     function read_command(sector, blocks : natural; expect : expects := good) return step_array is
@@ -337,7 +360,38 @@ architecture vunit_simulation of emmc_link_tb is
         return into_hs200 & s & step(expect_window);
     end function;
 
-    type tests is (initialises, whole_periods, missing_answer, wrong_answer, busy, reads, writes, data_errors, held, phases);
+    -- HS400: reads and writes, the errors, and the card's clock held (the strobe stands with it)
+    function hs400_script(start : step_array) return step_array is
+    begin
+        return start
+               & step(begin_read, 1, 256) & command(8, zero, short_response, good, true) & step(await_read, 1)
+               & step(check_ext_csd_hs400)
+               & read_sectors(70, 1) & read_sectors(71, 8)
+               & write_sectors(80, 1, 21) & write_sectors(81, 5, 22)
+               & read_sectors(80, 6)
+               & command(13, rca) & step(expect_state, 4)
+               -- a missing answer
+               & step(control, control_no_response, 1) & command(13, rca, short_response, timeout)
+               & step(control, control_no_response, 0)
+               -- a read block with a wrong CRC (of its falling edge bits)
+               & step(control, control_wrong_data_crc, 1)
+               & step(begin_read, 1, 256) & read_command(70, 1) & step(await_read, 1) & step(expect_read_crc_errors, 1)
+               & step(control, control_wrong_data_crc, 0)
+               -- a written block refused, and one not answered
+               & step(control, control_refuse_blocks, 1)
+               & step(begin_write, 1, 8) & write_command(90, 1) & step(write_blocks, 1, write_status_error)
+               & step(control, control_refuse_blocks, 0)
+               & step(control, control_no_crc_status, 1)
+               & step(begin_write, 1, 8) & write_command(91, 1) & step(write_blocks, 1, write_no_status)
+               & step(control, control_no_crc_status, 0)
+               -- the clock held
+               & step(hold, 1) & read_sectors(100, 6) & write_sectors(110, 4, 23) & read_sectors(110, 4)
+               & command(13, rca) & step(hold, 0)
+               & step(check_bus);
+    end function;
+
+    type tests is (initialises, whole_periods, missing_answer, wrong_answer, busy, reads, writes, data_errors, held,
+                   phases, hs400_plain, hs400_enhanced);
     constant max_steps : positive := 400;
     type script_table is array (tests) of step_array(0 to max_steps - 1);
 
@@ -359,7 +413,9 @@ architecture vunit_simulation of emmc_link_tb is
         writes         => padded(writes_script),
         data_errors    => padded(data_errors_script),
         held           => padded(held_script),
-        phases         => padded(phases_script));
+        phases         => padded(phases_script),
+        hs400_plain    => padded(hs400_script(into_hs400)),
+        hs400_enhanced => padded(hs400_script(into_hs400_enhanced)));
 
     signal test     : tests := initialises;
     signal running  : boolean := false;
@@ -374,6 +430,7 @@ architecture vunit_simulation of emmc_link_tb is
     signal clock_in    : emmc_clock_in_record := emmc_clock_in_init;
     signal rx_latency  : natural range 0 to max_rx_latency := 3;
     signal rx_phase    : time := 2 ns;
+    signal hs400, enhanced : boolean := false;
     signal strobes     : emmc_clock_strobes_record;
     signal command_in  : emmc_command_in_record := emmc_command_in_init;
     signal command_out : emmc_command_out_record;
@@ -448,6 +505,10 @@ begin
                 test <= held;
             elsif run("hs200_reads_over_the_receive_phases") then
                 test <= phases;
+            elsif run("hs400_reads_and_writes_by_the_strobe") then
+                test <= hs400_plain;
+            elsif run("hs400_with_the_enhanced_strobe") then
+                test <= hs400_enhanced;
             end if;
             running <= true;
             wait until finished for simtime_in_clocks*clock_period;
@@ -713,6 +774,11 @@ begin
                         end case;
                         next_step;
 
+                    WHEN mode =>
+                        hs400    <= s.a /= 0;
+                        enhanced <= s.a = 2;
+                        next_step;
+
                     WHEN begin_read =>
                         receive_reset <= true;
                         read_blocks   <= s.a;
@@ -747,12 +813,17 @@ begin
                         check_equal(wrong, 0, at_step & "wrong bytes read from sector " & integer'image(s.a));
                         next_step;
 
-                    WHEN check_ext_csd =>
+                    WHEN check_ext_csd | check_ext_csd_hs400 =>
                         check_equal(read_crc_errors, 0, at_step & "EXT_CSD: its CRC");
                         check_equal(received_count, 256, at_step & "EXT_CSD: words");
                         wrong := 0;
                         for n in 0 to 511 loop
-                            if received_byte(n) /= ext_csd_reset(n) then
+                            -- in HS400 the bytes the switches wrote: the timing, and the bus width
+                            if s.kind = check_ext_csd_hs400 and n = 185 then
+                                check_equal(received_byte(n), 3, at_step & "EXT_CSD: HS_TIMING");
+                            elsif s.kind = check_ext_csd_hs400 and n = 183 then
+                                check_equal(received_byte(n) mod 16, 6, at_step & "EXT_CSD: the bus width");
+                            elsif received_byte(n) /= ext_csd_reset(n) then
                                 wrong := wrong + 1;
                             end if;
                         end loop;
@@ -860,14 +931,14 @@ begin
 
     clock_in <= (enable => enable, run => card_runs, half_period => half_period);
 
-    write_in <= (start => write_start, width => data_width, words => 256,
+    write_in <= (start => write_start, width => data_width, ddr => hs400, words => 256,
                  data => std_logic_vector(to_unsigned(test_byte(2 * send_index + 1, send_salt), 8))
                          & std_logic_vector(to_unsigned(test_byte(2 * send_index, send_salt), 8)),
                  data_valid => send_index < send_count, reset => false);
 
     -- more is held until the last block of a read is under way
     read_in <= (start => read_start, more => read_done_count + 1 < read_blocks, width => data_width,
-                words => read_words, reset => read_reset);
+                ddr => hs400, words => read_words, reset => read_reset);
 
     -- the card's clock at its pin: high for the half period exactly, low for it at least
     pulses : process(card_clock)
@@ -889,7 +960,9 @@ begin
     end process;
 ------------------------------------------------------------------------
     u_link : entity work.emmc_link
+    generic map(g_hs400_delay => hs400_delay_ns * 1 ns, g_strobe_delay => strobe_delay_ns * 1 ns)
     port map(clock => simulator_clock, clock_in => clock_in, rx_latency => rx_latency, rx_phase => rx_phase,
+             hs400 => hs400, enhanced => enhanced,
              strobes => strobes, command_in => command_in, command_out => command_out, write_in => write_in,
              write_out => write_out, read_in => read_in, read_out => read_out, model_control => model_control,
              model_status => status, card_clock => card_clock);

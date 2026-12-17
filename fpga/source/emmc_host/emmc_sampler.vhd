@@ -35,7 +35,7 @@ architecture rtl of emmc_sampler is
     signal cmd_oes : delay_line := (others => '0');
     signal dat_oes : delay_line := (others => '0');
 
-    signal samples_r : emmc_samples_record := emmc_samples_init;
+    signal samples_r : emmc_samples_record := emmc_samples_init;   -- dat_late stays as it is: the strobe's only
 
 begin
 

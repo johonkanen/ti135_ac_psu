@@ -10,10 +10,15 @@ library ieee;
 --   clock    the same, the pin g_clock_shift later (the PLL output a quarter period behind)
 --   inputs   registers on a clock rx_phase after the host's, their values taken into the host's clock on its
 --            next edge (rx_phase more than 0 and less than a period: the crossing itself is not modelled)
--- CMD and DAT have the card's pull-ups.
+--   strobed  the same lines in DDIO registers clocked by the card's data strobe g_strobe_delay after the pin
+--            (the global clock network's delay and the pins' input delays: about a quarter period), resynchronised:
+--            on the strobe's rising edge dat_hi and cmd take the lines and dat_lo what the falling edge before
+--            took
+-- CMD and DAT have the card's pull-ups, the strobe its pull-down.
 entity emmc_pins_model is
     generic(
-        g_clock_shift : time := 1.25 ns
+        g_clock_shift  : time := 1.25 ns;
+        g_strobe_delay : time := 1.25 ns
     );
     port(
         clock      : in std_logic;
@@ -22,10 +27,13 @@ entity emmc_pins_model is
         cmd_pins   : in emmc_cmd_pins_record;
         dat_pins   : in emmc_dat_pins_record;
         pins_in    : out emmc_pins_in_record;
+        strobe_clock : out std_logic;
+        strobe_pins  : out emmc_strobe_pins_record;
 
         emmc_clk   : out std_logic;
         emmc_cmd   : inout std_logic;
-        emmc_dat   : inout std_logic_vector(7 downto 0)
+        emmc_dat   : inout std_logic_vector(7 downto 0);
+        emmc_ds    : inout std_logic
     );
 end entity emmc_pins_model;
 
@@ -40,6 +48,10 @@ architecture behavioural of emmc_pins_model is
     signal rx_clock : std_logic := '0';
     signal cmd_in_r : std_logic := '1';
     signal dat_in_r : std_logic_vector(7 downto 0) := (others => '1');
+
+    signal ds_clock   : std_logic := '0';
+    signal dat_fall   : std_logic_vector(7 downto 0) := (others => '1');
+    signal strobe_r   : emmc_strobe_pins_record := emmc_strobe_pins_init;
 
 begin
 
@@ -83,6 +95,20 @@ begin
     begin
         if rising_edge(clock) then
             pins_in <= (cmd => cmd_in_r, dat => dat_in_r);
+        end if;
+    end process;
+
+    emmc_ds  <= 'L';
+    ds_clock <= transport to_x01(emmc_ds) after g_strobe_delay;
+    strobe_clock <= ds_clock;
+    strobe_pins  <= strobe_r;
+
+    strobed : process(ds_clock)
+    begin
+        if rising_edge(ds_clock) then
+            strobe_r <= (cmd => to_x01(emmc_cmd), dat_hi => to_x01(emmc_dat), dat_lo => dat_fall);
+        elsif falling_edge(ds_clock) then
+            dat_fall <= to_x01(emmc_dat);
         end if;
     end process;
 

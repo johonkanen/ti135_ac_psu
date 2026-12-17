@@ -11,8 +11,8 @@ library ieee;
 -- the start bit to a clock after the end bit's rising edge, then left to its pull-up and the card. The card's
 -- clock has to run: a command waits for it.
 --
--- The answer is read from emmc_sampler's samples: its start bit awaited for response_timeout_samples, then 48
--- or 136 bits in all. CRC7 covers a short answer from its start bit and a long one's 120 bits after the first
+-- The answer is read from samples (emmc_sampler's, or with the enhanced strobe emmc_strobe_in's): its start bit
+-- awaited for response_timeout_clocks of the card's clock, then 48 or 136 bits in all. CRC7 covers a short answer from its start bit and a long one's 120 bits after the first
 -- eight; both are checked by running the CRC over them and the CRC that follows (the register then ends at 0).
 -- An answer with busy: after it DAT0 is awaited high, and busy_done tells.
 --
@@ -24,7 +24,8 @@ entity emmc_command is
 
         -- emmc_host_pkg's records
         strobes     : in emmc_clock_strobes_record;
-        samples     : in emmc_samples_record;
+        samples     : in emmc_samples_record;          -- the answer's bits
+        level_samples : in emmc_samples_record;        -- DAT0 for busy: emmc_sampler's, whatever brings the answer
         command_in  : in emmc_command_in_record := emmc_command_in_init;
         command_out : out emmc_command_out_record;
         pins        : out emmc_cmd_pins_record
@@ -47,7 +48,7 @@ architecture rtl of emmc_command is
     signal check_crc, check_index : boolean := false;
     signal index     : natural range 0 to 63 := 0;
 
-    signal waited    : natural range 0 to response_timeout_samples := 0;
+    signal waited    : natural range 0 to response_timeout_clocks := 0;
     signal received  : natural range 0 to 136 := 0;
     signal rx        : std_logic_vector(127 downto 0) := (others => '0');
     signal gap_count : natural range 0 to command_gap_clocks := 0;
@@ -77,7 +78,7 @@ begin
             tx_before       <= tx_bit;
 
             -- the busy after an answer: DAT0 high again in a sample
-            if out_r.waits_busy and samples.valid and samples.dat(0) = '1' then
+            if out_r.waits_busy and level_samples.valid and level_samples.dat(0) = '1' then
                 out_r.waits_busy <= false;
                 out_r.busy_done <= true;
             end if;
@@ -136,13 +137,13 @@ begin
                     end if;
 
                 WHEN waiting =>
-                    if samples.valid then
-                        if samples.cmd = '0' then
-                            received <= 1;
-                            crc      <= crc7_init;
-                            rx       <= (others => '0');
-                            state    <= receiving;
-                        elsif waited < response_timeout_samples - 1 then
+                    if samples.valid and samples.cmd = '0' then
+                        received <= 1;
+                        crc      <= crc7_init;
+                        rx       <= (others => '0');
+                        state    <= receiving;
+                    elsif strobes.rise then
+                        if waited < response_timeout_clocks - 1 then
                             waited <= waited + 1;
                         else
                             out_r.timeout <= true;

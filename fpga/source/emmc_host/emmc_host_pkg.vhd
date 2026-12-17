@@ -13,7 +13,8 @@ library ieee;
 --     emmc_sampler  the lines as the card's clock edges saw them answered
 --     emmc_command  a command and its answer
 --     emmc_data_out a block to the card, its CRC status and the busy after it
---     emmc_data_in  a block from the card (the clocked path: legacy, high speed, HS200)
+--     emmc_data_in  a block from the card
+--     emmc_strobe_in the lines as the card's data strobe clocked them in (HS400), as samples too
 package emmc_host_pkg is
 
     ------------------------------------------------------------------------
@@ -60,13 +61,28 @@ package emmc_host_pkg is
 
     -- A sample: the lines as one rising edge of the card's clock left them. A line the host itself drove at that
     -- edge reads '1', so a start bit seen is the card's.
+    -- dat_late (the strobed samples only): DAT as the falling edge before this sample's rising edge left it, the
+    -- second half of the clock before. Two bytes a clock are then a sample's dat and the next sample's dat_late.
     type emmc_samples_record is record
-        valid : boolean;
-        cmd   : std_logic;
-        dat   : std_logic_vector(7 downto 0);
+        valid    : boolean;
+        cmd      : std_logic;
+        dat      : std_logic_vector(7 downto 0);
+        dat_late : std_logic_vector(7 downto 0);
     end record;
 
-    constant emmc_samples_init : emmc_samples_record := (valid => false, cmd => '1', dat => (others => '1'));
+    constant emmc_samples_init : emmc_samples_record :=
+        (valid => false, cmd => '1', dat => (others => '1'), dat_late => (others => '1'));
+
+    -- The lines in the pins' DDIO registers clocked by the card's data strobe (resynchronised: both change on the
+    -- strobe's rising edge): dat_hi and cmd as that edge found them, dat_lo as the falling edge before it did.
+    type emmc_strobe_pins_record is record
+        cmd    : std_logic;
+        dat_hi : std_logic_vector(7 downto 0);
+        dat_lo : std_logic_vector(7 downto 0);
+    end record;
+
+    constant emmc_strobe_pins_init : emmc_strobe_pins_record :=
+        (cmd => '1', dat_hi => (others => '1'), dat_lo => (others => '1'));
 
     ------------------------------------------------------------------------
     -- a command
@@ -113,9 +129,9 @@ package emmc_host_pkg is
 
     constant emmc_cmd_pins_init : emmc_cmd_pins_record := (cmd_hi => '1', cmd_lo => '1', cmd_oe => '0');
 
-    -- an answer not begun in this many samples is a timeout (the card's limit is 64 clocks; the samples of the
-    -- command's own last bits are among them)
-    constant response_timeout_samples : positive := 100;
+    -- an answer not begun in this many clocks of the card after the command is a timeout (the card's limit is 64;
+    -- the way out and back is in the rest)
+    constant response_timeout_clocks : positive := 100;
     -- clocks of the card from an answer's end to the next command (N_RC)
     constant command_gap_clocks : positive := 8;
 
@@ -130,6 +146,7 @@ package emmc_host_pkg is
     type emmc_data_out_in_record is record
         start      : boolean;                         -- a clock's pulse: a block of words, its first word waiting
         width      : emmc_bus_width;
+        ddr        : boolean;                         -- two bytes a clock on 8 lines (HS400)
         words      : block_words_range;
         data       : std_logic_vector(15 downto 0);   -- the next word, when data_valid
         data_valid : boolean;
@@ -137,8 +154,8 @@ package emmc_host_pkg is
     end record;
 
     constant emmc_data_out_in_init : emmc_data_out_in_record :=
-        (start => false, width => one_line, words => 256, data => (others => '0'), data_valid => false,
-         reset => false);
+        (start => false, width => one_line, ddr => false, words => 256, data => (others => '0'),
+         data_valid => false, reset => false);
 
     -- data_ready: the word on data is taken on this clock (with data_valid).
     -- done: a clock's pulse when the card has let DAT0 go after the block's CRC status; the errors with it.
@@ -165,19 +182,26 @@ package emmc_host_pkg is
     constant emmc_dat_pins_init : emmc_dat_pins_record :=
         (dat_hi => (others => '1'), dat_lo => (others => '1'), dat_oe => (others => '0'));
 
-    -- a CRC status not begun in this many samples after a block's end is none (the card's: 2 clocks)
-    constant crc_status_timeout_samples : positive := 40;
+    -- clocks of the card let by before a block's start bit: the card's due after the write command's answer
+    -- (N_WR), counted here because the card's clock may have stood since
+    constant write_gap_clocks : positive := 2;
+    -- a CRC status not begun in this many clocks of the card after a block's end is none (the card's: 2)
+    constant crc_status_timeout_clocks : positive := 40;
+    -- with the CRC status read by the strobe: samples of the lines themselves let by before DAT0 is looked at
+    -- for busy (the status's end bit is still on its way in them)
+    constant busy_settle_samples : positive := 8;
 
     type emmc_data_in_in_record is record
         start : boolean;                              -- a clock's pulse: a block of words is awaited
         more  : boolean;                              -- as a block ends: another is awaited after it
         width : emmc_bus_width;
+        ddr   : boolean;                              -- two bytes a clock on 8 lines, from strobed samples (HS400)
         words : block_words_range;
         reset : boolean;
     end record;
 
     constant emmc_data_in_in_init : emmc_data_in_in_record :=
-        (start => false, more => false, width => one_line, words => 256, reset => false);
+        (start => false, more => false, width => one_line, ddr => false, words => 256, reset => false);
 
     -- data_valid: a clock's pulse a word, in the bus's order.
     -- done: a clock's pulse after the block's end bit; the errors with it.

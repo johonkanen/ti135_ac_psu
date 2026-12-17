@@ -1,7 +1,7 @@
 # An eMMC host of our own, with HS400: plan
 
-Written 2026-12-17. The bus parts of the clocked path are built and simulated ("What is built" below), nothing
-has been on the card. `issues.md` has the card's state, `BRINGUP.md` step 6 the eMMC as it runs now (Efinix's
+Written 2026-12-17. The bus parts are built and simulated, HS400 with the strobe among them ("What is built"
+below); nothing has been on the card. `issues.md` has the card's state, `BRINGUP.md` step 6 the eMMC as it runs now (Efinix's
 controller, HS200).
 
 "Driver" is taken here as the whole of it: the host controller in the FPGA and the software that drives it.
@@ -116,22 +116,30 @@ model and the testbenches are about half of it.
 
 ## What is built
 
-2026-12-17, in `fpga/source/emmc_host/`, simulation only (11 tests in clocked testbenches, `python3 vunit_run.py 'lib.emmc_*'`):
+2026-12-17, in `fpga/source/emmc_host/`, simulation only (23 runs of 13 tests in clocked testbenches,
+`python3 vunit_run.py 'lib.emmc_*'`):
 
 | file | what |
 |---|---|
 | `emmc_host_pkg` | the parts' records, CRC7 and CRC16 (checked against known commands and blocks) |
 | `emmc_clock` | the card's clock by counting (SDHCI's divider: 0 is 200 MHz), whole periods only |
 | `emmc_sampler` | the lines as samples, one a rising edge of the card's clock |
-| `emmc_command` | a command, its answer of 48 or 136 bits, the timeout, CRC, index, busy on DAT0 |
-| `emmc_data_out` | a block out on 1, 4 or 8 lines, its CRC status and busy |
-| `emmc_data_in` | a block in on 1, 4 or 8 lines, block after block two clocks apart |
-| `sim/emmc_model` | the eMMC: commands 0, 1, 2, 3, 9, 7, 8, 6, 13, 16, 23, 17, 18, 21, 24, 25, 12; legacy, high speed and HS200 timing; setup and hold of the host's bits checked; errors on request |
+| `emmc_strobe_in` | the lines as the data strobe clocked them in, as samples too: a two-clock FIFO, and the burst's last sample from the pins' registers |
+| `emmc_command` | a command, its answer of 48 or 136 bits (clocked, or by the strobe), the timeout, CRC, index, busy on DAT0 |
+| `emmc_data_out` | a block out on 1, 4 or 8 lines or two bytes a clock, its CRC status (clocked, or by the strobe) and busy |
+| `emmc_data_in` | a block in on 1, 4 or 8 lines or two bytes a clock, block after block two clocks apart |
+| `sim/emmc_model` | the eMMC: commands 0, 1, 2, 3, 9, 7, 8, 6, 13, 16, 23, 17, 18, 21, 24, 25, 12; legacy, high speed, HS200 and HS400 timing, the enhanced strobe; setup and hold of the host's bits checked; errors on request |
 | `sim/emmc_pins_model`, `sim/emmc_link` | the DDIO pins and the parts joined, for the testbenches |
 
 Tested through the pins against the model: the initialisation at 400 kHz, reads and writes at 25 MHz, 50 MHz
 (high speed) and 200 MHz (HS200) on 1, 4 and 8 lines, the errors (no answer, wrong CRCs, a refused block, no
 CRC status), and the tuning block over the eight receive phases (five pass, one window).
+
+HS400, entered as Linux does (HS200, high speed, two bytes a clock, HS400) and with the enhanced strobe (from
+high speed, the answers by the strobe): reads, writes, the errors, the card's clock held at random. Each with
+the card's clock-to-strobe delay at 0.6, 1.5, 4.4 and 7.3 ns and the strobe's way to the pins' registers at
+0.6, 1.25 and 1.9 ns (the lines are valid from 0.4 ns after the strobe's edge to 0.4 ns before the next). With
+the strobe at 0.2 or 2.3 ns the tests fail, as they should.
 
 What came out differently from the plan above:
 
@@ -146,13 +154,31 @@ What came out differently from the plan above:
 - **A block is a number of 16 bit words**: odd block lengths are not served (no eMMC command has one).
 - **A transfer's start bit goes out on the same strobe as every other bit** (found in simulation: begun while
   the card's clock was high it was lost).
+- **`emmc_data_out` counts the two clocks a block is owed after the write command's answer** (found with the
+  clock held: the clocks that pass by themselves at a running clock were not there).
+- **The strobed input knows nothing of blocks.** The plan had the receive side count a block's bits to find
+  the end left in the pins' registers. Instead `emmc_strobe_in` gives the registers' content as the burst's last
+  sample when the FIFO has stayed empty, and drops it when the strobe's next edge writes it after all. It then
+  serves blocks, the CRC status and the answers alike, and a held clock is just a burst's end.
+- **In HS400 the timeouts count the card's clocks**, not samples: without an answer there is no strobe and no
+  sample.
 
-Assumed, to be checked on the card or in the documents: the clock pin's register a quarter period behind and
-taking the previous clock's values (a constraint), Efinix's DDIO resync order (HI on the pin first), the crossing
-from the input registers' clock to the host's (not built; the model takes it as given).
+Assumed, to be checked on the card or in the documents:
 
-Next: HS400 in the model (the strobe, two bytes a clock), DDR in `emmc_data_out`, the strobed input; then
-registers, buffer and ADMA2.
+- the clock pin's register a quarter period behind and taking the previous clock's values (a constraint);
+- Efinix's DDIO resync order: out, HI on the pin first; in, HI and LO both changing on the rising edge, LO the
+  falling edge before;
+- **two ways into the FPGA for DAT0-7 and CMD**: registers on the strobe for HS400 and registers on the tuned
+  PLL output for everything else (and in HS400 for busy on DAT0, and for the answers without the enhanced
+  strobe). A pin has one input register clock: a clock multiplexer between the two, or an unregistered input
+  beside the DDIO one, is to be found in the Titanium documents. The simulation has both sets of registers;
+- the crossing from the tuned PLL output's registers to the host's clock (not built; the model takes it as
+  given);
+- two bytes a clock on the bus (which byte on which edge, the two CRC16s a line, the CRC status a clock a bit)
+  is from memory of JESD84-B51, in the host and in the model alike: a wrong reading would pass the simulation.
+  To be held against the standard, ZipCPU's host or the card.
+
+Next: registers, buffer and ADMA2; the whole host against the sequence Linux's sdhci uses.
 
 ## What is not known
 
