@@ -15,6 +15,10 @@ library ieee;
 --     emmc_data_out a block to the card, its CRC status and the busy after it
 --     emmc_data_in  a block from the card
 --     emmc_strobe_in the lines as the card's data strobe clocked them in (HS400), as samples too
+--     emmc_fifo     the data buffer
+--     emmc_adma     the buffer's words to and from the system's memory by ADMA2's descriptors
+--     emmc_sdhci    SDHCI's registers and what they set going
+--     emmc_host     all of them
 package emmc_host_pkg is
 
     ------------------------------------------------------------------------
@@ -218,6 +222,69 @@ package emmc_host_pkg is
     constant emmc_data_in_out_init : emmc_data_in_out_record :=
         (is_busy => false, is_receiving => false, data => (others => '0'), data_valid => false, done => false,
          crc_error => false, end_bit_error => false);
+
+    ------------------------------------------------------------------------
+    -- ADMA2: the data moved between the buffer and the system's memory as a descriptor table tells
+    --
+    -- start with the table's address and the direction; words then pass by valid and ready: to the memory
+    -- word_in is taken on a clock with word_in_valid and word_in_ready, from the memory word_out is given on a
+    -- clock with word_out_valid, which comes only with word_out_ready.
+    type emmc_adma_in_record is record
+        start          : boolean;                         -- a clock's pulse, when not is_busy
+        to_memory      : boolean;                         -- a read of the card; false: a write
+        table_address  : std_logic_vector(31 downto 0);
+        stop           : boolean;                         -- gives up: the burst under way is ended first
+        word_in        : std_logic_vector(31 downto 0);
+        word_in_valid  : boolean;
+        word_out_ready : boolean;
+    end record;
+
+    constant emmc_adma_in_init : emmc_adma_in_record :=
+        (start => false, to_memory => false, table_address => (others => '0'), stop => false,
+         word_in => (others => '0'), word_in_valid => false, word_out_ready => false);
+
+    -- done: a clock's pulse when the table's last descriptor is through, or with failed when it cannot go on:
+    -- a descriptor that is not valid or not served (an address or a length that is not a multiple of 4, a table
+    -- not at a multiple of 8), or the memory's error. error_state is SDHCI's for the ADMA error register
+    -- (1: at a descriptor, 3: in its data); table_address the descriptor it stands at.
+    type emmc_adma_out_record is record
+        is_busy        : boolean;
+        done           : boolean;
+        failed         : boolean;
+        error_state    : std_logic_vector(1 downto 0);
+        table_address  : std_logic_vector(31 downto 0);
+        word_in_ready  : boolean;
+        word_out       : std_logic_vector(31 downto 0);
+        word_out_valid : boolean;
+    end record;
+
+    ------------------------------------------------------------------------
+    -- the host's registers as the software's bus sees them: 32 bit words at byte addresses (the two lowest bits
+    -- ignored), a write with a strobe a byte, a read answered on the next clock
+    type emmc_bus_in_record is record
+        write   : boolean;
+        read    : boolean;
+        address : unsigned(9 downto 0);
+        wdata   : std_logic_vector(31 downto 0);
+        wstrb   : std_logic_vector(3 downto 0);
+    end record;
+
+    constant emmc_bus_in_init : emmc_bus_in_record :=
+        (write => false, read => false, address => (others => '0'), wdata => (others => '0'), wstrb => "0000");
+
+    type emmc_bus_out_record is record
+        rdata : std_logic_vector(31 downto 0);
+    end record;
+
+    -- what the software has set that is not the bus parts' own: for the samplers, the pins and the PLL
+    type emmc_settings_record is record
+        rx_latency   : natural range 0 to max_rx_latency;
+        hs400        : boolean;                         -- blocks and their CRC status by the strobe, two bytes a clock
+        enhanced     : boolean;                         -- with hs400: the answers by the strobe too
+        rst_n        : std_logic;                       -- the eMMC's RST_n pin
+        rx_phase     : std_logic_vector(2 downto 0);    -- the input registers' clock, the PLL's phase step
+        strobe_delay : std_logic_vector(5 downto 0);    -- the strobe pin's input delay
+    end record;
 
     function lines_of(width : emmc_bus_width) return positive;
     -- the lines a width drives or reads, a '1' each

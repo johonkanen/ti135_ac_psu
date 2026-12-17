@@ -1,7 +1,7 @@
 # An eMMC host of our own, with HS400: plan
 
-Written 2026-12-17. The bus parts are built and simulated, HS400 with the strobe among them ("What is built"
-below); nothing has been on the card. `issues.md` has the card's state, `BRINGUP.md` step 6 the eMMC as it runs now (Efinix's
+Written 2026-12-17. The host is built and simulated through its registers, HS400 with the strobe included
+("What is built" below); it has not been through Efinity and nothing has been on the card. `issues.md` has the card's state, `BRINGUP.md` step 6 the eMMC as it runs now (Efinix's
 controller, HS200).
 
 "Driver" is taken here as the whole of it: the host controller in the FPGA and the software that drives it.
@@ -116,8 +116,8 @@ model and the testbenches are about half of it.
 
 ## What is built
 
-2026-12-17, in `fpga/source/emmc_host/`, simulation only (23 runs of 13 tests in clocked testbenches,
-`python3 vunit_run.py 'lib.emmc_*'`):
+2026-12-17, in `fpga/source/emmc_host/`, simulation only (30 runs of 20 tests in clocked testbenches,
+`python3 vunit_run.py 'lib.emmc_*'`; GHDL synthesises `emmc_host`, the buffer as a RAM):
 
 | file | what |
 |---|---|
@@ -128,8 +128,13 @@ model and the testbenches are about half of it.
 | `emmc_command` | a command, its answer of 48 or 136 bits (clocked, or by the strobe), the timeout, CRC, index, busy on DAT0 |
 | `emmc_data_out` | a block out on 1, 4 or 8 lines or two bytes a clock, its CRC status (clocked, or by the strobe) and busy |
 | `emmc_data_in` | a block in on 1, 4 or 8 lines or two bytes a clock, block after block two clocks apart |
+| `emmc_fifo` | the data buffer: 32 bit words in a block RAM, one clock |
+| `emmc_adma` | ADMA2 (32 bit addresses): the descriptor table walked, the buffer's words to and from the memory on an AXI4 master of 128 bit beats, bursts to the 4 kB pages' ends, byte strobes |
+| `emmc_sdhci` | SDHCI's registers (3.00), the interrupts, a transfer's blocks by ADMA2 or by the buffer register, the data timeout, the software resets; the vendor registers |
+| `emmc_host` | all of them: the bus, the AXI master port, the pins' records |
 | `sim/emmc_model` | the eMMC: commands 0, 1, 2, 3, 9, 7, 8, 6, 13, 16, 23, 17, 18, 21, 24, 25, 12; legacy, high speed, HS200 and HS400 timing, the enhanced strobe; setup and hold of the host's bits checked; errors on request |
 | `sim/emmc_pins_model`, `sim/emmc_link` | the DDIO pins and the parts joined, for the testbenches |
+| `sim/emmc_axi_ram_model` | the system's memory behind the AXI port, its handshakes stalled at random |
 
 Tested through the pins against the model: the initialisation at 400 kHz, reads and writes at 25 MHz, 50 MHz
 (high speed) and 200 MHz (HS200) on 1, 4 and 8 lines, the errors (no answer, wrong CRCs, a refused block, no
@@ -140,6 +145,15 @@ high speed, the answers by the strobe): reads, writes, the errors, the card's cl
 the card's clock-to-strobe delay at 0.6, 1.5, 4.4 and 7.3 ns and the strobe's way to the pins' registers at
 0.6, 1.25 and 1.9 ns (the lines are valid from 0.4 ns after the strobe's edge to 0.4 ns before the next). With
 the strobe at 0.2 or 2.3 ns the tests fail, as they should.
+
+The whole host through its registers, as an sdhci driver drives one (`emmc_host_tb`, the buffer made two
+blocks small): the registers themselves; the initialisation; reads and writes by ADMA2 at 25, 50 and 200 MHz
+on 1, 4 and 8 lines and in HS400 both ways, with tables of pieces, links, data not at a beat's start and across
+pages, more blocks than the buffer holds and a slow memory (the card's clock is held); reads and writes by the
+buffer register; the errors (no answer, a wrong answer CRC, a wrong block CRC, a refused block, no CRC status,
+a descriptor that is not valid, a table shorter than the blocks, data that never comes, a reset of the data
+side in the middle of a read) and the transfers after each. Bytes beside the data in the memory are checked to
+be untouched.
 
 What came out differently from the plan above:
 
@@ -163,6 +177,23 @@ What came out differently from the plan above:
 - **In HS400 the timeouts count the card's clocks**, not samples: without an answer there is no strobe and no
   sample.
 
+- **The buffer has one clock.** The memory port is on `io_ddrMasters_0_clk` and the register bus on
+  `io_peripheralClk`, the host on `clk_200m`; the plan had the buffer's RAM as the crossing. The host is one
+  clock now (the buffer register needs the buffer on the bus's side as well), and the crossings are at its two
+  ports: a bridge of two-clock FIFOs on the AXI master's five channels, and the register bus's own. Not built.
+- **What SDHCI has and the host does not**, for the glue to tell the sdhci core (the quirks' names from memory
+  of Linux, to be checked):
+  - no automatic CMD12 or CMD23 (`SDHCI_QUIRK2_ACMD23_BROKEN`, and not `..._MULTIBLOCK_READ_ACMD12`): the
+    drivers send them themselves, as U-Boot's does anyway;
+  - ADMA2 descriptors with addresses and lengths that are multiples of 4, tables at multiples of 8
+    (`SDHCI_QUIRK_32BIT_DMA_ADDR`, `SDHCI_QUIRK_32BIT_DMA_SIZE`: the rest goes by the buffer register); no SDMA;
+  - block sizes that are multiples of 4;
+  - no tuning of its own (the execute tuning bit does nothing): the glue's tuning steps the PLL's phase and
+    reads the tuning block, as the plan has it, and finds the receive latency after it.
+- **The vendor registers** (0x100: the receive latency, the enhanced strobe, RST_n; 0x104: the receive phase,
+  the strobe's input delay; 0x108: "eMMC"). The phase and the delay are registers only: what steps the PLL and
+  sets the pin's delay is not built.
+
 Assumed, to be checked on the card or in the documents:
 
 - the clock pin's register a quarter period behind and taking the previous clock's values (a constraint);
@@ -178,7 +209,11 @@ Assumed, to be checked on the card or in the documents:
   is from memory of JESD84-B51, in the host and in the model alike: a wrong reading would pass the simulation.
   To be held against the standard, ZipCPU's host or the card.
 
-Next: registers, buffer and ADMA2; the whole host against the sequence Linux's sdhci uses.
+- the registers are tested by a sequence written from the SDHCI specification and memory of Linux's sdhci.c,
+  not by the drivers themselves: what they insist on beyond it shows on the card.
+
+Next (the plan's step 4): the register bus's AXI slave and its crossing, the AXI master's crossing, the two
+ways in for the pins, the PLL's phase and the pin delays, the constraints; an Efinity build with both hosts.
 
 ## What is not known
 
