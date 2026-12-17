@@ -35,7 +35,7 @@ architecture rtl of emmc_sampler is
     signal cmd_oes : delay_line := (others => '0');
     signal dat_oes : delay_line := (others => '0');
 
-    signal samples_r : emmc_samples_record := emmc_samples_init;   -- dat_late stays as it is: the strobe's only
+    signal samples_r : emmc_samples_record := emmc_samples_init;
 
 begin
 
@@ -54,6 +54,7 @@ begin
             cmd_oes <= taps_cmd;
             dat_oes <= taps_dat;
 
+            samples_r.dat_late <= (others => '1');     -- the strobe's samples' only; assigned for Efinity
             samples_r.valid <= taps_rise(rx_latency) = '1';
             if taps_rise(rx_latency) = '1' then
                 samples_r.cmd <= pins_in.cmd or taps_cmd(rx_latency);

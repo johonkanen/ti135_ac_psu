@@ -12,9 +12,11 @@ context vunit_lib.vunit_context;
     use work.emmc_axi_ram_pkg.all;
     use work.emmc_axi_ram_memory_pkg.all;
 
--- The whole host (emmc_host) driven through its registers as an sdhci driver drives one, with the eMMC's model
--- behind the pins' model and the system's memory behind the AXI port's (emmc_axi_ram_model, its handshakes
--- stalled at random).
+-- The whole host as the SoC has it (emmc_host_soc) driven through its registers as an sdhci driver drives one:
+-- the registers on their AXI4-Lite port in a clock of their own (this testbench's), the eMMC's model behind the
+-- model of the card's pins and PLL (emmc_card_pins_model: one input register pair a pin, on a receive clock that
+-- is the tuned PLL output or the strobe), the system's memory behind the AXI master port in a third clock
+-- (emmc_axi_ram_model, its handshakes stalled at random).
 --
 -- A test is a script of steps, as in emmc_link_tb: register writes and reads, waits for interrupt status bits,
 -- the memory's and the card's contents set and checked. The stimulus process does the step on each clock.
@@ -25,10 +27,13 @@ end;
 
 architecture vunit_simulation of emmc_host_tb is
 
-    constant clock_period      : time    := 5 ns;
+    constant clock_period      : time    := 5.3 ns;          -- the registers' bus
+    constant host_period       : time    := 5 ns;
+    constant memory_period     : time    := 4.7 ns;
     constant simtime_in_clocks : integer := 20_000_000;      -- a script's limit
 
     signal simulator_clock     : std_logic := '0';
+    signal host_clock, memory_clock : std_logic := '0';
     signal simulation_counter  : natural   := 0;
     -----------------------------------
     -- simulation specific signals ----
@@ -167,8 +172,8 @@ architecture vunit_simulation of emmc_host_tb is
     end function;
 
     -- the clock: off, the divider set, the internal clock on and stable, the card's clock on; the receive
-    -- latency for the mode it brings
-    function set_clock(divider, latency : natural; vendor : natural := 16#10000#) return step_array is
+    -- latency (4 at every rate with the phases start_up sets)
+    function set_clock(divider : natural; latency : natural := 4; vendor : natural := 16#10000#) return step_array is
         constant value : natural := (divider mod 256) * 256 + (divider / 256) * 64 + 1;
     begin
         return write(r_clock, zero, 3)
@@ -185,7 +190,10 @@ architecture vunit_simulation of emmc_host_tb is
                & write(r_int_enable, ones) & write(r_int_signal, ones)
                & write(r_control, x"00000B00", 2)
                & write(r_clock, x"000E0000", 4)            -- the longest data timeout
-               & set_clock(4, 3);
+               -- the PLL's phases: the clock pin 6 steps (a quarter period) behind the lines' registers; the
+               -- lines taken on the receive clock's falling edge, 3 steps on
+               & write(r_vendor + 4, x"0000060B")
+               & set_clock(4);
     end function;
 
     function initialise return step_array is
@@ -222,12 +230,12 @@ architecture vunit_simulation of emmc_host_tb is
 
     function high_speed return step_array is
     begin
-        return switch(185, 1) & set_clock(2, 2);
+        return switch(185, 1) & set_clock(2);
     end function;
 
     function hs200 return step_array is
     begin
-        return switch(185, 2) & write(r_control_2, x"000B0000", 12) & set_clock(0, 3);
+        return switch(185, 2) & write(r_control_2, x"000B0000", 12) & set_clock(0);
     end function;
 
     function into_hs200 return step_array is
@@ -240,7 +248,7 @@ architecture vunit_simulation of emmc_host_tb is
     begin
         return into_hs200 & write(r_control_2, x"00080000", 12) & high_speed & switch(183, 6)
                & command(6, x"03B90300", r1b)
-               & write(r_control_2, x"000D0000", 12) & set_clock(0, 3)
+               & write(r_control_2, x"000D0000", 12) & set_clock(0)
                & command(13, rca) & read(r_response, x"00000800", x"00001E00")
                & step(expect_model, model_timing, 3);
     end function;
@@ -249,7 +257,7 @@ architecture vunit_simulation of emmc_host_tb is
     begin
         return start_up & initialise & host_width(8) & high_speed & switch(183, 16#86#)
                & command(6, x"03B90300", r1b)
-               & write(r_control_2, x"000D0000", 12) & set_clock(0, 3, 16#10100#)
+               & write(r_control_2, x"000D0000", 12) & set_clock(0, 4, 16#10100#)
                & command(13, rca) & read(r_response, x"00000800", x"00001E00")
                & step(expect_model, model_timing, 3);
     end function;
@@ -327,7 +335,7 @@ architecture vunit_simulation of emmc_host_tb is
     constant registers_script : step_array :=
         -- what a driver reads first
         read(16#FC#, x"00020000") & read(16#40#, x"042CC8B2") & read(16#44#, x"80000003")
-        & read(16#108#, x"654D4D43") & read(r_vendor, x"00010003")
+        & read(16#108#, x"654D4D43") & read(r_vendor, x"00010003") & read(r_vendor + 4, x"00000600")
         & read(r_present, x"000F0000", x"000F0F07")              -- a card, nothing under way
         -- bytes written by their strobes
         & write(r_argument, x"11223344") & write(r_argument, x"AABBCCDD", 2#0110#) & read(r_argument, x"11BBCC44")
@@ -511,19 +519,27 @@ architecture vunit_simulation of emmc_host_tb is
     signal counted  : natural := 0;
 
     ------------------------------------------------------------------------
-    -- the host and what is around it
-    signal bus_in     : emmc_bus_in_record := emmc_bus_in_init;
-    signal bus_out    : emmc_bus_out_record;
+    -- the registers' bus: one access at a time; the script waits while one is under way
+    signal bus_busy   : boolean := false;
+    signal bus_data   : word := (others => '0');             -- what the last read gave
+    signal awaddr, araddr : std_logic_vector(9 downto 0) := (others => '0');
+    signal awvalid, wvalid, bready, arvalid, rready : std_logic := '0';
+    signal awready, wready, bvalid, arready, rvalid, rlast : std_logic;
+    signal wdata, rdata : word := (others => '0');
+    signal wstrb      : std_logic_vector(3 downto 0) := "0000";
+    signal bresp, rresp : std_logic_vector(1 downto 0);
     signal interrupt  : std_logic;
+
+    -- the host and what is around it
     signal axi_out    : axi_master_out_record;
     signal axi_in     : axi_master_in_record;
-    signal clock_pins : emmc_clock_pins_record;
-    signal cmd_pins   : emmc_cmd_pins_record;
-    signal dat_pins   : emmc_dat_pins_record;
-    signal pins_in    : emmc_pins_in_record;
-    signal strobe_clock : std_logic;
-    signal strobe_pins  : emmc_strobe_pins_record;
-    signal settings   : emmc_settings_record;
+    signal emmc_rstn, emmc_clk_HI, emmc_clk_LO : std_logic;
+    signal emmc_cmd_OUT_HI, emmc_cmd_OUT_LO, emmc_cmd_OE, emmc_cmd_IN_HI, emmc_cmd_IN_LO : std_logic;
+    signal emmc_dat_OUT_HI, emmc_dat_OUT_LO, emmc_dat_OE, emmc_dat_IN_HI, emmc_dat_IN_LO : std_logic_vector(7 downto 0);
+    signal rx_clock, rx_strobe : std_logic;
+    signal pll_SHIFT  : std_logic_vector(2 downto 0);
+    signal pll_SHIFT_SEL : std_logic_vector(4 downto 0);
+    signal pll_SHIFT_ENA : std_logic;
 
     signal emmc_clk, emmc_cmd, emmc_ds : std_logic;
     signal emmc_dat : std_logic_vector(7 downto 0);
@@ -577,6 +593,8 @@ begin
     end process simtime;
 
     simulator_clock <= not simulator_clock after clock_period/2.0;
+    host_clock      <= not host_clock after host_period/2.0;
+    memory_clock    <= not memory_clock after memory_period/2.0;
 
 ------------------------------------------------------------------------
 
@@ -599,14 +617,21 @@ begin
 
         procedure bus_write(reg : natural; data : word; strobes : natural := 15) is
         begin
-            bus_in <= (write => true, read => false, address => to_unsigned(reg, 10), wdata => data,
-                       wstrb => std_logic_vector(to_unsigned(strobes, 4)));
+            awaddr   <= std_logic_vector(to_unsigned(reg, 10));
+            awvalid  <= '1';
+            wdata    <= data;
+            wstrb    <= std_logic_vector(to_unsigned(strobes, 4));
+            wvalid   <= '1';
+            bready   <= '1';
+            bus_busy <= true;
         end procedure;
 
         procedure bus_read(reg : natural) is
         begin
-            bus_in.read    <= true;
-            bus_in.address <= to_unsigned(reg, 10);
+            araddr   <= std_logic_vector(to_unsigned(reg, 10));
+            arvalid  <= '1';
+            rready   <= '1';
+            bus_busy <= true;
         end procedure;
 
         impure function card_word(sector, n : natural) return word is
@@ -630,11 +655,29 @@ begin
         if rising_edge(simulator_clock) then
             simulation_counter <= simulation_counter + 1;
 
-            bus_in.write <= false;
-            bus_in.read  <= false;
-            clear_held   <= false;
+            clear_held <= false;
 
-            if running and not finished then
+            -- the bus's handshakes
+            if awvalid = '1' and awready = '1' then
+                awvalid <= '0';
+            end if;
+            if wvalid = '1' and wready = '1' then
+                wvalid <= '0';
+            end if;
+            if bready = '1' and bvalid = '1' then
+                bready   <= '0';
+                bus_busy <= false;
+            end if;
+            if arvalid = '1' and arready = '1' then
+                arvalid <= '0';
+            end if;
+            if rready = '1' and rvalid = '1' then
+                rready   <= '0';
+                bus_data <= rdata;
+                bus_busy <= false;
+            end if;
+
+            if running and not finished and not bus_busy then
                 s := scripts(test)(pc);
                 step_clocks <= step_clocks + 1;
 
@@ -647,14 +690,14 @@ begin
                         next_step;
 
                     WHEN rd =>
-                        -- asked, answered on the next clock, here on the one after
+                        -- asked; the script stands until the answer is in
                         if part = 0 then
                             bus_read(s.a);
                             part <= 1;
                         elsif part = 1 then
                             part <= 2;
                         else
-                            check_equal(bus_out.rdata and s.mask, s.argument and s.mask,
+                            check_equal(bus_data and s.mask, s.argument and s.mask,
                                         at_step & "register " & to_hstring(to_unsigned(s.a, 12)));
                             next_step;
                         end if;
@@ -666,7 +709,7 @@ begin
                         elsif part = 1 then
                             part <= 2;
                         else
-                            v := bus_out.rdata;
+                            v := bus_data;
                             if (v and s.mask) /= zero then
                                 check_equal(v and s.mask, zero, at_step & "interrupt status bits that must not come, awaiting "
                                             & to_hstring(s.argument) & " (the status: " & to_hstring(v) & ")");
@@ -689,10 +732,10 @@ begin
                             part <= 1;
                         elsif part = 1 then
                             part <= 2;
-                        elsif (bus_out.rdata and s.mask) = zero then
+                        elsif (bus_data and s.mask) = zero then
                             next_step;
                         elsif step_clocks > 4_000_000 then
-                            check_equal(bus_out.rdata and s.mask, zero, at_step & "present state bits to clear");
+                            check_equal(bus_data and s.mask, zero, at_step & "present state bits to clear");
                             next_step;
                         else
                             part <= 0;
@@ -705,14 +748,14 @@ begin
                             when 0 => bus_read(r_present);  part <= 1;
                             when 1 => part <= 2;
                             when 2 =>
-                                if bus_out.rdata(0) = '0' then part <= 3; else part <= 0; end if;
+                                if bus_data(0) = '0' then part <= 3; else part <= 0; end if;
                             when 3 => bus_write(r_argument, x"40FF8080");  part <= 4;
                             when 4 => bus_write(r_command, x"01020000", 12);  part <= 5;
                             when 5 => bus_read(r_int_status);  part <= 6;
                             when 6 => part <= 7;
                             when 7 =>
-                                if bus_out.rdata(0) = '1' then
-                                    check_equal(bus_out.rdata, int_command, at_step & "CMD1's status");
+                                if bus_data(0) = '1' then
+                                    check_equal(bus_data, int_command, at_step & "CMD1's status");
                                     bus_write(r_int_status, int_command);
                                     part <= 8;
                                 else
@@ -722,8 +765,8 @@ begin
                             when 8 => bus_read(r_response);  part <= 9;
                             when 9 => part <= 10;
                             when others =>
-                                if bus_out.rdata(31) = '1' then
-                                    check_equal(bus_out.rdata, model_ocr, at_step & "the OCR");
+                                if bus_data(31) = '1' then
+                                    check_equal(bus_data, model_ocr, at_step & "the OCR");
                                     next_step;
                                 else
                                     part <= 0;
@@ -784,7 +827,7 @@ begin
                             when 0 => bus_read(r_present);  part <= 1;
                             when 1 => part <= 2;
                             when 2 =>
-                                if bus_out.rdata(11) = '1' then
+                                if bus_data(11) = '1' then
                                     part <= 3;
                                 else
                                     check(step_clocks < 4_000_000, at_step & "a block to read from the buffer");
@@ -793,7 +836,7 @@ begin
                             when 3 => bus_read(r_buffer);  part <= 4;
                             when 4 => part <= 5;
                             when others =>
-                                check_equal(bus_out.rdata, card_word(s.a, counted),
+                                check_equal(bus_data, card_word(s.a, counted),
                                             at_step & "word " & integer'image(counted) & " from the buffer");
                                 counted <= counted + 1;
                                 if counted + 1 = 128 * s.b then
@@ -811,7 +854,7 @@ begin
                             when 0 => bus_read(r_present);  part <= 1;
                             when 1 => part <= 2;
                             when 2 =>
-                                if bus_out.rdata(10) = '1' then
+                                if bus_data(10) = '1' then
                                     part <= 3;
                                 else
                                     check(step_clocks < 4_000_000, at_step & "room for a block in the buffer");
@@ -876,35 +919,65 @@ begin
     end process stimulus;
 
 ------------------------------------------------------------------------
-    u_host : entity work.emmc_host
+    u_soc : entity work.emmc_host_soc
     generic map(g_fifo_address_bits => 8)
-    port map(clock => simulator_clock, bus_in => bus_in, bus_out => bus_out, interrupt => interrupt,
-             axi_out => axi_out, axi_in => axi_in, clock_pins => clock_pins, cmd_pins => cmd_pins,
-             dat_pins => dat_pins, pins_in => pins_in, strobe_clock => strobe_clock, strobe_pins => strobe_pins,
-             settings => settings);
+    port map(clock => host_clock,
+             s_axi_aclk => simulator_clock, s_axi_awaddr => awaddr, s_axi_awvalid => awvalid,
+             s_axi_awready => awready, s_axi_wdata => wdata, s_axi_wstrb => wstrb, s_axi_wvalid => wvalid,
+             s_axi_wready => wready, s_axi_bresp => bresp, s_axi_bvalid => bvalid, s_axi_bready => bready,
+             s_axi_araddr => araddr, s_axi_arvalid => arvalid, s_axi_arready => arready, s_axi_rdata => rdata,
+             s_axi_rresp => rresp, s_axi_rvalid => rvalid, s_axi_rlast => rlast, s_axi_rready => rready,
+             interrupt => interrupt, owns_pins => open,
+             m_axi_clk => memory_clock, m_axi_awvalid => axi_out.awvalid, m_axi_awready => axi_in.awready,
+             m_axi_awaddr => axi_out.awaddr, m_axi_awlen => axi_out.awlen, m_axi_awsize => axi_out.awsize,
+             m_axi_awburst => axi_out.awburst, m_axi_wvalid => axi_out.wvalid, m_axi_wready => axi_in.wready,
+             m_axi_wdata => axi_out.wdata, m_axi_wstrb => axi_out.wstrb, m_axi_wlast => axi_out.wlast,
+             m_axi_bvalid => axi_in.bvalid, m_axi_bready => axi_out.bready, m_axi_bresp => axi_in.bresp,
+             m_axi_arvalid => axi_out.arvalid, m_axi_arready => axi_in.arready, m_axi_araddr => axi_out.araddr,
+             m_axi_arlen => axi_out.arlen, m_axi_arsize => axi_out.arsize, m_axi_arburst => axi_out.arburst,
+             m_axi_rvalid => axi_in.rvalid, m_axi_rready => axi_out.rready, m_axi_rdata => axi_in.rdata,
+             m_axi_rresp => axi_in.rresp, m_axi_rlast => axi_in.rlast,
+             emmc_rstn => emmc_rstn, emmc_clk_HI => emmc_clk_HI, emmc_clk_LO => emmc_clk_LO,
+             emmc_cmd_OUT_HI => emmc_cmd_OUT_HI, emmc_cmd_OUT_LO => emmc_cmd_OUT_LO, emmc_cmd_OE => emmc_cmd_OE,
+             emmc_cmd_IN_HI => emmc_cmd_IN_HI, emmc_cmd_IN_LO => emmc_cmd_IN_LO,
+             emmc_dat_OUT_HI => emmc_dat_OUT_HI, emmc_dat_OUT_LO => emmc_dat_OUT_LO, emmc_dat_OE => emmc_dat_OE,
+             emmc_dat_IN_HI => emmc_dat_IN_HI, emmc_dat_IN_LO => emmc_dat_IN_LO,
+             rx_clock => rx_clock, rx_strobe => rx_strobe, pll_SHIFT => pll_SHIFT, pll_SHIFT_SEL => pll_SHIFT_SEL,
+             pll_SHIFT_ENA => pll_SHIFT_ENA);
 
-    u_pins : entity work.emmc_pins_model
-    port map(clock => simulator_clock, rx_phase => 2 ns, clock_pins => clock_pins, cmd_pins => cmd_pins,
-             dat_pins => dat_pins, pins_in => pins_in, strobe_clock => strobe_clock, strobe_pins => strobe_pins,
+    u_pins : entity work.emmc_card_pins_model
+    port map(clock => host_clock, emmc_clk_HI => emmc_clk_HI, emmc_clk_LO => emmc_clk_LO,
+             emmc_cmd_OUT_HI => emmc_cmd_OUT_HI, emmc_cmd_OUT_LO => emmc_cmd_OUT_LO, emmc_cmd_OE => emmc_cmd_OE,
+             emmc_cmd_IN_HI => emmc_cmd_IN_HI, emmc_cmd_IN_LO => emmc_cmd_IN_LO,
+             emmc_dat_OUT_HI => emmc_dat_OUT_HI, emmc_dat_OUT_LO => emmc_dat_OUT_LO, emmc_dat_OE => emmc_dat_OE,
+             emmc_dat_IN_HI => emmc_dat_IN_HI, emmc_dat_IN_LO => emmc_dat_IN_LO,
+             rx_clock => rx_clock, rx_strobe => rx_strobe, pll_SHIFT => pll_SHIFT, pll_SHIFT_SEL => pll_SHIFT_SEL,
+             pll_SHIFT_ENA => pll_SHIFT_ENA,
              emmc_clk => emmc_clk, emmc_cmd => emmc_cmd, emmc_dat => emmc_dat, emmc_ds => emmc_ds);
 
+    -- the card's outputs are one path, with the strobe or without: what leaves with the strobe in HS400 is
+    -- valid where HS200's bits are (3 ns and 2 ns of change after the clock's edge: from 4.4 ns less 0.4)
+    -- A read's first block 100 clocks after its command, 47 after the answer's end: in HS400 without the enhanced
+    -- strobe the host turns its receive clock to the strobe in between (some 20 clocks of the 47).
     u_emmc : entity work.emmc_model
+    generic map(g_hs400_delay => 4.4 ns, g_nac => 100)
     port map(clk => emmc_clk, cmd => emmc_cmd, dat => emmc_dat, ds => emmc_ds, control => model_control,
              status => status);
 
     u_ram : entity work.emmc_axi_ram_model
-    port map(clock => simulator_clock, slow => slow, axi_out => axi_out, axi_in => axi_in,
+    port map(clock => memory_clock, slow => slow, axi_out => axi_out, axi_in => axi_in,
              write_bursts => write_bursts, read_bursts => read_bursts);
 
     -- the card's clock held by the host while a read's blocks come (the host's own signals)
-    hold_watch : process(simulator_clock)
+    hold_watch : process(host_clock, clear_held)
         variable reading : boolean;
     begin
-        if rising_edge(simulator_clock) then
-            reading := <<signal u_host.u_sdhci.transfer_active : boolean>> and <<signal u_host.u_sdhci.is_read : boolean>>;
-            if clear_held then
-                was_held <= false;
-            elsif reading and not <<signal u_host.u_sdhci.card_runs : boolean>> then
+        if clear_held then
+            was_held <= false;
+        elsif rising_edge(host_clock) then
+            reading := <<signal u_soc.u_host.u_sdhci.transfer_active : boolean>>
+                       and <<signal u_soc.u_host.u_sdhci.is_read : boolean>>;
+            if reading and not <<signal u_soc.u_host.u_sdhci.card_runs : boolean>> then
                 was_held <= true;
             end if;
         end if;

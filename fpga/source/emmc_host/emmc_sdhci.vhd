@@ -17,13 +17,21 @@ library ieee;
 --   3C host control 2 (31..16)             40, 44 capabilities
 --   54 ADMA error                          58 ADMA table address
 --   FC version (31..16)
---   100 vendor: the receive latency (3..0), the enhanced strobe (8), the eMMC's RST_n (16)
---   104 vendor: the receive phase (2..0), the strobe's input delay (13..8)        108 vendor: "eMMC"
+--   100 vendor: the receive latency (3..0), the enhanced strobe (8), the eMMC's RST_n (16), the card's pins
+--       and the memory port taken from the host beside this one (24)
+--   104 vendor: the receive clock's phase (2..0, the PLL's steps), the lines taken on its falling edge (3) and
+--       from the pins' registers on this clock's falling edge (4), the clock pin's phase (10..8); a write sets
+--       the PLL                                                                  108 vendor: "eMMC"
 --
 -- A command with data: the transfer mode tells the direction, block size and count the blocks. The data goes
 -- through the buffer (emmc_fifo): by ADMA2 (transfer mode's DMA bit, host control 1's DMA select 2) between the
 -- buffer and the memory, else by the buffer data register, a block at a time as buffer read ready and buffer
--- write ready tell. A read holds the card's clock while the buffer is nearly full; a written block starts when
+-- write ready tell. In HS400 the pins' input registers are put on the card's strobe (rx_by_strobe) while
+-- something comes by it: a read's blocks, a written block's CRC status, and with the enhanced strobe a
+-- command's answer. All else is read by the tuned clock. Without the enhanced strobe a read's answer comes by
+-- the tuned clock and its blocks by the strobe, so the registers go to the strobe when the answer is in: the
+-- card must not start the data in the clocks that takes (the host's emmc_host tells how many).
+-- A read holds the card's clock while the buffer is nearly full; a written block starts when
 -- all of it is in the buffer. Transfer complete comes when a read's data is all in the memory (by the register:
 -- all from the card), when a write's last block has left the card's busy, and after an answer with busy when
 -- the busy ends.
@@ -79,7 +87,11 @@ architecture rtl of emmc_sdhci is
     signal reg3c : word := (others => '0');
     signal reg58 : word := (others => '0');
     signal reg100 : word := x"00010003";
-    signal reg104 : word := (others => '0');
+    signal reg104 : word := x"00000600";
+    signal phase_load   : boolean := false;
+    signal strobed_read : boolean := false;                     -- a read's blocks by the strobe, under way
+    signal read_pending : boolean := false;                     -- to be, when the command's answer is in
+    signal strobed_answer : boolean := false;                   -- a command's answer by the strobe, awaited
     signal response : std_logic_vector(127 downto 0) := (others => '0');
     signal adma_error : std_logic_vector(2 downto 0) := "000";
 
@@ -202,8 +214,10 @@ begin
                 word_out_ready => uses_dma and not is_read and transfer_active and fifo_count < fifo_depth - 2);
 
     settings <= (rx_latency => to_integer(unsigned(reg100(3 downto 0))), hs400 => hs400,
-                 enhanced => reg100(8) = '1', rst_n => reg100(16), rx_phase => reg104(2 downto 0),
-                 strobe_delay => reg104(13 downto 8));
+                 enhanced => hs400 and reg100(8) = '1',
+                 rx_by_strobe => strobed_read or strobed_answer or write_out.strobe_wanted,
+                 rst_n => reg100(16), owns_pins => reg100(24) = '1', rx_phase => reg104(2 downto 0), clock_shift => reg104(10 downto 8),
+                 phase_load => phase_load, rx_falling => reg104(3) = '1', rx_capture_falling => reg104(4) = '1');
 
     interrupt <= '1' when (int_status and int_signal) /= x"00000000" else '0';
     bus_out   <= (rdata => rdata);
@@ -232,6 +246,7 @@ begin
             adma_stop     <= false;
             fifo_flush    <= false;
             rx_push       <= false;
+            phase_load    <= false;
             address := std_logic_vector(bus_in.address(9 downto 2));
 
             ----------------------------------------------------------------
@@ -268,6 +283,9 @@ begin
             ----------------------------------------------------------------
             -- the command's answer
             if command_out.done then
+                strobed_answer <= false;
+                strobed_read   <= strobed_read or read_pending;
+                read_pending   <= false;
                 response <= x"00" & command_out.response;
                 any_error := command_out.timeout or command_out.crc_error or command_out.end_bit_error
                              or command_out.index_error;
@@ -348,6 +366,7 @@ begin
                     if card_done and dma_done and fifo_count = 0 then
                         raise(int_transfer_complete) := '1';
                         transfer_active <= false;
+                        strobed_read    <= false;
                     elsif (dma_done and fifo_count /= 0)
                           or (card_done and fifo_count = 0 and adma_out.word_in_ready) then
                         -- the table and the blocks are not of a length: data after the table's end, or the
@@ -359,6 +378,7 @@ begin
                 elsif card_done then
                     raise(int_transfer_complete) := '1';
                     transfer_active <= false;
+                    strobed_read    <= false;
                 end if;
             end if;
 
@@ -415,6 +435,7 @@ begin
                         -- the command's top byte sends it
                         if bus_in.wstrb(3) = '1' and not command_out.is_busy then
                             command_start <= true;
+                            strobed_answer <= hs400 and reg100(8) = '1' and written(17 downto 16) /= "00";
                             command_index <= to_integer(unsigned(written(29 downto 24)));
                             check_crc     <= written(19) = '1';
                             check_index   <= written(20) = '1';
@@ -454,6 +475,9 @@ begin
                                 pio_left        <= 0;
                                 adma_error      <= "000";
                                 read_start      <= written(4) = '1';
+                                -- the blocks by the strobe: at once when the answer comes by it too
+                                strobed_read    <= written(4) = '1' and hs400 and reg100(8) = '1';
+                                read_pending    <= written(4) = '1' and hs400 and reg100(8) = '0';
                                 adma_start      <= written(0) = '1' and reg28(4 downto 3) = "10";
                                 if written(4) = '1' then
                                     write_state <= write_idle;
@@ -471,7 +495,8 @@ begin
                         if bus_in.wstrb(3) = '1' then
                             -- software reset: of the command's side, of the data's, of all
                             if written(25) = '1' or written(24) = '1' then
-                                command_reset <= true;
+                                command_reset  <= true;
+                                strobed_answer <= false;
                                 busy_pending  <= false;
                             end if;
                             if written(26) = '1' or written(24) = '1' then
@@ -496,6 +521,7 @@ begin
                     WHEN x"16" => reg58 <= merge(reg58, bus_in.wdata, bus_in.wstrb);
                     WHEN x"40" => reg100 <= merge(reg100, bus_in.wdata, bus_in.wstrb);
                     WHEN x"41" => reg104 <= merge(reg104, bus_in.wdata, bus_in.wstrb);
+                                  phase_load <= true;
                     WHEN others => null;
                 end CASE;
             end if;
@@ -512,6 +538,8 @@ begin
             ----------------------------------------------------------------
             -- a transfer given up: the parts stopped, the buffer emptied
             if abort then
+                strobed_read    <= false;
+                read_pending    <= false;
                 transfer_active <= false;
                 write_state     <= write_idle;
                 card_done       <= false;

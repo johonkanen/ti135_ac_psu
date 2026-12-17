@@ -100,7 +100,8 @@ assert (float(pll_clocks["CLKOUT2_FREQ"]), float(pll_clocks["CLKOUT3_FREQ"])) ==
 # ---- stage C clocks: PLL_BR1 from the peripheral clock (200 MHz, core reference and feedback), as Efinix's
 # unified design makes its eMMC clocks ----
 #   0 clk_200m        200 MHz  eMMC host base clock (and the feedback), the eMMC outputs
-#   2 clk_200m_cal    200 MHz  dynamic phase: the eMMC host's read sampling clock, tuned at run time; the host
+#   2 clk_200m_cal    200 MHz  dynamic phase: the eMMC hosts' read sampling clock, tuned at run time (to the
+#                              fabric as emmc_rx_clk, through the clock multiplexer below); the host
 #                              selects its tuning output one-hot, SHIFT_SEL 5'h4 = output 2
 #   3 clk_200m_shift  200 MHz  dynamic phase: the eMMC clock pin. The drivers shift it through the host's phase
 #                              register (output 3 is their EFX_EMMC_BASE_CLK_SHIFT_PORT, set to shift 3 in
@@ -181,12 +182,33 @@ input_("eth_int_n", "GPIOB_N_09", HSIO)
 ddio_out("emmc_clk", "GPIOB_P_20", "emmc_clk_HI", "emmc_clk_LO", "clk_200m_shift", inverted=True)
 
 
+# The inputs' registers run on a receive clock from the bottom clock multiplexer's dynamic multiplexer 0:
+# the tuned clk_200m_cal (its input 1: as before for Efinix's controller, and for the host of our own all but
+# what comes by the strobe) or the eMMC's data strobe emmc_ds (its input 0, on the global clock pin GPIOB_P_21,
+# ball B2; 47 k pull-down on the card). The select bus comes from the fabric (emmc_host_soc through
+# tz100_soc_platform.v): 1 the tuned clock, 0 the strobe.
+# One multiplexer for CMD and DAT: with a second (dynamic multiplexer 7, for CMD alone) the bottom multiplexer
+# cannot route PLL_BL2's outputs 1 to 3 (io_tseClk, psu_clk_200): only its outputs 0 and 4 pass then.
+# Neither input goes to the fabric by itself (the multiplexer has eight clocks to give): clk_200m_cal is
+# emmc_rx_clk there.
+d.create_input_clock_gpio("emmc_ds")
+d.set_property("emmc_ds", {"IO_STANDARD": HSIO, "PULL_OPTION": "WEAK_PULLDOWN"})
+d.assign_resource("emmc_ds", "GPIOB_P_21")
+d.set_property("Bottom", {"DYN_MUX0_EN": "1"}, block_type="CLKMUX")
+ds = [o for o in d.get_global_dynamic_mux_input_info("Bottom", "0", "0") if o[2] == "emmc_ds"]
+cal = [o for o in d.get_global_dynamic_mux_input_info("Bottom", "0", "1") if o[2] == "clk_200m_cal"]
+assert ds and cal, (ds, cal)
+d.set_property("Bottom", {"DYN_MUX0_IN0_TO_CORE_EN": "0", "DYN_MUX0_IN1_TO_CORE_EN": "0",
+                          "DYN_MUX0_IN0": ds[0][0], "DYN_MUX0_IN1": cal[0][0],
+                          "DYN_MUX0_SEL_PIN": "emmc_rx_sel", "DYN_MUX0_OUT_PIN": "emmc_rx_clk"}, block_type="CLKMUX")
+
+
 def emmc_io(name, pad, pins, suffix=""):
     d.create_inout_gpio(name)
     d.set_property(name, {
         "IO_STANDARD": HSIO, "PULL_OPTION": "WEAK_PULLUP",
         "IN_REG": "DDIO_RESYNC", "IN_HI_PIN": f"{pins}_IN_HI{suffix}", "IN_LO_PIN": f"{pins}_IN_LO{suffix}",
-        "IN_CLK_PIN": "clk_200m_cal",
+        "IN_CLK_PIN": "emmc_rx_clk",
         "OUT_REG": "DDIO_RESYNC", "OUT_HI_PIN": f"{pins}_OUT_HI{suffix}", "OUT_LO_PIN": f"{pins}_OUT_LO{suffix}",
         "OE_REG": "REG", "OE_PIN": f"{pins}_OE{suffix}",
         "OUT_CLK_PIN": "clk_200m", "IS_OUTCLK_INVERTED": "1",

@@ -1,7 +1,8 @@
 # An eMMC host of our own, with HS400: plan
 
-Written 2026-12-17. The host is built and simulated through its registers, HS400 with the strobe included
-("What is built" below); it has not been through Efinity and nothing has been on the card. `issues.md` has the card's state, `BRINGUP.md` step 6 the eMMC as it runs now (Efinix's
+Written 2026-12-17. The host is built and simulated through its registers, HS400 with the strobe included, and
+an application image with both hosts builds in Efinity with its timing met ("What is built" and "In the FPGA"
+below). Nothing has been on the card, and the drivers' glue is not written. `issues.md` has the card's state, `BRINGUP.md` step 6 the eMMC as it runs now (Efinix's
 controller, HS200).
 
 "Driver" is taken here as the whole of it: the host controller in the FPGA and the software that drives it.
@@ -132,9 +133,15 @@ model and the testbenches are about half of it.
 | `emmc_adma` | ADMA2 (32 bit addresses): the descriptor table walked, the buffer's words to and from the memory on an AXI4 master of 128 bit beats, bursts to the 4 kB pages' ends, byte strobes |
 | `emmc_sdhci` | SDHCI's registers (3.00), the interrupts, a transfer's blocks by ADMA2 or by the buffer register, the data timeout, the software resets; the vendor registers |
 | `emmc_host` | all of them: the bus, the AXI master port, the pins' records |
+| `emmc_rx_sync` | the pins' input registers (on the tuned clock) brought to the host's clock, on either edge |
+| `emmc_pll_shift` | the receive clock's and the clock pin's phases set in the PLL |
+| `emmc_bus_axi` | the registers on an AXI4-Lite slave in the peripheral clock |
+| `emmc_axi_bridge` | the AXI master port in the memory port's clock (five two-clock FIFOs) |
+| `emmc_host_soc` | the host as `tz100_soc_platform.v` takes it: plain ports, Efinix's pin names |
 | `sim/emmc_model` | the eMMC: commands 0, 1, 2, 3, 9, 7, 8, 6, 13, 16, 23, 17, 18, 21, 24, 25, 12; legacy, high speed, HS200 and HS400 timing, the enhanced strobe; setup and hold of the host's bits checked; errors on request |
 | `sim/emmc_pins_model`, `sim/emmc_link` | the DDIO pins and the parts joined, for the testbenches |
 | `sim/emmc_axi_ram_model` | the system's memory behind the AXI port, its handshakes stalled at random |
+| `sim/emmc_card_pins_model` | the card's pins as they are (one input register pair a pin, the receive clock's multiplexer with a short pulse when it turns) and the eMMC PLL's phase shift |
 
 Tested through the pins against the model: the initialisation at 400 kHz, reads and writes at 25 MHz, 50 MHz
 (high speed) and 200 MHz (HS200) on 1, 4 and 8 lines, the errors (no answer, wrong CRCs, a refused block, no
@@ -146,8 +153,8 @@ the card's clock-to-strobe delay at 0.6, 1.5, 4.4 and 7.3 ns and the strobe's wa
 0.6, 1.25 and 1.9 ns (the lines are valid from 0.4 ns after the strobe's edge to 0.4 ns before the next). With
 the strobe at 0.2 or 2.3 ns the tests fail, as they should.
 
-The whole host through its registers, as an sdhci driver drives one (`emmc_host_tb`, the buffer made two
-blocks small): the registers themselves; the initialisation; reads and writes by ADMA2 at 25, 50 and 200 MHz
+The whole host through its registers, as an sdhci driver drives one (`emmc_host_tb`: `emmc_host_soc` with its
+three clocks, the registers by AXI4-Lite, the card's pins as they are, the buffer made two blocks small): the registers themselves; the initialisation; reads and writes by ADMA2 at 25, 50 and 200 MHz
 on 1, 4 and 8 lines and in HS400 both ways, with tables of pieces, links, data not at a beat's start and across
 pages, more blocks than the buffer holds and a slow memory (the card's clock is held); reads and writes by the
 buffer register; the errors (no answer, a wrong answer CRC, a wrong block CRC, a refused block, no CRC status,
@@ -180,7 +187,8 @@ What came out differently from the plan above:
 - **The buffer has one clock.** The memory port is on `io_ddrMasters_0_clk` and the register bus on
   `io_peripheralClk`, the host on `clk_200m`; the plan had the buffer's RAM as the crossing. The host is one
   clock now (the buffer register needs the buffer on the bus's side as well), and the crossings are at its two
-  ports: a bridge of two-clock FIFOs on the AXI master's five channels, and the register bus's own. Not built.
+  ports: a bridge of two-clock FIFOs on the AXI master's five channels (`emmc_axi_bridge`), and the register
+  bus's own (`emmc_bus_axi`).
 - **What SDHCI has and the host does not**, for the glue to tell the sdhci core (the quirks' names from memory
   of Linux, to be checked):
   - no automatic CMD12 or CMD23 (`SDHCI_QUIRK2_ACMD23_BROKEN`, and not `..._MULTIBLOCK_READ_ACMD12`): the
@@ -190,21 +198,19 @@ What came out differently from the plan above:
   - block sizes that are multiples of 4;
   - no tuning of its own (the execute tuning bit does nothing): the glue's tuning steps the PLL's phase and
     reads the tuning block, as the plan has it, and finds the receive latency after it.
-- **The vendor registers** (0x100: the receive latency, the enhanced strobe, RST_n; 0x104: the receive phase,
-  the strobe's input delay; 0x108: "eMMC"). The phase and the delay are registers only: what steps the PLL and
-  sets the pin's delay is not built.
+- **The vendor registers**: 0x100 the receive latency (3..0), the enhanced strobe (8), RST_n (16, not wired
+  on this card: the control register has it), the pins taken from the other host (24); 0x104 the receive
+  clock's phase (2..0), the lines on its falling edge (3), the pins' registers taken on the host clock's
+  falling edge (4), the clock pin's phase (10..8), a write sets the PLL; 0x108 "eMMC".
 
 Assumed, to be checked on the card or in the documents:
 
-- the clock pin's register a quarter period behind and taking the previous clock's values (a constraint);
 - Efinix's DDIO resync order: out, HI on the pin first; in, HI and LO both changing on the rising edge, LO the
   falling edge before;
-- **two ways into the FPGA for DAT0-7 and CMD**: registers on the strobe for HS400 and registers on the tuned
-  PLL output for everything else (and in HS400 for busy on DAT0, and for the answers without the enhanced
-  strobe). A pin has one input register clock: a clock multiplexer between the two, or an unregistered input
-  beside the DDIO one, is to be found in the Titanium documents. The simulation has both sets of registers;
-- the crossing from the tuned PLL output's registers to the host's clock (not built; the model takes it as
-  given);
+- the PLL's dynamic phase shift as `emmc_pll_shift` drives it (from memory of Efinix's Titanium interfaces
+  guide, which is not at hand);
+- the clock multiplexer's turning: taken as possibly giving a short pulse (the simulation gives one), not as
+  glitch free;
 - two bytes a clock on the bus (which byte on which edge, the two CRC16s a line, the CRC status a clock a bit)
   is from memory of JESD84-B51, in the host and in the model alike: a wrong reading would pass the simulation.
   To be held against the standard, ZipCPU's host or the card.
@@ -212,8 +218,72 @@ Assumed, to be checked on the card or in the documents:
 - the registers are tested by a sequence written from the SDHCI specification and memory of Linux's sdhci.c,
   not by the drivers themselves: what they insist on beyond it shows on the card.
 
-Next (the plan's step 4): the register bus's AXI slave and its crossing, the AXI master's crossing, the two
-ways in for the pins, the PLL's phase and the pin delays, the constraints; an Efinity build with both hosts.
+## In the FPGA (step 4, 2026-12-17)
+
+`tz100_soc_platform.v` has both hosts: Efinix's controller as before (slot 4, PLIC 21) and `emmc_host_soc` on
+slot 6 (0xe9500000) with `userInterruptV`. The card's pins, the eMMC PLL's phase shift and the DDR master port
+M_EMMC_HC are Efinix's after reset and ours when bit 24 of our vendor register 0x100 is set: a driver sets it
+when the other host is at rest. The eMMC's RST_n stays the control register's (slot 5).
+
+**The pins stay as they are for Efinix's controller**, which is also what our parts want: the lines' output
+registers on `clk_200m` inverted and the clock pin's on `clk_200m_shift` inverted put the clock pin a quarter
+period behind the lines with a clock shift of 6 of the PLL's steps (the steps are 15 degrees on this card,
+208 ps: main's `bringup/emmc_timing.py`; 6 is our vendor register 0x104's reset value, Efinix's driver uses
+3).
+
+**One receive clock, by a clock multiplexer.** A pin has one input register clock. The bottom clock
+multiplexer's dynamic multiplexer 0 makes `emmc_rx_clk` of the tuned `clk_200m_cal` (as before) or of the
+strobe on its global clock pin (`emmc_ds`, GPIOB_P_21). Found with Efinity's interface checks:
+
+- the chip takes the strobe pin and PLL_BR1's output 2 on one dynamic multiplexer: this is in `gen_peri.py`;
+- a second one (CMD on its own) does not fit: with both, PLL_BL2's outputs 1 to 3 (`io_tseClk`,
+  `psu_clk_200`) cannot be routed, only its outputs 0 and 4. So CMD and DAT share the clock;
+- the multiplexer has eight clocks to give and they are all taken: `clk_200m_cal` is no clock of the fabric
+  any more, Efinix's controller has `emmc_rx_clk` for it.
+
+The host turns the multiplexer to the strobe only while something comes by it: a read's blocks, a written
+block's CRC status (from the block's start), and with the enhanced strobe a command's answer. Busy and, without
+the enhanced strobe, the answers are read by the tuned clock. What follows for the modes:
+
+- **with the enhanced strobe everything timed comes by the strobe**, and the tuned clock only reads levels
+  (busy): nothing needs tuning, as the plan hoped;
+- **without it** a read's answer comes by the tuned clock and its blocks by the strobe: the multiplexer is
+  turned when the answer is in, and the card must not start the data in the some 20 clocks (100 ns) after the
+  answer's end that it takes. The standard allows a card to (N_AC from 2 clocks); a card that reads NAND does
+  not. If this one's EXT_CSD has no enhanced strobe, this is the first thing to measure.
+
+**The receive phase**: 8 steps of 208 ps reach 1.46 ns of the 5 ns. Bit 3 of 0x104 takes the lines on the
+receive clock's falling edge instead (2.5 ns on), bit 4 takes the pins' registers on the host clock's falling
+edge: with them a sampling point is within 0.52 ns of any place in the period.
+
+**The strobe's delay to the pins' registers**, from Efinity's interface timing report (C4, minimum and
+maximum): the pin to the clock network 0.58 to 1.40 ns, the network to the registers 1.15 to 1.77 ns, less the
+lines' own way in (0.41 to 0.62 ns): the lines are taken 1.3 ns (fast) to 2.55 ns (slow) after the strobe's
+edge, where they are valid from 0.4 to 2.1 ns. The fast corner is inside, the slow corner is not: the lines
+need an input delay of some 0.5 to 0.7 ns (the pins' `INDELAY`, 0 to 63 steps; the step's size is not in the
+documents at hand, and the interface report does not show it). It is 0 now, because a delay moves Efinix's
+controller's tuning window too, whose scan sees only 1.46 ns.
+
+**The build** (`./build.sh peri`, `ips`, `compile` on this branch with main's fix to `make_project.py`; Efinity
+2026.2, Ti135N484 C4, application image): all steps pass, the timing is met on every clock.
+
+| | |
+|---|---|
+| the host of our own (`emmc_host_soc`) | 4900 logic elements, 27 memory blocks (8 the data buffer, 19 the AXI bridge's FIFOs) |
+| Efinix's controller | 7496 logic elements, 15 memory blocks |
+| the whole design | 81973 of 129600 logic elements (63 %), 411 of 960 memory blocks |
+| `clk_200m`, the worst setup slack | 0.37 ns: a line's output enable to its pin's register, half a period (rising to falling edge) through the two hosts' multiplexer; 0.90 ns within the fabric |
+| `emmc_rx_clk` | 2.07 ns |
+| hold, every clock | met |
+
+Not constrained yet: the way from the pins' input registers to `emmc_rx_sync`'s registers (the receive clock
+and `clk_200m` are in asynchronous groups, as Efinix's design has them). It has to be short and known for the
+software's choice of the capture edge (0x104 bit 4) to mean something: a maximum delay there, and the edge for
+each phase from the timing report.
+
+Next: the glue for Linux (the plan's step 5) and the first steps on the card: EXT_CSD's byte 184, the input
+delay's step, and this image started beside Efinix's host. Before that the branch needs main (34 commits, the
+eMMC's 15 degree fix and the build scripts' fixes among them).
 
 ## What is not known
 

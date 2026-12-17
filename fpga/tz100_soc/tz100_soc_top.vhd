@@ -41,7 +41,8 @@ entity tz100_soc_top is
         io_ddrMasters_0_clk                : in  std_logic;
         io_tseClk                          : in  std_logic;
         clk_200m                           : in  std_logic;
-        clk_200m_cal                       : in  std_logic;
+        emmc_rx_clk                        : in  std_logic;
+        emmc_rx_sel                        : out std_logic_vector(1 downto 0);
         clk_200m_shift                     : in  std_logic;
         tse_emmc_fbClk                     : in  std_logic;
         psu_clk_200                        : in  std_logic;
@@ -319,7 +320,8 @@ architecture rtl of tz100_soc_top is
             io_ddrMasters_0_clk                : in  std_logic;
             io_tseClk                          : in  std_logic;
             clk_200m                           : in  std_logic;
-            clk_200m_cal                       : in  std_logic;
+            emmc_rx_clk                        : in  std_logic;
+            emmc_rx_sel                        : out std_logic_vector(1 downto 0);
             clk_200m_shift                     : in  std_logic;
             tse_emmc_fbClk                     : in  std_logic;
             pll_system_locked                  : in  std_logic;
@@ -686,7 +688,8 @@ begin
             io_ddrMasters_0_clk                => io_ddrMasters_0_clk,
             io_tseClk                          => io_tseClk,
             clk_200m                           => clk_200m,
-            clk_200m_cal                       => clk_200m_cal,
+            emmc_rx_clk                        => emmc_rx_clk,
+            emmc_rx_sel                        => emmc_rx_sel,
             clk_200m_shift                     => clk_200m_shift,
             tse_emmc_fbClk                     => tse_emmc_fbClk,
             pll_system_locked                  => pll_system_locked,

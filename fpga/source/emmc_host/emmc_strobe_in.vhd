@@ -21,6 +21,10 @@ library ieee;
 -- let go again, a next block two clocks after the last) leaves the sample to the FIFO, where it is whole.
 --
 -- Nothing here knows of blocks or answers, and the card's clock may be held at any period.
+--
+-- On the card the pins' registers have one clock, which a clock multiplexer makes the strobe only while the
+-- strobe is to be used. enable goes with it, some clocks after the multiplexer has been turned to the strobe
+-- (what the other clock wrote is out of the FIFO by then, and a short pulse of the turning has passed).
 entity emmc_strobe_in is
     generic(
         g_quiet_clocks  : positive := 2;   -- with the FIFO empty, before the pins' registers are read
@@ -28,7 +32,8 @@ entity emmc_strobe_in is
     );
     port(
         clock        : in std_logic;
-        enable       : in boolean;                    -- false: what the strobe brings is thrown away
+        enable       : in boolean;                    -- false: what comes is thrown away and nothing is owed: the
+                                                      -- clock here is then not the strobe
         strobe_clock : in std_logic;
         strobe_pins  : in emmc_strobe_pins_record;    -- in the strobe's clock domain
         samples      : out emmc_samples_record
@@ -82,10 +87,16 @@ begin
             samples_r.valid <= false;
             taken <= not fifo_read_out.is_empty;      -- read is always asked for: a sample comes out when one is there
 
-            if taken then
+            if not enable then
+                -- whatever the other clock writes is taken out and dropped; the strobe's first edge will write
+                -- what the registers held before it
+                drop_next <= true;
+                tail_owed <= false;
+                quiet     <= 0;
+            elsif taken then
                 if drop_next then
                     drop_next <= false;
-                elsif enable then
+                else
                     samples_r <= to_samples(fifo_read_out.data);
                 end if;
                 tail_owed <= true;
@@ -98,9 +109,7 @@ begin
                 if quiet < g_quiet_clocks + g_settle_clocks then
                     quiet <= quiet + 1;
                 else
-                    if enable then
-                        samples_r <= to_samples(held);
-                    end if;
+                    samples_r <= to_samples(held);
                     drop_next <= true;
                     tail_owed <= false;
                 end if;

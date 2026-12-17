@@ -15,6 +15,8 @@ library ieee;
 --     emmc_data_out a block to the card, its CRC status and the busy after it
 --     emmc_data_in  a block from the card
 --     emmc_strobe_in the lines as the card's data strobe clocked them in (HS400), as samples too
+--     emmc_rx_sync  the pins' input registers brought to the host's clock
+--     emmc_pll_shift the receive clock's and the clock pin's phases set in the PLL
 --     emmc_fifo     the data buffer
 --     emmc_adma     the buffer's words to and from the system's memory by ADMA2's descriptors
 --     emmc_sdhci    SDHCI's registers and what they set going
@@ -87,6 +89,19 @@ package emmc_host_pkg is
 
     constant emmc_strobe_pins_init : emmc_strobe_pins_record :=
         (cmd => '1', dat_hi => (others => '1'), dat_lo => (others => '1'));
+
+    -- The card's pins as they are: one DDIO input register pair a pin (resynchronised: _hi the rising edge's,
+    -- _lo the falling edge's before it), all on one receive clock, which a clock multiplexer makes the tuned PLL
+    -- output or the card's data strobe (emmc_settings_record's rx_by_strobe).
+    type emmc_rx_pins_record is record
+        cmd_hi : std_logic;
+        cmd_lo : std_logic;
+        dat_hi : std_logic_vector(7 downto 0);
+        dat_lo : std_logic_vector(7 downto 0);
+    end record;
+
+    constant emmc_rx_pins_init : emmc_rx_pins_record :=
+        (cmd_hi => '1', cmd_lo => '1', dat_hi => (others => '1'), dat_lo => (others => '1'));
 
     ------------------------------------------------------------------------
     -- a command
@@ -170,12 +185,14 @@ package emmc_host_pkg is
         status_error : boolean;                       -- the CRC status was not 010
         no_status    : boolean;                       -- nor came at all
         underrun     : boolean;                       -- a word was not there when its time came
+        strobe_wanted : boolean;                      -- two bytes a clock: the block is going out or its CRC status
+                                                      -- is awaited, which comes by the strobe
         card_is_busy : boolean;                       -- the block is in, the card holds DAT0
     end record;
 
     constant emmc_data_out_out_init : emmc_data_out_out_record :=
         (is_busy => false, data_ready => false, done => false, status_error => false, no_status => false,
-         underrun => false, card_is_busy => false);
+         underrun => false, strobe_wanted => false, card_is_busy => false);
 
     type emmc_dat_pins_record is record
         dat_hi : std_logic_vector(7 downto 0);
@@ -278,12 +295,25 @@ package emmc_host_pkg is
 
     -- what the software has set that is not the bus parts' own: for the samplers, the pins and the PLL
     type emmc_settings_record is record
-        rx_latency   : natural range 0 to max_rx_latency;
-        hs400        : boolean;                         -- blocks and their CRC status by the strobe, two bytes a clock
-        enhanced     : boolean;                         -- with hs400: the answers by the strobe too
-        rst_n        : std_logic;                       -- the eMMC's RST_n pin
-        rx_phase     : std_logic_vector(2 downto 0);    -- the input registers' clock, the PLL's phase step
-        strobe_delay : std_logic_vector(5 downto 0);    -- the strobe pin's input delay
+        rx_latency    : natural range 0 to max_rx_latency;
+        hs400         : boolean;                        -- two bytes a clock
+        enhanced      : boolean;                        -- with hs400: the answers come by the strobe
+        rx_by_strobe  : boolean;                        -- the pins' input registers on the strobe, not the tuned clock
+        rst_n         : std_logic;                      -- the eMMC's RST_n pin
+        owns_pins     : boolean;                        -- this host has the card's pins and the memory port, not
+                                                        -- the other host beside it (false after reset)
+        rx_phase      : std_logic_vector(2 downto 0);   -- the input registers' clock, in the PLL's phase steps
+        clock_shift   : std_logic_vector(2 downto 0);   -- the clock pin's clock, in the PLL's phase steps
+        phase_load    : boolean;                        -- a clock's pulse: the two phases have been written
+        rx_falling    : boolean;                        -- the lines are taken as the receive clock's falling edge found them
+        rx_capture_falling : boolean;                   -- and from the pins' registers on this clock's falling edge
+    end record;
+
+    -- the PLL's dynamic phase shift (Efinix's ports: the steps, the outputs they go to, the load)
+    type emmc_pll_shift_record is record
+        shift     : std_logic_vector(2 downto 0);
+        shift_sel : std_logic_vector(4 downto 0);
+        shift_ena : std_logic;
     end record;
 
     function lines_of(width : emmc_bus_width) return positive;

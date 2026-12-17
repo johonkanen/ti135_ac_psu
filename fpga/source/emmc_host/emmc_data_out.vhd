@@ -76,7 +76,9 @@ begin
     ready <= (state = starting or state = sending) and not have_word and to_fetch > 0;
 
     data_out <= (is_busy => state /= idle, data_ready => ready, done => done, status_error => status_error,
-                 no_status => no_status, underrun => underrun, card_is_busy => state = busy_wait);
+                 no_status => no_status, underrun => underrun,
+                 strobe_wanted => ddr and state /= idle and state /= settling and state /= busy_wait,
+                 card_is_busy => state = busy_wait);
     pins     <= (dat_hi => lines_before, dat_lo => lines, dat_oe => oe);
 
     process(clock)

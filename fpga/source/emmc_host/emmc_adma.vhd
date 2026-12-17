@@ -110,6 +110,11 @@ begin
     begin
         if rising_edge(clock) then
             done <= false;
+            -- the bursts' kind, assigned and not left to the signal's first value (Efinity: "no driver")
+            axi.awsize  <= axi_full_width;
+            axi.awburst <= axi_incr;
+            axi.arsize  <= axi_full_width;
+            axi.arburst <= axi_incr;
             if adma_in.stop and state /= idle then
                 stopping <= true;
             end if;
