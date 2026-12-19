@@ -224,6 +224,12 @@ The change, in main and built, **not installed and not tried on a cold card**:
   either the two images differ at the pins after all, or slot A's journal recovery is a harder first write
   than slot B's remount. Not settled.
 
+**The fix build installed, 2026-12-19:** 4e42c37 in slot A, marked good (start 304), still under the golden FPGA
+image ("application image 24 failed before"). The map with clock shift 4 is `00001111`, point 7 chosen, as the
+model said; `storage_check` and 600 synced writes on both file systems without a fault. This says the change
+does no harm on a card some minutes on; it is not yet a test of the hangs, which were under the application
+image on a cold card. Next: the application image written again (it is marked failed), then cold power-ons.
+
 On the card, in this order: (1) done 2026-12-19, above. Was: a cold power-on with the image that is on it now (49469a8), for the tuning map
 of a hung start; (2) install the build with the change, read the map on a warm start (expected by the model:
 `00001111`, point 7 chosen), run the storage test; (3) cold power-ons with it, counted as before. If the hangs
