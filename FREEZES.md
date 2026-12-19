@@ -203,7 +203,28 @@ The change, in main and built, **not installed and not tried on a cold card**:
   0.42 ns; each step moves 0.2 ns from the one to the other, which is all that 15 degree steps leave.
 - U-Boot's driver is as it was (its own shift of 3 steps where it uses HS200).
 
-On the card, in this order: (1) a cold power-on with the image that is on it now (49469a8), for the tuning map
+**The cold power-on of 2026-12-19** (the card off since 12-15; logs in
+`bringup/measurements/2026-12-19_cold_start`, the first hung starts kept whole by patch 0019):
+
+- Slot A (49469a8) under the application image hung at every try: `BOOT_A_LEFT=0`, slot A marked bad. The card
+  came up on slot B (a6275b0) under the **golden** FPGA image; psud marked application image 24 failed ("the
+  reload came back to the golden image"), so the card stays on the golden image until an application image is
+  written again.
+- The two hung starts kept (`start-000301`, `start-000302`) are alike: the tuning passes with the map
+  `00111111` (a warm card: `00011111`; the failing edge one step, 0.2 ns, lower on the cold card), point 4
+  chosen, the card found as HS200, its partition table and the root's superblock **read**, then "recovery
+  required on readonly filesystem ... write access will be enabled during recovery" at 1.46 s and nothing
+  more: the first **write** never ends, "stuck being busy" at 11.5 and 21.6 s.
+- So the reads work and the write does not: the way out to the card (CMD and DAT, the clock pin's shift), not
+  the sampling point. That is what the hold time model above expects, and it is what patch 0020's
+  `hs200_clk_shift = <4>` changes.
+- Under the golden image minutes later, with the same map `00111111` and point 4, slot B's writes work (root
+  remounted read-write, /data's journal recovered). Hung starts under the application image and good ones
+  under the golden image alternated within those minutes, so warming alone does not explain the difference:
+  either the two images differ at the pins after all, or slot A's journal recovery is a harder first write
+  than slot B's remount. Not settled.
+
+On the card, in this order: (1) done 2026-12-19, above. Was: a cold power-on with the image that is on it now (49469a8), for the tuning map
 of a hung start; (2) install the build with the change, read the map on a warm start (expected by the model:
 `00001111`, point 7 chosen), run the storage test; (3) cold power-ons with it, counted as before. If the hangs
 stay: clock shift 5, then the PLL at 800 MHz with dividers 4 (true 45 degree steps: hold 1.9 ns and the whole
