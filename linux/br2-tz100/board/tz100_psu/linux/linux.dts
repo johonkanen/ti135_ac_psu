@@ -17,7 +17,7 @@
 		serial0 = &uart0;
 		ethernet0 = &tsemac0;
 		spi0 = &spi0;
-		mmc0 = &emmc0;
+		mmc0 = &emmc1;
 	};
 
 	reserved-memory {
@@ -71,4 +71,15 @@
 			linux,default-trigger = "heartbeat";
 		};
 	};
+};
+
+/* The eMMC on the host of our own (emmc1, the driver sdhci-tz100) since the change of hosts (EMMC_HOST_PLAN.md):
+ * Efinix's controller (emmc0) is still in the FPGA image, for U-Boot, which reads the kernel by it and leaves the
+ * pins to it; the driver takes them. linux-emmc-efinix.dts is this tree with Efinix's controller as before. */
+&emmc0 {
+	status = "disabled";
+};
+
+&emmc1 {
+	status = "okay";
 };

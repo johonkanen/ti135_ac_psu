@@ -1,0 +1,660 @@
+From: Jari Honkanen
+Subject: [PATCH] mmc: sdhci-tz100: the card's own eMMC host
+
+The eMMC host of fpga/source/emmc_host (EMMC_HOST_PLAN.md) beside Efinix's controller: SDHCI's registers on the
+SoC's AXI slot 6, so the sdhci core does the protocol. This driver tells the core what the host does not have
+(the automatic CMD23, ADMA2 descriptors that are not of whole words, presets), takes the card's pins from
+Efinix's controller and sets the PLL's phases. HS200 it tunes by reading the tuning block at each of the receive
+clock's points. HS400 it tunes by the card's data strobe: the strobe's edge is found with the host's probe
+clock, and the receive clock is put a quarter period after it; the probe is then kept on the edge while the
+card is read, and a tuning asked of the core when the edge has moved. The receive latency by the host's hold
+test in both.
+
+Written for Linux 7.3 (the kernel of the repository's main branch). The card's slot B runs on it.
+---
+diff -urN a/drivers/mmc/host/Kconfig b/drivers/mmc/host/Kconfig
+--- a/drivers/mmc/host/Kconfig
++++ b/drivers/mmc/host/Kconfig
+@@ -238,6 +238,17 @@
+ 
+ 	  If unsure, say N.
+ 
++config MMC_SDHCI_TZ100
++	tristate "SDHCI support for the Tz100 card's own eMMC host"
++	depends on MMC_SDHCI_PLTFM
++	depends on OF
++	help
++	  The eMMC host in the Tz100 card's FPGA that is not Efinix's
++	  (fpga/source/emmc_host): SDHCI's registers, HS200 and HS400, both
++	  tuned by reading.
++
++	  If unsure, say N.
++
+ config MMC_SDHCI_OF_DWCMSHC
+ 	tristate "SDHCI OF support for the Synopsys DWC MSHC"
+ 	depends on MMC_SDHCI_PLTFM
+diff -urN a/drivers/mmc/host/Makefile b/drivers/mmc/host/Makefile
+--- a/drivers/mmc/host/Makefile
++++ b/drivers/mmc/host/Makefile
+@@ -89,6 +89,7 @@
+ obj-$(CONFIG_MMC_SDHCI_OF_AT91)		+= sdhci-of-at91.o
+ obj-$(CONFIG_MMC_SDHCI_OF_ESDHC)	+= sdhci-of-esdhc.o
+ obj-$(CONFIG_MMC_SDHCI_OF_HLWD)		+= sdhci-of-hlwd.o
++obj-$(CONFIG_MMC_SDHCI_TZ100)		+= sdhci-tz100.o
+ obj-$(CONFIG_MMC_SDHCI_OF_DWCMSHC)	+= sdhci-of-dwcmshc.o
+ obj-$(CONFIG_MMC_SDHCI_OF_K1)		+= sdhci-of-k1.o
+ obj-$(CONFIG_MMC_SDHCI_OF_SPARX5)	+= sdhci-of-sparx5.o
+diff -urN a/drivers/mmc/host/sdhci-tz100.c b/drivers/mmc/host/sdhci-tz100.c
+--- a/drivers/mmc/host/sdhci-tz100.c
++++ b/drivers/mmc/host/sdhci-tz100.c
+@@ -0,0 +1,610 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * The Tz100 card's own eMMC host (fpga/source/emmc_host): SDHCI's registers, with what the host does not have
++ * told to the sdhci core, and its vendor registers: the pins taken from Efinix's controller beside it, the
++ * PLL's phases, the receive latency, the card's data strobe as the receive clock finds it.
++ *
++ * The host takes everything the card sends with one receive clock, a PLL output whose phase is set here, in
++ * HS400 too (two bytes a clock, from the two edges of the pins' registers): the card's data strobe is not a
++ * clock in it.
++ *
++ * HS200 is tuned by reading: the receive clock goes through its sixteen points (eight PLL steps, and the
++ * registers' rising or falling edge as the one that takes a clock's first half), the tuning block is read at
++ * each, and the point farthest from any that did not read is taken. Then the receive latency is found with the
++ * host's hold test: the largest that still reads the block right.
++ *
++ * HS400 is tuned by the strobe: it is what the card gives for this. The strobe's pin has input registers on a
++ * clock of their own, the probe: a PLL output like the receive clock, with its own phase. The host counts how
++ * the probe's edges find the strobe; while the card sends, the strobe runs, so the counts tell which half of
++ * the strobe the probe's edge is in, and at the strobe's own edge they are about even. The probe is stepped
++ * until the strobe's edge is found, and the lines are right from that edge on for half a period: their middle,
++ * a quarter period after the strobe's rising edge, is where the receive clock takes a clock's first half. The
++ * clock pin's phase is chosen with it, within what the device tree allows, so that the edge and the middle are
++ * within the PLL's reach. A block read at the point and the hold test for the latency follow as in HS200; if
++ * the strobe's edge is not found, HS400 too is tuned by reading (the EXT_CSD as the block).
++ *
++ * After that the probe is kept on the strobe's edge, a step at a time, by the counts of whatever the card is
++ * read for: the receive clock is not touched by it. The strobe moves with the card's temperature and the lines
++ * with it; when the probe has had to follow by tz100,track-steps, a tuning is asked of the core, which does it
++ * before the next request. (It does one after a CRC error too.)
++ */
++#include <linux/bitfield.h>
++#include <linux/delay.h>
++#include <linux/mmc/card.h>
++#include <linux/mmc/host.h>
++#include <linux/mmc/mmc.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/slab.h>
++#include <linux/workqueue.h>
++
++#include "sdhci-pltfm.h"
++
++#define TZ100_VENDOR		0x100
++#define  TZ100_LATENCY		GENMASK(3, 0)
++#define  TZ100_HOLD_TEST	BIT(12)
++#define  TZ100_OWN_PINS		BIT(24)
++#define TZ100_PHASE		0x104
++#define  TZ100_RX_STEPS		GENMASK(2, 0)
++#define  TZ100_RX_FALLING	BIT(3)
++#define  TZ100_CAPTURE_FALLING	BIT(4)
++#define  TZ100_CLOCK_SHIFT	GENMASK(10, 8)
++#define TZ100_ID		0x108
++#define  TZ100_ID_VALUE		0x654d4d43	/* "eMMC" */
++#define TZ100_STROBE		0x10c		/* the strobe's pin high at its probe clock's edges: counts */
++#define  TZ100_STROBE_RISING	GENMASK(15, 0)
++#define  TZ100_STROBE_FALLING	GENMASK(31, 16)
++#define TZ100_PROBE		0x110		/* the probe clock's phase, PLL steps */
++#define TZ100_WINDOW		0x114		/* the strobe over its last 4096 clocks */
++#define  TZ100_WINDOW_HIGH	GENMASK(12, 0)	/* in how many the probe's rising edge found it high */
++#define  TZ100_WINDOW_NUMBER	GENMASK(23, 16)
++#define TZ100_WINDOW_CLOCKS	4096
++
++#define TZ100_POINTS		16
++#define TZ100_LATENCIES		16
++#define TZ100_STEPS		24		/* the PLL's steps in a period of 200 MHz: 15 degrees each */
++
++struct tz100_host {
++	u32 clock_shift;	/* the clock pin behind the lines, PLL steps: as it is now */
++	u32 default_shift;	/* the device tree's, for all but HS400 */
++	u32 shift_range[2];	/* what HS400's tuning may set it to */
++	u32 point;		/* the receive clock's point, 0..15: bit 3 the registers' falling edge */
++	u32 latency;
++	u32 capture_falling;	/* a bit a point: the pins' registers taken on the host clock's falling edge */
++	struct mmc_card *card;	/* in a tuning of HS400: whose EXT_CSD is read */
++	struct sdhci_host *host;
++	struct delayed_work track;
++	bool tracking;		/* HS400 is tuned by the strobe and the probe is on its edge */
++	bool probe_rises;	/* which edge of the strobe: past its rising edge the probe's edges find it high */
++	int probe;		/* the probe's phase */
++	int probe_high, probe_low;	/* the last phases at which it found the strobe high, and low: the edge is
++					 * between them */
++	int edge2_tuned;	/* their sum at the tuning: the edge in half steps */
++	u32 track_steps;	/* how far the edge is followed before a tuning is asked for (0: no following) */
++	u32 window_last;	/* the window's number when the probe was last stepped */
++};
++
++static struct tz100_host *tz100_priv(struct sdhci_host *host)
++{
++	return sdhci_pltfm_priv(sdhci_priv(host));
++}
++
++static void tz100_set_point(struct sdhci_host *host, u32 point)
++{
++	struct tz100_host *tz = tz100_priv(host);
++	u32 phase = FIELD_PREP(TZ100_CLOCK_SHIFT, tz->clock_shift) |
++		    FIELD_PREP(TZ100_RX_STEPS, point & 7);
++
++	if (point & 8)
++		phase |= TZ100_RX_FALLING;
++	if (tz->capture_falling & BIT(point))
++		phase |= TZ100_CAPTURE_FALLING;
++	sdhci_writel(host, phase, TZ100_PHASE);
++	/* the host sets the PLL's two outputs one after the other: some 60 of its clocks */
++	usleep_range(10, 20);
++}
++
++/*
++ * Where in the card's clock period a point takes the lines, in the PLL's steps: the receive clock's steps less
++ * the clock pin's, and half a period on when the registers' falling edge is the one.
++ */
++static int tz100_point_step(struct tz100_host *tz, int point)
++{
++	return ((point & 7) - (int)tz->clock_shift + ((point & 8) ? TZ100_STEPS / 2 : 0) + TZ100_STEPS) % TZ100_STEPS;
++}
++
++static void tz100_update_vendor(struct sdhci_host *host, u32 mask, u32 value)
++{
++	u32 vendor = sdhci_readl(host, TZ100_VENDOR);
++
++	sdhci_writel(host, (vendor & ~mask) | value, TZ100_VENDOR);
++}
++
++static void tz100_set_latency(struct sdhci_host *host, u32 latency)
++{
++	tz100_update_vendor(host, TZ100_LATENCY, FIELD_PREP(TZ100_LATENCY, latency));
++}
++
++/*
++ * A block at the phase and latency set: the tuning block (a failed one leaves the card sending), or in HS400,
++ * where the card has no tuning block, its EXT_CSD.
++ */
++static bool tz100_block_reads(struct sdhci_host *host, u32 opcode)
++{
++	struct tz100_host *tz = tz100_priv(host);
++	u8 *ext_csd;
++
++	if (tz->card) {
++		if (mmc_get_ext_csd(tz->card, &ext_csd)) {
++			/*
++			 * The card may have taken the command and be sending the block, which the host has given up:
++			 * it must be done before the next command (a block is 1.4 us at 200 MHz).
++			 */
++			usleep_range(200, 400);
++			return false;
++		}
++		kfree(ext_csd);
++		return true;
++	}
++	if (!mmc_send_tuning(host->mmc, opcode, NULL))
++		return true;
++	mmc_send_abort_tuning(host->mmc, opcode);
++	return false;
++}
++
++/* the receive latency at the point set: with the card's clock held at random only the true one reads right */
++static int tz100_find_latency(struct sdhci_host *host, u32 opcode)
++{
++	struct tz100_host *tz = tz100_priv(host);
++	int latency;
++
++	tz100_update_vendor(host, TZ100_HOLD_TEST, TZ100_HOLD_TEST);
++	for (latency = TZ100_LATENCIES - 1; latency >= 0; latency--) {
++		tz100_set_latency(host, latency);
++		if (tz100_block_reads(host, opcode))
++			break;
++	}
++	tz100_update_vendor(host, TZ100_HOLD_TEST, 0);
++	if (latency < 0) {
++		tz100_set_latency(host, tz->latency);
++		return -EIO;
++	}
++	tz->latency = latency;
++	return 0;
++}
++
++static int tz100_tune(struct sdhci_host *host, u32 opcode)
++{
++	struct tz100_host *tz = tz100_priv(host);
++	struct device *dev = mmc_dev(host->mmc);
++	bool reads[TZ100_POINTS];
++	int point, other, distance, nearest, best = -1, best_nearest = -1;
++	int latency;
++	u32 before, strobe;
++	char map[TZ100_POINTS + 1], strobe_map[TZ100_POINTS + 1];
++
++	for (point = 0; point < TZ100_POINTS; point++) {
++		tz100_set_point(host, point);
++		before = sdhci_readl(host, TZ100_STROBE);
++		reads[point] = tz100_block_reads(host, opcode);
++		map[point] = reads[point] ? '1' : '0';
++		/*
++		 * The strobe (HS400) runs with a block's clocks, 274 of them for the EXT_CSD: the point's edge is in
++		 * the strobe's high half when it found it high at most of them, in its low half when at few.
++		 */
++		strobe = (FIELD_GET(TZ100_STROBE_RISING, sdhci_readl(host, TZ100_STROBE)) -
++			  FIELD_GET(TZ100_STROBE_RISING, before)) & 0x3ff;
++		strobe_map[point] = !tz->card ? '-' : strobe > 205 ? 'H' : strobe < 69 ? 'L' : 'x';
++	}
++	map[TZ100_POINTS] = 0;
++	strobe_map[TZ100_POINTS] = 0;
++
++	/*
++	 * The point that reads and is farthest, around the period, from any point that does not. The points are
++	 * not all of the period (the PLL's steps reach a third of it, twice), so the points that read need not
++	 * be one run: between two of them may be steps no point reaches.
++	 */
++	for (point = 0; point < TZ100_POINTS; point++) {
++		if (!reads[point])
++			continue;
++		nearest = TZ100_STEPS;
++		for (other = 0; other < TZ100_POINTS; other++) {
++			if (reads[other])
++				continue;
++			distance = abs(tz100_point_step(tz, point) - tz100_point_step(tz, other));
++			distance = min(distance, TZ100_STEPS - distance);
++			nearest = min(nearest, distance);
++		}
++		if (nearest > best_nearest) {
++			best = point;
++			best_nearest = nearest;
++		}
++	}
++	if (best < 0) {
++		dev_err(dev, "tuning: no receive point reads the block (%s)\n", map);
++		tz100_set_point(host, tz->point);
++		return -EIO;
++	}
++	tz->point = best;
++	tz100_set_point(host, tz->point);
++
++	if (tz100_find_latency(host, opcode)) {
++		dev_err(dev, "tuning: no receive latency reads the block at point %u (%s)\n", tz->point, map);
++		return -EIO;
++	}
++	latency = tz->latency;
++	if (tz->card)
++		dev_info(dev, "HS400 tuning: points %s, strobe %s, point %u (%d steps from one that fails), latency %d\n",
++			 map, strobe_map, tz->point, best_nearest, latency);
++	else
++		dev_info(dev, "tuning: points %s, point %u (%d steps from one that fails), latency %d\n",
++			 map, tz->point, best_nearest, latency);
++	return 0;
++}
++
++static int tz100_execute_tuning(struct sdhci_host *host, u32 opcode)
++{
++	struct tz100_host *tz = tz100_priv(host);
++
++	/* out of HS400: the strobe does not run */
++	tz->tracking = false;
++	cancel_delayed_work_sync(&tz->track);
++	tz->clock_shift = tz->default_shift;
++	return tz100_tune(host, opcode);
++}
++
++/*
++ * The strobe at a probe phase: of the probe's edges in a block read, the part that found the strobe's pin high,
++ * in 1/256 (rising edges; the falling ones are counted too, half a period on, and are the rising ones' rest).
++ * Negative when the strobe did not run: the card did not send the block.
++ */
++static int tz100_strobe_high(struct sdhci_host *host, u32 probe)
++{
++	u32 before, after, rising, falling;
++	int tries;
++
++	sdhci_writel(host, probe, TZ100_PROBE);
++	usleep_range(10, 20);
++	/* a command the card did not take is given again: an edge found beside a step not got is half a step off */
++	for (tries = 0; tries < 3; tries++) {
++		before = sdhci_readl(host, TZ100_STROBE);
++		tz100_block_reads(host, MMC_SEND_EXT_CSD);
++		after = sdhci_readl(host, TZ100_STROBE);
++		rising = (FIELD_GET(TZ100_STROBE_RISING, after) - FIELD_GET(TZ100_STROBE_RISING, before)) & 0xffff;
++		falling = (FIELD_GET(TZ100_STROBE_FALLING, after) - FIELD_GET(TZ100_STROBE_FALLING, before)) & 0xffff;
++		/* the EXT_CSD is a block of 274 clocks */
++		if (rising + falling >= 200 && rising + falling <= 350)
++			return rising * 256 / (rising + falling);
++	}
++	return -1;
++}
++
++/*
++ * HS400's point by the strobe. In steps of the PLL, counted from the clock pin's edge to the probe's (the
++ * probe's phase less the clock shift), the strobe's level is looked at over the shifts allowed and the probe's
++ * eight phases; where it changes is an edge of it, between two steps. The receive clock, by the same count
++ * (its phase less the clock shift), takes a clock's first half a quarter period after the strobe's rising
++ * edge. Returns 0 with the shift, the point and the probe set, or an error when no edge is in reach.
++ */
++static int tz100_tune_by_strobe(struct sdhci_host *host)
++{
++	struct tz100_host *tz = tz100_priv(host);
++	struct device *dev = mmc_dev(host->mmc);
++	int high[15], count[15];	/* by the step, -7 .. 7 */
++	int shift, probe, step, value, edge2 = INT_MIN, middle2, best2 = INT_MAX, distance2;
++	int best_shift = -1, best_point = -1, point;
++	bool rises = false;
++	char map[16];
++
++	memset(high, 0, sizeof(high));
++	memset(count, 0, sizeof(count));
++	for (shift = tz->shift_range[0]; shift <= tz->shift_range[1]; shift++) {
++		tz->clock_shift = shift;
++		tz100_set_point(host, tz->point);
++		for (probe = 0; probe < 8; probe++) {
++			value = tz100_strobe_high(host, probe);
++			if (value < 0)
++				continue;
++			high[probe - shift + 7] += value;
++			count[probe - shift + 7]++;
++		}
++	}
++	for (step = 0; step < 15; step++) {
++		if (count[step])
++			high[step] /= count[step];
++		map[step] = !count[step] ? '-' : high[step] > 192 ? 'H' : high[step] < 64 ? 'L' : 'x';
++	}
++	map[15] = 0;
++
++	/*
++	 * The edge, in half steps: between two steps looked at that differ, next to each other or with one between
++	 * them that was not got (a read the card did not answer); nearer the one whose level is less sure.
++	 */
++	for (step = 0; step < 14 && edge2 == INT_MIN; step++) {
++		int next = step + 1;
++
++		if (!count[step])
++			continue;
++		if (!count[next] && next < 14)
++			next++;
++		if (!count[next] || (high[step] < 128) == (high[next] < 128))
++			continue;
++		rises = high[next] >= 128;
++		edge2 = step + next - 14;
++		if (next == step + 1) {
++			if (abs(high[step] - 128) < 64 && abs(high[next] - 128) >= 64)
++				edge2 -= 1;
++			else if (abs(high[next] - 128) < 64 && abs(high[step] - 128) >= 64)
++				edge2 += 1;
++		}
++	}
++	if (edge2 == INT_MIN) {
++		dev_warn(dev, "HS400 tuning: no edge of the strobe in reach (%s, steps -7 to 7)\n", map);
++		return -ENOENT;
++	}
++	/* a clock's first half is taken a quarter period after the strobe's rising edge */
++	middle2 = edge2 + (rises ? 0 : TZ100_STEPS) + TZ100_STEPS / 2;
++
++	/*
++	 * The clock shift and the point nearest that middle, with the strobe's edge in the probe's reach too and,
++	 * if it can be, room for the probe on both sides of it. Of two as good, the clock shift nearer the device
++	 * tree's.
++	 */
++	for (shift = tz->shift_range[0]; shift <= tz->shift_range[1]; shift++) {
++		int probe2 = edge2 + 2 * shift;		/* the probe's phase at the edge, in half steps */
++		int room = min(probe2, 14 - probe2);
++
++		if (probe2 < 0 || probe2 > 14)
++			continue;
++		tz->clock_shift = shift;
++		for (point = 0; point < TZ100_POINTS; point++) {
++			distance2 = abs(2 * tz100_point_step(tz, point) - middle2) % (2 * TZ100_STEPS);
++			distance2 = min(distance2, 2 * TZ100_STEPS - distance2);
++			/* a step of the receive clock off the middle is worth two of room for the probe */
++			distance2 = 2 * distance2 + (room >= 4 ? 0 : 4 - room);
++			if (distance2 < best2 ||
++			    (distance2 == best2 && abs(shift - (int)tz->default_shift) <
++						   abs(best_shift - (int)tz->default_shift))) {
++				best2 = distance2;
++				best_shift = shift;
++				best_point = point;
++			}
++		}
++	}
++	if (best_shift < 0) {
++		dev_warn(dev, "HS400 tuning: the strobe's edge (%s) is not in the probe's reach at any clock shift allowed\n", map);
++		return -ENOENT;
++	}
++	tz->clock_shift = best_shift;
++	tz->point = best_point;
++	tz100_set_point(host, tz->point);
++	/* the probe to the step before the edge */
++	tz->probe = (edge2 + 2 * best_shift) / 2;
++	tz->edge2_tuned = edge2 + 2 * best_shift;
++	/* (past a rising edge the strobe is high) */
++	tz->probe_high = rises ? (tz->edge2_tuned + 1) / 2 : tz->edge2_tuned / 2;
++	tz->probe_low = rises ? tz->edge2_tuned / 2 : (tz->edge2_tuned + 1) / 2;
++	tz->probe_rises = rises;
++	sdhci_writel(host, tz->probe, TZ100_PROBE);
++	dev_info(dev, "HS400 tuning: the strobe %s (steps -7 to 7), its %s edge at %d.%d: clock shift %d, point %u (step %d), the probe at %d\n",
++		 map, rises ? "rising" : "falling", edge2 / 2, edge2 & 1 ? 5 : 0, best_shift, tz->point,
++		 tz100_point_step(tz, tz->point), tz->probe);
++	return 0;
++}
++
++/* the strobe's last window, read whole (it is another clock's) */
++static u32 tz100_window(struct sdhci_host *host)
++{
++	u32 window, again;
++	int tries = 8;
++
++	window = sdhci_readl(host, TZ100_WINDOW);
++	while (tries-- && (again = sdhci_readl(host, TZ100_WINDOW)) != window)
++		window = again;
++	return window;
++}
++
++/*
++ * The probe kept on the strobe's edge, while HS400 runs: by the strobe's last window (4096 of its clocks, of
++ * whatever the card was read for), a step towards the edge when nearly all of the probe's rising edges found
++ * the strobe on one side of it. So the probe goes to and fro over the edge, which is between the last phase
++ * that found the strobe high and the last that found it low. The receive clock is not touched. When that edge
++ * is the steps set from where the tuning found it, the lines have moved as far: the core is asked for a tuning.
++ */
++static void tz100_track(struct work_struct *work)
++{
++	struct tz100_host *tz = container_of(to_delayed_work(work), struct tz100_host, track);
++	struct sdhci_host *host = tz->host;
++	struct device *dev = mmc_dev(host->mmc);
++	u32 window, high;
++	int step = 0, moved2;
++
++	if (!tz->tracking)
++		return;
++	window = tz100_window(host);
++	/* a window begun after the probe's last step: not the one that was the last then, nor the one under way */
++	if (((FIELD_GET(TZ100_WINDOW_NUMBER, window) - tz->window_last) & 0xff) >= 2) {
++		high = FIELD_GET(TZ100_WINDOW_HIGH, window);
++		if (high > TZ100_WINDOW_CLOCKS * 9 / 10) {
++			tz->probe_high = tz->probe;
++			step = tz->probe_rises ? -1 : 1;
++		} else if (high < TZ100_WINDOW_CLOCKS / 10) {
++			tz->probe_low = tz->probe;
++			step = tz->probe_rises ? 1 : -1;
++		} else {
++			/* at the edge itself */
++			tz->probe_high = tz->probe_low = tz->probe;
++		}
++	}
++	moved2 = tz->probe_high + tz->probe_low - tz->edge2_tuned;
++	if (abs(moved2) >= 2 * (int)tz->track_steps) {
++		dev_info(dev, "the strobe's edge has moved %d.%d steps %s since the tuning: tuning anew\n",
++			 abs(moved2) / 2, abs(moved2) & 1 ? 5 : 0, moved2 < 0 ? "earlier" : "later");
++		tz->tracking = false;
++		mmc_retune_needed(host->mmc);
++	} else if (step && (tz->probe + step < 0 || tz->probe + step > 7)) {
++		dev_warn(dev, "the strobe's edge has left the probe's reach: tuning anew\n");
++		tz->tracking = false;
++		mmc_retune_needed(host->mmc);
++	} else if (step) {
++		tz->probe += step;
++		sdhci_writel(host, tz->probe, TZ100_PROBE);
++		usleep_range(100, 200);
++		tz->window_last = FIELD_GET(TZ100_WINDOW_NUMBER, tz100_window(host));
++	}
++	if (tz->tracking)
++		schedule_delayed_work(&tz->track, HZ);
++}
++
++/* in HS400, at its clock: the core asks for this after the switch, and again whenever it tunes anew */
++static int tz100_execute_hs400_tuning(struct mmc_host *mmc, struct mmc_card *card)
++{
++	struct sdhci_host *host = mmc_priv(mmc);
++	struct tz100_host *tz = tz100_priv(host);
++	int ret;
++
++	tz->tracking = false;
++	cancel_delayed_work_sync(&tz->track);
++	tz->card = card;
++	ret = tz100_tune_by_strobe(host);
++	if (!ret) {
++		ret = tz100_find_latency(host, MMC_SEND_EXT_CSD);
++		if (ret)
++			dev_warn(mmc_dev(mmc), "HS400 tuning: no receive latency reads at the strobe's point\n");
++		else
++			dev_info(mmc_dev(mmc), "HS400 tuning: latency %u\n", tz->latency);
++	}
++	if (!ret && tz->track_steps) {
++		tz->window_last = FIELD_GET(TZ100_WINDOW_NUMBER, tz100_window(host));
++		tz->tracking = true;
++		schedule_delayed_work(&tz->track, HZ);
++	}
++	if (ret) {
++		/* by reading, at the device tree's clock shift */
++		tz->clock_shift = tz->default_shift;
++		ret = tz100_tune(host, MMC_SEND_EXT_CSD);
++	}
++	tz->card = NULL;
++	return ret;
++}
++
++static const struct sdhci_ops tz100_ops = {
++	.set_clock = sdhci_set_clock,
++	.set_bus_width = sdhci_set_bus_width,
++	.reset = sdhci_reset,
++	.set_uhs_signaling = sdhci_set_uhs_signaling,
++	.platform_execute_tuning = tz100_execute_tuning,
++};
++
++/*
++ * What the host does not have: the automatic CMD23 (the core sends CMD23 itself), ADMA2 descriptors that are not
++ * of whole 32 bit words (those requests go by the buffer register), the preset values.
++ */
++static const struct sdhci_pltfm_data tz100_pdata = {
++	.ops = &tz100_ops,
++	.quirks = SDHCI_QUIRK_32BIT_ADMA_SIZE,
++	.quirks2 = SDHCI_QUIRK2_ACMD23_BROKEN | SDHCI_QUIRK2_PRESET_VALUE_BROKEN,
++};
++
++static int tz100_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct sdhci_host *host;
++	struct tz100_host *tz;
++	int ret;
++
++	host = sdhci_pltfm_init(pdev, &tz100_pdata, sizeof(*tz));
++	if (IS_ERR(host))
++		return PTR_ERR(host);
++	tz = tz100_priv(host);
++
++	if (sdhci_readl(host, TZ100_ID) != TZ100_ID_VALUE)
++		return dev_err_probe(dev, -ENODEV, "no eMMC host of ours at these registers\n");
++
++	/* a quarter period of the clock pin behind the lines; the receive clock for the modes without a tuning */
++	tz->clock_shift = 6;
++	tz->point = 11;
++	tz->latency = 4;
++	device_property_read_u32(dev, "tz100,clock-shift", &tz->clock_shift);
++	tz->default_shift = tz->clock_shift;
++	tz->shift_range[0] = tz->shift_range[1] = tz->clock_shift;
++	device_property_read_u32_array(dev, "tz100,hs400-clock-shifts", tz->shift_range, 2);
++	device_property_read_u32(dev, "tz100,rx-point", &tz->point);
++	device_property_read_u32(dev, "tz100,rx-latency", &tz->latency);
++	device_property_read_u32(dev, "tz100,capture-falling", &tz->capture_falling);
++	if (tz->clock_shift > 7 || tz->point >= TZ100_POINTS || tz->latency >= TZ100_LATENCIES ||
++	    tz->shift_range[0] > tz->shift_range[1] || tz->shift_range[1] > 7)
++		return dev_err_probe(dev, -EINVAL, "a phase or latency out of range in the device tree\n");
++
++	ret = mmc_of_parse(host->mmc);
++	if (ret)
++		return ret;
++	sdhci_get_of_property(pdev);
++	/* the answers come by the receive clock like the rest: the card's strobe is not asked for them */
++	host->mmc->caps2 &= ~MMC_CAP2_HS400_ES;
++
++	/*
++	 * The card's pins, the PLL's phases and the memory port are Efinix's controller's until taken. Its driver
++	 * must not be bound (the device tree has one of the two hosts), and its controller is at rest after
++	 * U-Boot's last transfer.
++	 */
++	tz100_update_vendor(host, TZ100_OWN_PINS | TZ100_HOLD_TEST | TZ100_LATENCY,
++			    TZ100_OWN_PINS | FIELD_PREP(TZ100_LATENCY, tz->latency));
++	tz100_set_point(host, tz->point);
++
++	host->mmc_host_ops.execute_hs400_tuning = tz100_execute_hs400_tuning;
++	tz->host = host;
++	INIT_DELAYED_WORK(&tz->track, tz100_track);
++	tz->track_steps = 2;
++	device_property_read_u32(dev, "tz100,track-steps", &tz->track_steps);
++
++	ret = sdhci_add_host(host);
++	if (ret)
++		tz100_update_vendor(host, TZ100_OWN_PINS, 0);
++	return ret;
++}
++
++static void tz100_remove(struct platform_device *pdev)
++{
++	struct sdhci_host *host = platform_get_drvdata(pdev);
++	struct tz100_host *tz = tz100_priv(host);
++
++	tz->tracking = false;
++	cancel_delayed_work_sync(&tz->track);
++	sdhci_pltfm_remove(pdev);
++	tz100_update_vendor(host, TZ100_OWN_PINS, 0);
++}
++
++/*
++ * A restart: the pins back to Efinix's controller, which the boot loader reads the eMMC with (the FPGA does
++ * the same at the system's reset; this is for a restart that does not reset it).
++ */
++static void tz100_shutdown(struct platform_device *pdev)
++{
++	struct sdhci_host *host = platform_get_drvdata(pdev);
++
++	tz100_update_vendor(host, TZ100_OWN_PINS, 0);
++}
++
++static const struct of_device_id tz100_of_match[] = {
++	{ .compatible = "tz100,emmc-host" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, tz100_of_match);
++
++static struct platform_driver tz100_driver = {
++	.driver = {
++		.name = "sdhci-tz100",
++		.probe_type = PROBE_PREFER_ASYNCHRONOUS,
++		.of_match_table = tz100_of_match,
++		.pm = &sdhci_pltfm_pmops,
++	},
++	.probe = tz100_probe,
++	.remove = tz100_remove,
++	.shutdown = tz100_shutdown,
++};
++module_platform_driver(tz100_driver);
++
++MODULE_DESCRIPTION("SDHCI driver of the Tz100 card's own eMMC host");
++MODULE_LICENSE("GPL");

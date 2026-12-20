@@ -351,7 +351,8 @@
 			no-sdio;
 			broken-cd;
 			cap-mmc-highspeed;
-			/* HS200 at most: the card has no data strobe connection for HS400 */
+			/* HS200 at most: this controller has no HS400 (emmc1 below has, by its tuned clock; the card's
+			 * data strobe, on the FPGA's ball B2, is only looked at there) */
 			mmc-hs200-1_8v;
 			/* HS200 tuning: the first good window (the card's bring-up: Efinix's default needs the
 			 * adjustment register to flag each point, which it never does on this card) */
@@ -369,6 +370,40 @@
 			/* as br2-efinix's emmc.json for the same hard SoC */
 			dma-coherent;
 			status = "okay";
+		};
+
+		/* The eMMC host of our own (fpga/source/emmc_host, EMMC_HOST_PLAN.md) beside Efinix's: SDHCI's
+		 * registers on the SoC's AXI slot 6, the same eMMC behind the same pins, which its driver
+		 * (sdhci-tz100) takes from Efinix's controller. One of emmc0 and emmc1 is "okay", never both:
+		 * here emmc0 (U-Boot's tree is this); linux.dts turns them round, Linux being on emmc1. */
+		emmc1: mmc@e9500000 {
+			compatible = "tz100,emmc-host";
+			reg = <0xe9500000 0x1000>;
+			interrupt-parent = <&plic>;
+			interrupts = <22>;
+			bus-width = <8>;
+			max-frequency = <200000000>;
+			non-removable;
+			no-sd;
+			no-sdio;
+			cap-mmc-highspeed;
+			mmc-hs200-1_8v;
+			mmc-hs400-1_8v;
+			/* the clock pin behind the lines, in the PLL's steps of 15 degrees: a quarter period */
+			tz100,clock-shift = <6>;
+			/* HS400's tuning may set the clock pin anywhere in this range, to have the strobe's edge
+			 * within the probe's reach and the lines' middle within the receive clock's */
+			tz100,hs400-clock-shifts = <4 7>;
+			/* the strobe's edge followed this many PLL steps (208 ps each) before HS400 is tuned anew */
+			tz100,track-steps = <2>;
+			/* for the modes without a tuning: the receive clock's point (0..15: 8 and up the period's
+			 * second half) and the receive latency. From the simulation: to be found on the card. */
+			tz100,rx-point = <11>;
+			tz100,rx-latency = <4>;
+			/* a bit a point: the pins' registers taken on the host clock's falling edge. From the
+			 * build's timing report, when the way from the pins' registers is constrained. */
+			tz100,capture-falling = <0>;
+			status = "disabled";
 		};
 	};
 };
