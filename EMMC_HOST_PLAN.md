@@ -178,6 +178,10 @@ the plan's "U-Boot and the golden image in the flash, together".
   read), reads the kernel's 9 MB in 37 ms by ADMA2 (Efinix's driver: 13 MB/s, 0.7 s), gives the pins back, and
   Linux in slot B takes them: `the strobe HHHHLLLLLLL----, its falling edge at -3.5: clock shift 5, point 15`,
   HS400. psud serves 5.4 s after the reset (7.6 s when all was Efinix's controller's).
+- U-Boot's tuning made Linux's driver's (the point farthest around the period from one that does not read;
+  it took the middle of the longest run of points before): boot code crc32 05df05ec, tried as the one before
+  with Linux's slot A the one to start, confirmed by psud, then three starts into slot B (408 to 410), no
+  error, psud serving 5.4 s after the reset. It is what slot B of the boot code has now.
 - Kept: the boot code slot B had before (crc32 fd3b590d), as it was read from the flash, in the card's
   `/data/keep/boot_b.before_own_uboot.bin`, and made an update file again
   (`linux/output/keep/boot_update.before_own_uboot.bin` of the checkout that built this, not in git).
