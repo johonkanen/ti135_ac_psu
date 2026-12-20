@@ -4,7 +4,8 @@ Subject: [PATCH] mmc: tz100_sdhci: the card's own eMMC host
 The eMMC host of fpga/source/emmc_host (EMMC_HOST_PLAN.md) beside Efinix's controller: SDHCI's registers, so
 U-Boot's sdhci core does the protocol and moves the data by ADMA2 (Efinix's driver moves it a word at a time).
 This driver takes the card's pins from Efinix's controller and gives them back before the operating system
-starts, sets the PLL's phases and tunes HS200 as Linux's sdhci-tz100 does.
+starts, sets the PLL's phases and tunes HS200 as Linux's sdhci-tz100 does (the receive point farthest around
+the period from one that does not read, then the receive latency by the host's hold test).
 
 In mmc.c an eMMC's block length is taken from its CSD again: Efinix's change there (patch 0102) sets it for an SD
 card only and leaves an eMMC's 0, which its own driver gets by with; this host sent the card a block length of
@@ -62,18 +63,18 @@ diff -urN a/drivers/mmc/mmc.c b/drivers/mmc/mmc.c
  #if CONFIG_IS_ENABLED(MMC_WRITE)
  
 diff -urN a/drivers/mmc/tz100_sdhci.c b/drivers/mmc/tz100_sdhci.c
---- a/drivers/mmc/tz100_sdhci.c	1970-01-01 02:00:00.000000000 +0200
+--- a/drivers/mmc/tz100_sdhci.c
 +++ b/drivers/mmc/tz100_sdhci.c
-@@ -0,0 +1,209 @@
+@@ -0,0 +1,230 @@
 +// SPDX-License-Identifier: GPL-2.0+
 +/*
 + * The Tz100 card's own eMMC host (fpga/source/emmc_host in the card's repository): SDHCI's registers, and its
 + * vendor registers: the pins taken from Efinix's controller beside it, the PLL's phases, the receive latency.
 + *
-+ * Up to HS200. Its tuning steps the receive clock through its sixteen points (eight PLL steps of the period's
-+ * first half and eight of its second), takes the middle of the longest run that reads the tuning block, and
-+ * then finds the receive latency with the host's hold test: the largest that still reads the block right.
-+ * HS400 is left to Linux.
++ * Up to HS200. Its tuning is Linux's driver's (sdhci-tz100): the receive clock goes through its sixteen points
++ * (eight PLL steps, and the registers' rising or falling edge), the tuning block is read at each, and the point
++ * farthest around the period from any that did not read is taken; then the receive latency is found with the
++ * host's hold test: the largest that still reads the block right. HS400 is left to Linux.
 + */
 +
 +#include <dm.h>
@@ -82,6 +83,7 @@ diff -urN a/drivers/mmc/tz100_sdhci.c b/drivers/mmc/tz100_sdhci.c
 +#include <linux/bitfield.h>
 +#include <linux/bitops.h>
 +#include <linux/delay.h>
++#include <linux/kernel.h>
 +
 +#define TZ100_VENDOR		0x100
 +#define  TZ100_LATENCY		GENMASK(3, 0)
@@ -97,6 +99,7 @@ diff -urN a/drivers/mmc/tz100_sdhci.c b/drivers/mmc/tz100_sdhci.c
 +
 +#define TZ100_POINTS		16
 +#define TZ100_LATENCIES		16
++#define TZ100_STEPS		24		/* the PLL's steps in a period of 200 MHz: 15 degrees each */
 +#define TZ100_BASE_CLOCK	200000000
 +
 +struct tz100_sdhci_plat {
@@ -127,6 +130,15 @@ diff -urN a/drivers/mmc/tz100_sdhci.c b/drivers/mmc/tz100_sdhci.c
 +	udelay(20);
 +}
 +
++/*
++ * Where in the card's clock period a point takes the lines, in the PLL's steps: the receive clock's steps less
++ * the clock pin's, and half a period on when the registers' falling edge is the one.
++ */
++static int tz100_point_step(struct tz100_sdhci_priv *priv, int point)
++{
++	return ((point & 7) - (int)priv->clock_shift + ((point & 8) ? TZ100_STEPS / 2 : 0) + TZ100_STEPS) % TZ100_STEPS;
++}
++
 +static void tz100_update_vendor(struct sdhci_host *host, u32 mask, u32 value)
 +{
 +	u32 vendor = sdhci_readl(host, TZ100_VENDOR);
@@ -140,7 +152,7 @@ diff -urN a/drivers/mmc/tz100_sdhci.c b/drivers/mmc/tz100_sdhci.c
 +	struct sdhci_host *host = dev_get_priv(mmc->dev);
 +	struct tz100_sdhci_priv *priv = container_of(host, struct tz100_sdhci_priv, host);
 +	bool reads[TZ100_POINTS];
-+	int point, start, length, best_start = 0, best_length = 0;
++	int point, other, distance, nearest, best = -1, best_nearest = -1;
 +	int latency;
 +
 +	for (point = 0; point < TZ100_POINTS; point++) {
@@ -148,24 +160,33 @@ diff -urN a/drivers/mmc/tz100_sdhci.c b/drivers/mmc/tz100_sdhci.c
 +		reads[point] = !mmc_send_tuning(mmc, opcode);
 +	}
 +
-+	/* the longest run of points that read, the last point next to the first */
-+	for (start = 0; start < TZ100_POINTS; start++) {
-+		if (!reads[start] || reads[(start + TZ100_POINTS - 1) % TZ100_POINTS])
++	/*
++	 * The point that reads and is farthest, around the period, from any point that does not. The points are
++	 * not all of the period (the PLL's steps reach a third of it, twice), so the points that read need not
++	 * be one run: between two of them may be steps no point reaches.
++	 */
++	for (point = 0; point < TZ100_POINTS; point++) {
++		if (!reads[point])
 +			continue;
-+		for (length = 1; length < TZ100_POINTS && reads[(start + length) % TZ100_POINTS]; length++)
-+			;
-+		if (length > best_length) {
-+			best_start = start;
-+			best_length = length;
++		nearest = TZ100_STEPS;
++		for (other = 0; other < TZ100_POINTS; other++) {
++			if (reads[other])
++				continue;
++			distance = abs(tz100_point_step(priv, point) - tz100_point_step(priv, other));
++			distance = min(distance, TZ100_STEPS - distance);
++			nearest = min(nearest, distance);
++		}
++		if (nearest > best_nearest) {
++			best = point;
++			best_nearest = nearest;
 +		}
 +	}
-+	if (!best_length && reads[0])
-+		best_length = TZ100_POINTS;		/* every point reads */
-+	if (!best_length) {
++	if (best < 0) {
 +		printf("%s: tuning: no receive point reads the tuning block\n", host->name);
++		tz100_set_point(host, priv->point);
 +		return -EIO;
 +	}
-+	priv->point = (best_start + best_length / 2) % TZ100_POINTS;
++	priv->point = best;
 +	tz100_set_point(host, priv->point);
 +
 +	/* the latency: with the card's clock held at random only the true one and one less read right */
@@ -183,7 +204,8 @@ diff -urN a/drivers/mmc/tz100_sdhci.c b/drivers/mmc/tz100_sdhci.c
 +		return -EIO;
 +	}
 +	priv->latency = latency;
-+	debug("%s: tuning: point %u of %d that read, latency %d\n", host->name, priv->point, best_length, latency);
++	debug("%s: tuning: point %u (%d steps from one that fails), latency %d\n", host->name, priv->point,
++	      best_nearest, latency);
 +	return 0;
 +}
 +#endif
