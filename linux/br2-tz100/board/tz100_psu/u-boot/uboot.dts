@@ -14,7 +14,7 @@
 		serial0 = &uart0;
 		ethernet0 = &tsemac0;
 		spi0 = &spi0;
-		mmc0 = &emmc0;
+		mmc0 = &emmc1;
 	};
 
 	/* reset through the watchdog */
@@ -58,3 +58,15 @@
 	efinix,sampling-window = "left_half";   /* as Linux: the card's bring-up */
 };
 
+/* The eMMC on the host of our own (emmc1, the driver tz100_sdhci, up to HS200: HS400 is Linux's) since the
+ * change of hosts (EMMC_HOST_PLAN.md). This U-Boot is the boot code's second slot's, which the application
+ * image starts: an application image has our host. The golden image starts the first slot's U-Boot, which
+ * is Efinix's controller's and stays so: uboot-emmc-efinix.dts is this tree as it was. */
+&emmc0 {
+	status = "disabled";
+};
+
+&emmc1 {
+	/delete-property/ mmc-hs400-1_8v;
+	status = "okay";
+};
