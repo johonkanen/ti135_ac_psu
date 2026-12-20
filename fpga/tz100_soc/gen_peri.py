@@ -100,12 +100,15 @@ assert (float(pll_clocks["CLKOUT2_FREQ"]), float(pll_clocks["CLKOUT3_FREQ"])) ==
 # ---- stage C clocks: PLL_BR1 from the peripheral clock (200 MHz, core reference and feedback), as Efinix's
 # unified design makes its eMMC clocks ----
 #   0 clk_200m        200 MHz  eMMC host base clock (and the feedback), the eMMC outputs
-#   2 clk_200m_cal    200 MHz  dynamic phase: the eMMC host's read sampling clock, tuned at run time; the host
+#   2 clk_200m_cal    200 MHz  dynamic phase: the eMMC hosts' read sampling clock, tuned at run time; the host
 #                              selects its tuning output one-hot, SHIFT_SEL 5'h4 = output 2
 #   3 clk_200m_shift  200 MHz  dynamic phase: the eMMC clock pin. The drivers shift it through the host's phase
 #                              register (output 3 is their EFX_EMMC_BASE_CLK_SHIFT_PORT, set to shift 3 in
 #                              HS200), which gives the card its setup and hold on CMD and DAT. As
 #                              efinix_soc_board's emmc_base_clk_shift.
+#   4 clk_200m_probe  200 MHz  dynamic phase: the clock of the eMMC's data strobe's input registers only (our
+#                              host): kept on the strobe's edge, it tells where the lines' middle is, without
+#                              the lines' own receive clock being moved (SHIFT_SEL 5'h10)
 EMMC_PLL = "emmc_pll"
 d.create_block(EMMC_PLL, "PLL")
 d.assign_resource(EMMC_PLL, "PLL_BR1", "PLL")
@@ -115,16 +118,19 @@ d.set_property(EMMC_PLL, {
     "CLKOUT0_EN": "1", "CLKOUT0_PIN": "clk_200m",
     "CLKOUT2_EN": "1", "CLKOUT2_PIN": "clk_200m_cal", "CLKOUT2_DYNPHASE_EN": "1",
     "CLKOUT3_EN": "1", "CLKOUT3_PIN": "clk_200m_shift", "CLKOUT3_DYNPHASE_EN": "1",
+    "CLKOUT4_EN": "1", "CLKOUT4_PIN": "clk_200m_probe", "CLKOUT4_DYNPHASE_EN": "1",
     "PHASE_SHIFT_PIN": "pll_SHIFT", "PHASE_SHIFT_SEL_PIN": "pll_SHIFT_SEL", "PHASE_SHIFT_ENA_PIN": "pll_SHIFT_ENA",
 }, block_type="PLL")
 # Dividers from auto_calc_pll_clock: post-divided clock 2400 MHz, output dividers 12, as efinix_soc_board's design,
 # whose HS200 tuning passes at phases 3..7 on the card (an attempt with dividers of 4 left the card unanswering).
 d.auto_calc_pll_clock(EMMC_PLL, {"CLKOUT0_FREQ": "200", "CLKOUT2_FREQ": "200", "CLKOUT3_FREQ": "200",
-                                 "CLKOUT2_DYNPHASE_EN": True, "CLKOUT3_DYNPHASE_EN": True})
-d.set_property(EMMC_PLL, {"CLKOUT2_DYNPHASE_EN": "1", "CLKOUT3_DYNPHASE_EN": "1"}, block_type="PLL")
+                                 "CLKOUT4_FREQ": "200", "CLKOUT2_DYNPHASE_EN": True, "CLKOUT3_DYNPHASE_EN": True,
+                                 "CLKOUT4_DYNPHASE_EN": True})
+d.set_property(EMMC_PLL, {"CLKOUT2_DYNPHASE_EN": "1", "CLKOUT3_DYNPHASE_EN": "1", "CLKOUT4_DYNPHASE_EN": "1"},
+               block_type="PLL")
 pll_clocks = d.calc_pll_clock(EMMC_PLL)
 print(EMMC_PLL, pll_clocks)
-assert [float(pll_clocks[f"CLKOUT{i}_FREQ"]) for i in (0, 2, 3)] == [200, 200, 200], pll_clocks
+assert [float(pll_clocks[f"CLKOUT{i}_FREQ"]) for i in (0, 2, 3, 4)] == [200, 200, 200, 200], pll_clocks
 
 # ---- stage B: RGMII to the RTL8211FDI (1.8 V pads, bank 4B) ----
 # As the Ti60 card: DDIO resync registers; transmit on io_tseClk with TXC from a DDIO pin; receive on the PHY's
@@ -199,6 +205,18 @@ for i, pad in enumerate(["GPIOB_N_22", "GPIOB_N_24", "GPIOB_P_24", "GPIOB_P_22",
                          "GPIOB_P_23", "GPIOB_N_23", "GPIOB_N_21", "GPIOB_P_18"]):
     emmc_io(f"emmc_dat{i}", pad, "emmc_dat", suffix=f"[{i}]")
 output("emmc_rstn", "GPIOB_P_28", HSIO)
+# The eMMC's data strobe (HS400; ball B2, 47 k pull-down on the card): input registers as the lines', on the same
+# receive clock. It clocks nothing: our host counts how the receive clock's edges find it (vendor register
+# 0x10C), which tells where the strobe's edges are and so where the lines are right. As a clock for the lines'
+# registers it was tried and given up (EMMC_HOST_PLAN.md): from its pin the clock multiplexer never left it,
+# and through the fabric it came more than a period late.
+d.create_input_gpio("emmc_ds")
+d.set_property("emmc_ds", {
+    "IO_STANDARD": HSIO, "PULL_OPTION": "WEAK_PULLDOWN",
+    "IN_REG": "DDIO_RESYNC", "IN_HI_PIN": "emmc_ds_IN_HI", "IN_LO_PIN": "emmc_ds_IN_LO",
+    "IN_CLK_PIN": "clk_200m_probe",
+})
+d.assign_resource("emmc_ds", "GPIOB_P_21")
 
 # ---- the PSU logic's pins (fpga/psu/psu_core.vhd) ----
 # By the card's net names, which are the power board's J11 signals (J3 pin n = J11 pin n). The function behind

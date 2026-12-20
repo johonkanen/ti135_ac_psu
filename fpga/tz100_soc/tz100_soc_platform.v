@@ -37,8 +37,11 @@ module tz100_soc_platform (
     input           io_ddrMasters_0_clk,
     input           io_tseClk,
     input           clk_200m,
-    input           clk_200m_cal,
     input           clk_200m_shift,
+    input           clk_200m_cal,
+    input           clk_200m_probe,       // the eMMC's data strobe's input registers' clock (our host)
+    input           emmc_ds_IN_HI,        // the eMMC's data strobe: input registers as the lines'
+    input           emmc_ds_IN_LO,
     input           tse_emmc_fbClk,
     input           pll_system_locked,
     input           pll_peripheral_locked,
@@ -352,6 +355,7 @@ localparam SLB       = 0;
 localparam TSE       = 2;
 localparam S_EMMC_HC = 4;
 localparam S_REG_SYS = 5;
+localparam S_EMMC_OWN = 6;  // the eMMC host of our own (fpga/source/emmc_host), 0xe9500000
 // DDR master interconnect ports
 localparam AXIM_DEV  = 5;
 localparam MTSE      = 0;
@@ -499,7 +503,7 @@ gAXIS_1to8_switch u_AXIS_1to8_switch (
 genvar u;
 generate
     for (u = 0; u < AXIS_DEV; u = u + 1) begin : g_unused_slot
-        if (u != SLB && u != TSE && u != S_EMMC_HC && u != S_REG_SYS) begin
+        if (u != SLB && u != TSE && u != S_EMMC_HC && u != S_REG_SYS && u != S_EMMC_OWN) begin
             assign gAXIS_m_awready[u]         = 1'b0;
             assign gAXIS_m_wready[u]          = 1'b0;
             assign gAXIS_m_bvalid[u]          = 1'b0;
@@ -977,10 +981,47 @@ emmc_system_reg u_emmc_system_reg (
 );
 
 assign emmc_rstn   = ~emmc_dev_rst;
-assign emmc_dat_OE = {8{emmc_dat_oe_w}};
 
 always @(posedge clk_200m)
     emmc_rst_sync <= io_peripheralReset | emmc_ip_rst | ~emmc_pll_locked;
+
+// Efinix's host's pins, PLL phase and memory port: to the card and the interconnect while it has them (below)
+wire efx_emmc_clk_HI, efx_emmc_clk_LO, efx_emmc_cmd_OUT_HI, efx_emmc_cmd_OUT_LO, efx_emmc_cmd_OE;
+wire [7:0] efx_emmc_dat_OUT_HI, efx_emmc_dat_OUT_LO;
+wire [2:0] efx_pll_SHIFT;
+wire [4:0] efx_pll_SHIFT_SEL;
+wire efx_pll_SHIFT_ENA;
+wire efx_m_awvalid;
+wire [31:0] efx_m_awaddr;
+wire [7:0] efx_m_awlen;
+wire [1:0] efx_m_awburst;
+wire [2:0] efx_m_awsize;
+wire [3:0] efx_m_awcache;
+wire [1:0] efx_m_awlock;
+wire [2:0] efx_m_awprot;
+wire [127:0] efx_m_wdata;
+wire [15:0] efx_m_wstrb;
+wire efx_m_wlast;
+wire efx_m_wvalid;
+wire efx_m_bready;
+wire efx_m_arvalid;
+wire [31:0] efx_m_araddr;
+wire [7:0] efx_m_arlen;
+wire [2:0] efx_m_arsize;
+wire [1:0] efx_m_arburst;
+wire [2:0] efx_m_arprot;
+wire [1:0] efx_m_arlock;
+wire [3:0] efx_m_arcache;
+wire efx_m_rready;
+wire efx_m_awready;
+wire efx_m_wready;
+wire [1:0] efx_m_bresp;
+wire efx_m_bvalid;
+wire efx_m_arready;
+wire efx_m_rvalid;
+wire [127:0] efx_m_rdata;
+wire efx_m_rlast;
+wire [1:0] efx_m_rresp;
 
 emmc_host_controller #(
     .ADMA_DATA_WIDTH ( ADMA_DATA_WIDTH ),
@@ -988,22 +1029,22 @@ emmc_host_controller #(
 ) u_emmc_host_controller (
     .emmc_base_clk     ( clk_200m ),
     .emmc_base_clk_cal ( clk_200m_cal ),
-    .pll_SHIFT         ( pll_SHIFT ),
-    .pll_SHIFT_SEL     ( pll_SHIFT_SEL ),
-    .pll_SHIFT_ENA     ( pll_SHIFT_ENA ),
+    .pll_SHIFT         ( efx_pll_SHIFT ),
+    .pll_SHIFT_SEL     ( efx_pll_SHIFT_SEL ),
+    .pll_SHIFT_ENA     ( efx_pll_SHIFT_ENA ),
     .emmc_rst          ( emmc_rst_sync ),
     .emmc_int          ( emmc_int ),
-    .emmc_clk_HI       ( emmc_clk_HI ),
-    .emmc_clk_LO       ( emmc_clk_LO ),
+    .emmc_clk_HI       ( efx_emmc_clk_HI ),
+    .emmc_clk_LO       ( efx_emmc_clk_LO ),
     .emmc_cmd_IN_HI    ( emmc_cmd_IN_HI ),
     .emmc_cmd_IN_LO    ( emmc_cmd_IN_LO ),
-    .emmc_cmd_OUT_HI   ( emmc_cmd_OUT_HI ),
-    .emmc_cmd_OUT_LO   ( emmc_cmd_OUT_LO ),
-    .emmc_cmd_OE       ( emmc_cmd_OE ),
+    .emmc_cmd_OUT_HI   ( efx_emmc_cmd_OUT_HI ),
+    .emmc_cmd_OUT_LO   ( efx_emmc_cmd_OUT_LO ),
+    .emmc_cmd_OE       ( efx_emmc_cmd_OE ),
     .emmc_dat_IN_HI    ( emmc_dat_IN_HI ),
     .emmc_dat_IN_LO    ( emmc_dat_IN_LO ),
-    .emmc_dat_OUT_HI   ( emmc_dat_OUT_HI ),
-    .emmc_dat_OUT_LO   ( emmc_dat_OUT_LO ),
+    .emmc_dat_OUT_HI   ( efx_emmc_dat_OUT_HI ),
+    .emmc_dat_OUT_LO   ( efx_emmc_dat_OUT_LO ),
     .emmc_dat_OE       ( emmc_dat_oe_w ),
     .s_axi_aclk        ( io_peripheralClk ),
     .s_axi_awaddr      ( gAXIS_m_awaddr[S_EMMC_HC*32 +: 10] ),
@@ -1025,41 +1066,188 @@ emmc_host_controller #(
     .s_axi_rlast       ( gAXIS_m_rlast[S_EMMC_HC] ),
     .s_axi_rready      ( gAXIS_m_rready[S_EMMC_HC] ),
     .m_axi_clk         ( io_ddrMasters_0_clk ),
-    .m_axi_awvalid     ( gAXIM_s_awvalid[M_EMMC_HC] ),
-    .m_axi_awaddr      ( gAXIM_s_awaddr[M_EMMC_HC*32 +: 32] ),
-    .m_axi_awlen       ( gAXIM_s_awlen[M_EMMC_HC*8 +: 8] ),
-    .m_axi_awready     ( gAXIM_s_awready[M_EMMC_HC] ),
-    .m_axi_awburst     ( gAXIM_s_awburst[M_EMMC_HC*2 +: 2] ),
-    .m_axi_awsize      ( gAXIM_s_awsize[M_EMMC_HC*3 +: 3] ),
-    .m_axi_awcache     ( gAXIM_s_awcache[M_EMMC_HC*4 +: 4] ),
-    .m_axi_awlock      ( gAXIM_s_awlock[M_EMMC_HC*2 +: 2] ),
-    .m_axi_awprot      ( gAXIM_s_awprot[M_EMMC_HC*4 +: 3] ),
-    .m_axi_wdata       ( gAXIM_s_wdata[M_EMMC_HC*128 +: 128] ),
-    .m_axi_wstrb       ( gAXIM_s_wstrb[M_EMMC_HC*16 +: 16] ),
-    .m_axi_wlast       ( gAXIM_s_wlast[M_EMMC_HC] ),
-    .m_axi_wvalid      ( gAXIM_s_wvalid[M_EMMC_HC] ),
-    .m_axi_wready      ( gAXIM_s_wready[M_EMMC_HC] ),
-    .m_axi_bresp       ( gAXIM_s_bresp[M_EMMC_HC*2 +: 2] ),
-    .m_axi_bvalid      ( gAXIM_s_bvalid[M_EMMC_HC] ),
-    .m_axi_bready      ( gAXIM_s_bready[M_EMMC_HC] ),
-    .m_axi_arvalid     ( gAXIM_s_arvalid[M_EMMC_HC] ),
-    .m_axi_araddr      ( gAXIM_s_araddr[M_EMMC_HC*32 +: 32] ),
-    .m_axi_arlen       ( gAXIM_s_arlen[M_EMMC_HC*8 +: 8] ),
-    .m_axi_arsize      ( gAXIM_s_arsize[M_EMMC_HC*3 +: 3] ),
-    .m_axi_arburst     ( gAXIM_s_arburst[M_EMMC_HC*2 +: 2] ),
-    .m_axi_arprot      ( gAXIM_s_arprot[M_EMMC_HC*4 +: 3] ),
-    .m_axi_arlock      ( gAXIM_s_arlock[M_EMMC_HC*2 +: 2] ),
-    .m_axi_arcache     ( gAXIM_s_arcache[M_EMMC_HC*4 +: 4] ),
-    .m_axi_arready     ( gAXIM_s_arready[M_EMMC_HC] ),
-    .m_axi_rvalid      ( gAXIM_s_rvalid[M_EMMC_HC] ),
-    .m_axi_rdata       ( gAXIM_s_rdata[M_EMMC_HC*128 +: 128] ),
-    .m_axi_rlast       ( gAXIM_s_rlast[M_EMMC_HC] ),
-    .m_axi_rresp       ( gAXIM_s_rresp[M_EMMC_HC*2 +: 2] ),
-    .m_axi_rready      ( gAXIM_s_rready[M_EMMC_HC] )
+    .m_axi_awvalid     ( efx_m_awvalid ),
+    .m_axi_awaddr      ( efx_m_awaddr ),
+    .m_axi_awlen       ( efx_m_awlen ),
+    .m_axi_awready     ( efx_m_awready ),
+    .m_axi_awburst     ( efx_m_awburst ),
+    .m_axi_awsize      ( efx_m_awsize ),
+    .m_axi_awcache     ( efx_m_awcache ),
+    .m_axi_awlock      ( efx_m_awlock ),
+    .m_axi_awprot      ( efx_m_awprot ),
+    .m_axi_wdata       ( efx_m_wdata ),
+    .m_axi_wstrb       ( efx_m_wstrb ),
+    .m_axi_wlast       ( efx_m_wlast ),
+    .m_axi_wvalid      ( efx_m_wvalid ),
+    .m_axi_wready      ( efx_m_wready ),
+    .m_axi_bresp       ( efx_m_bresp ),
+    .m_axi_bvalid      ( efx_m_bvalid ),
+    .m_axi_bready      ( efx_m_bready ),
+    .m_axi_arvalid     ( efx_m_arvalid ),
+    .m_axi_araddr      ( efx_m_araddr ),
+    .m_axi_arlen       ( efx_m_arlen ),
+    .m_axi_arsize      ( efx_m_arsize ),
+    .m_axi_arburst     ( efx_m_arburst ),
+    .m_axi_arprot      ( efx_m_arprot ),
+    .m_axi_arlock      ( efx_m_arlock ),
+    .m_axi_arcache     ( efx_m_arcache ),
+    .m_axi_arready     ( efx_m_arready ),
+    .m_axi_rvalid      ( efx_m_rvalid ),
+    .m_axi_rdata       ( efx_m_rdata ),
+    .m_axi_rlast       ( efx_m_rlast ),
+    .m_axi_rresp       ( efx_m_rresp ),
+    .m_axi_rready      ( efx_m_rready )
 );
 // the master interconnect takes address, length and data only; the other fields of its inputs are unused
 assign gAXIM_s_awprot[M_EMMC_HC*4 + 3] = 1'b0;
 assign gAXIM_s_arprot[M_EMMC_HC*4 + 3] = 1'b0;
+
+// ---------------------------------------------------------------------------------------------- the eMMC host of our own
+// fpga/source/emmc_host (EMMC_HOST_PLAN.md): SDHCI's registers on slot 6, beside Efinix's controller. The card's
+// pins, the eMMC PLL's phase shift and the DDR master port M_EMMC_HC are Efinix's after reset and ours when our
+// host's vendor register says so (own_pins); a driver takes them when the other host is at rest.
+wire        own_pins;
+wire        own_int;
+wire        own_clk_HI, own_clk_LO, own_cmd_OUT_HI, own_cmd_OUT_LO, own_cmd_OE;
+wire [7:0]  own_dat_OUT_HI, own_dat_OUT_LO, own_dat_OE;
+wire [2:0]  own_pll_SHIFT;
+wire [4:0]  own_pll_SHIFT_SEL;
+wire        own_pll_SHIFT_ENA;
+wire        own_m_awvalid, own_m_awready, own_m_wvalid, own_m_wready, own_m_wlast, own_m_bvalid, own_m_bready;
+wire        own_m_arvalid, own_m_arready, own_m_rvalid, own_m_rready, own_m_rlast;
+wire [31:0] own_m_awaddr, own_m_araddr;
+wire [7:0]  own_m_awlen, own_m_arlen;
+wire [2:0]  own_m_awsize, own_m_arsize;
+wire [1:0]  own_m_awburst, own_m_arburst, own_m_bresp, own_m_rresp;
+wire [127:0] own_m_wdata, own_m_rdata;
+wire [15:0] own_m_wstrb;
+
+emmc_host_soc u_emmc_host_own (
+    .clock           ( clk_200m ),
+    .reset           ( io_peripheralReset ),   // the pins back to Efinix's controller at every reset of the system
+    .s_axi_aclk      ( io_peripheralClk ),
+    .s_axi_awaddr    ( gAXIS_m_awaddr[S_EMMC_OWN*32 +: 10] ),
+    .s_axi_awvalid   ( gAXIS_m_awvalid[S_EMMC_OWN] ),
+    .s_axi_awready   ( gAXIS_m_awready[S_EMMC_OWN] ),
+    .s_axi_wdata     ( gAXIS_m_wdata[S_EMMC_OWN*32 +: 32] ),
+    .s_axi_wstrb     ( gAXIS_m_wstrb[S_EMMC_OWN*4 +: 4] ),
+    .s_axi_wvalid    ( gAXIS_m_wvalid[S_EMMC_OWN] ),
+    .s_axi_wready    ( gAXIS_m_wready[S_EMMC_OWN] ),
+    .s_axi_bresp     ( gAXIS_m_bresp[S_EMMC_OWN*2 +: 2] ),
+    .s_axi_bvalid    ( gAXIS_m_bvalid[S_EMMC_OWN] ),
+    .s_axi_bready    ( gAXIS_m_bready[S_EMMC_OWN] ),
+    .s_axi_araddr    ( gAXIS_m_araddr[S_EMMC_OWN*32 +: 10] ),
+    .s_axi_arvalid   ( gAXIS_m_arvalid[S_EMMC_OWN] ),
+    .s_axi_arready   ( gAXIS_m_arready[S_EMMC_OWN] ),
+    .s_axi_rdata     ( gAXIS_m_rdata[S_EMMC_OWN*32 +: 32] ),
+    .s_axi_rresp     ( gAXIS_m_rresp[S_EMMC_OWN*2 +: 2] ),
+    .s_axi_rvalid    ( gAXIS_m_rvalid[S_EMMC_OWN] ),
+    .s_axi_rlast     ( gAXIS_m_rlast[S_EMMC_OWN] ),
+    .s_axi_rready    ( gAXIS_m_rready[S_EMMC_OWN] ),
+    .interrupt       ( own_int ),
+    .owns_pins       ( own_pins ),
+    .m_axi_clk       ( io_ddrMasters_0_clk ),
+    .m_axi_awvalid   ( own_m_awvalid ),
+    .m_axi_awready   ( own_m_awready ),
+    .m_axi_awaddr    ( own_m_awaddr ),
+    .m_axi_awlen     ( own_m_awlen ),
+    .m_axi_awsize    ( own_m_awsize ),
+    .m_axi_awburst   ( own_m_awburst ),
+    .m_axi_wvalid    ( own_m_wvalid ),
+    .m_axi_wready    ( own_m_wready ),
+    .m_axi_wdata     ( own_m_wdata ),
+    .m_axi_wstrb     ( own_m_wstrb ),
+    .m_axi_wlast     ( own_m_wlast ),
+    .m_axi_bvalid    ( own_m_bvalid ),
+    .m_axi_bready    ( own_m_bready ),
+    .m_axi_bresp     ( own_m_bresp ),
+    .m_axi_arvalid   ( own_m_arvalid ),
+    .m_axi_arready   ( own_m_arready ),
+    .m_axi_araddr    ( own_m_araddr ),
+    .m_axi_arlen     ( own_m_arlen ),
+    .m_axi_arsize    ( own_m_arsize ),
+    .m_axi_arburst   ( own_m_arburst ),
+    .m_axi_rvalid    ( own_m_rvalid ),
+    .m_axi_rready    ( own_m_rready ),
+    .m_axi_rdata     ( own_m_rdata ),
+    .m_axi_rresp     ( own_m_rresp ),
+    .m_axi_rlast     ( own_m_rlast ),
+    .emmc_rstn       ( ),                    // the eMMC's reset stays the control register's (slot 5)
+    .emmc_clk_HI     ( own_clk_HI ),
+    .emmc_clk_LO     ( own_clk_LO ),
+    .emmc_cmd_OUT_HI ( own_cmd_OUT_HI ),
+    .emmc_cmd_OUT_LO ( own_cmd_OUT_LO ),
+    .emmc_cmd_OE     ( own_cmd_OE ),
+    .emmc_cmd_IN_HI  ( emmc_cmd_IN_HI ),
+    .emmc_cmd_IN_LO  ( emmc_cmd_IN_LO ),
+    .emmc_dat_OUT_HI ( own_dat_OUT_HI ),
+    .emmc_dat_OUT_LO ( own_dat_OUT_LO ),
+    .emmc_dat_OE     ( own_dat_OE ),
+    .emmc_dat_IN_HI  ( emmc_dat_IN_HI ),
+    .emmc_dat_IN_LO  ( emmc_dat_IN_LO ),
+    .rx_clock        ( clk_200m_cal ),
+    .probe_clock     ( clk_200m_probe ),
+    .emmc_ds_IN_HI   ( emmc_ds_IN_HI ),
+    .emmc_ds_IN_LO   ( emmc_ds_IN_LO ),
+    .pll_SHIFT       ( own_pll_SHIFT ),
+    .pll_SHIFT_SEL   ( own_pll_SHIFT_SEL ),
+    .pll_SHIFT_ENA   ( own_pll_SHIFT_ENA )
+);
+
+// the pins, the PLL's phase shift and the receive clock's select: of the host that has them
+assign emmc_clk_HI     = own_pins ? own_clk_HI     : efx_emmc_clk_HI;
+assign emmc_clk_LO     = own_pins ? own_clk_LO     : efx_emmc_clk_LO;
+assign emmc_cmd_OUT_HI = own_pins ? own_cmd_OUT_HI : efx_emmc_cmd_OUT_HI;
+assign emmc_cmd_OUT_LO = own_pins ? own_cmd_OUT_LO : efx_emmc_cmd_OUT_LO;
+assign emmc_cmd_OE     = own_pins ? own_cmd_OE     : efx_emmc_cmd_OE;
+assign emmc_dat_OUT_HI = own_pins ? own_dat_OUT_HI : efx_emmc_dat_OUT_HI;
+assign emmc_dat_OUT_LO = own_pins ? own_dat_OUT_LO : efx_emmc_dat_OUT_LO;
+assign emmc_dat_OE     = own_pins ? own_dat_OE     : {8{emmc_dat_oe_w}};
+assign pll_SHIFT       = own_pins ? own_pll_SHIFT     : efx_pll_SHIFT;
+assign pll_SHIFT_SEL   = own_pins ? own_pll_SHIFT_SEL : efx_pll_SHIFT_SEL;
+assign pll_SHIFT_ENA   = own_pins ? own_pll_SHIFT_ENA : efx_pll_SHIFT_ENA;
+
+// the memory port: the bursts of the host that has it; the other sees nothing answer
+assign gAXIM_s_awvalid[M_EMMC_HC]          = own_pins ? own_m_awvalid : efx_m_awvalid;
+assign gAXIM_s_awaddr[M_EMMC_HC*32 +: 32]  = own_pins ? own_m_awaddr  : efx_m_awaddr;
+assign gAXIM_s_awlen[M_EMMC_HC*8 +: 8]     = own_pins ? own_m_awlen   : efx_m_awlen;
+assign gAXIM_s_awburst[M_EMMC_HC*2 +: 2]   = own_pins ? own_m_awburst : efx_m_awburst;
+assign gAXIM_s_awsize[M_EMMC_HC*3 +: 3]    = own_pins ? own_m_awsize  : efx_m_awsize;
+assign gAXIM_s_awcache[M_EMMC_HC*4 +: 4]   = own_pins ? 4'h0 : efx_m_awcache;
+assign gAXIM_s_awlock[M_EMMC_HC*2 +: 2]    = own_pins ? 2'b00 : efx_m_awlock;
+assign gAXIM_s_awprot[M_EMMC_HC*4 +: 3]    = own_pins ? 3'b000 : efx_m_awprot;
+assign gAXIM_s_wdata[M_EMMC_HC*128 +: 128] = own_pins ? own_m_wdata   : efx_m_wdata;
+assign gAXIM_s_wstrb[M_EMMC_HC*16 +: 16]   = own_pins ? own_m_wstrb   : efx_m_wstrb;
+assign gAXIM_s_wlast[M_EMMC_HC]            = own_pins ? own_m_wlast   : efx_m_wlast;
+assign gAXIM_s_wvalid[M_EMMC_HC]           = own_pins ? own_m_wvalid  : efx_m_wvalid;
+assign gAXIM_s_bready[M_EMMC_HC]           = own_pins ? own_m_bready  : efx_m_bready;
+assign gAXIM_s_arvalid[M_EMMC_HC]          = own_pins ? own_m_arvalid : efx_m_arvalid;
+assign gAXIM_s_araddr[M_EMMC_HC*32 +: 32]  = own_pins ? own_m_araddr  : efx_m_araddr;
+assign gAXIM_s_arlen[M_EMMC_HC*8 +: 8]     = own_pins ? own_m_arlen   : efx_m_arlen;
+assign gAXIM_s_arsize[M_EMMC_HC*3 +: 3]    = own_pins ? own_m_arsize  : efx_m_arsize;
+assign gAXIM_s_arburst[M_EMMC_HC*2 +: 2]   = own_pins ? own_m_arburst : efx_m_arburst;
+assign gAXIM_s_arprot[M_EMMC_HC*4 +: 3]    = own_pins ? 3'b000 : efx_m_arprot;
+assign gAXIM_s_arlock[M_EMMC_HC*2 +: 2]    = own_pins ? 2'b00 : efx_m_arlock;
+assign gAXIM_s_arcache[M_EMMC_HC*4 +: 4]   = own_pins ? 4'h0 : efx_m_arcache;
+assign gAXIM_s_rready[M_EMMC_HC]           = own_pins ? own_m_rready  : efx_m_rready;
+assign efx_m_awready = ~own_pins & gAXIM_s_awready[M_EMMC_HC];
+assign efx_m_wready  = ~own_pins & gAXIM_s_wready[M_EMMC_HC];
+assign efx_m_bvalid  = ~own_pins & gAXIM_s_bvalid[M_EMMC_HC];
+assign efx_m_bresp   = gAXIM_s_bresp[M_EMMC_HC*2 +: 2];
+assign efx_m_arready = ~own_pins & gAXIM_s_arready[M_EMMC_HC];
+assign efx_m_rvalid  = ~own_pins & gAXIM_s_rvalid[M_EMMC_HC];
+assign efx_m_rdata   = gAXIM_s_rdata[M_EMMC_HC*128 +: 128];
+assign efx_m_rlast   = gAXIM_s_rlast[M_EMMC_HC];
+assign efx_m_rresp   = gAXIM_s_rresp[M_EMMC_HC*2 +: 2];
+assign own_m_awready = own_pins & gAXIM_s_awready[M_EMMC_HC];
+assign own_m_wready  = own_pins & gAXIM_s_wready[M_EMMC_HC];
+assign own_m_bvalid  = own_pins & gAXIM_s_bvalid[M_EMMC_HC];
+assign own_m_bresp   = gAXIM_s_bresp[M_EMMC_HC*2 +: 2];
+assign own_m_arready = own_pins & gAXIM_s_arready[M_EMMC_HC];
+assign own_m_rvalid  = own_pins & gAXIM_s_rvalid[M_EMMC_HC];
+assign own_m_rdata   = gAXIM_s_rdata[M_EMMC_HC*128 +: 128];
+assign own_m_rlast   = gAXIM_s_rlast[M_EMMC_HC];
+assign own_m_rresp   = gAXIM_s_rresp[M_EMMC_HC*2 +: 2];
 assign gAXIM_s_awprot[MTSE*4 + 3]      = 1'b0;
 assign gAXIM_s_arprot[MTSE*4 + 3]      = 1'b0;
 assign gAXIM_s_awlock[MTSE*2 + 1]      = 1'b0;
@@ -1205,7 +1393,7 @@ assign userInterruptR = dma_interrupts[1];
 assign userInterruptS = 1'b0;
 assign userInterruptT = 1'b0;
 assign userInterruptU = emmc_int;
-assign userInterruptV = 1'b0;
+assign userInterruptV = own_int;      // the eMMC host of our own
 assign userInterruptW = 1'b0;
 assign userInterruptX = 1'b0;
 

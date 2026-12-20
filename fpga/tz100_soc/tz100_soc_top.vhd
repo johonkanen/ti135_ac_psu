@@ -42,6 +42,9 @@ entity tz100_soc_top is
         io_tseClk                          : in  std_logic;
         clk_200m                           : in  std_logic;
         clk_200m_cal                       : in  std_logic;
+        clk_200m_probe                     : in  std_logic;
+        emmc_ds_IN_HI                      : in  std_logic;
+        emmc_ds_IN_LO                      : in  std_logic;
         clk_200m_shift                     : in  std_logic;
         tse_emmc_fbClk                     : in  std_logic;
         psu_clk_200                        : in  std_logic;
@@ -320,6 +323,9 @@ architecture rtl of tz100_soc_top is
             io_tseClk                          : in  std_logic;
             clk_200m                           : in  std_logic;
             clk_200m_cal                       : in  std_logic;
+            clk_200m_probe                     : in  std_logic;
+            emmc_ds_IN_HI                      : in  std_logic;
+            emmc_ds_IN_LO                      : in  std_logic;
             clk_200m_shift                     : in  std_logic;
             tse_emmc_fbClk                     : in  std_logic;
             pll_system_locked                  : in  std_logic;
@@ -687,6 +693,9 @@ begin
             io_tseClk                          => io_tseClk,
             clk_200m                           => clk_200m,
             clk_200m_cal                       => clk_200m_cal,
+            clk_200m_probe                     => clk_200m_probe,
+            emmc_ds_IN_HI                      => emmc_ds_IN_HI,
+            emmc_ds_IN_LO                      => emmc_ds_IN_LO,
             clk_200m_shift                     => clk_200m_shift,
             tse_emmc_fbClk                     => tse_emmc_fbClk,
             pll_system_locked                  => pll_system_locked,
