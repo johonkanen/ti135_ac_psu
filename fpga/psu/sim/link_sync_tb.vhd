@@ -161,6 +161,37 @@ begin
                 output_gates <= "00";
                 wait for 500 * 8 ns;
                 check_equal(blank_clocks, 0, "none with 0");
+            elsif run("another_place_while_no_conversion_comes") then
+                bus_read(base + 8, v); check_equal(v, 6250, "the time before another way");
+                bus_read(base + 9, v); check_equal(v, 719, "the other place's delay");
+                bus_write(base + 1, 100); bus_write(base + 9, 300); bus_write(base + 8, 3 * period);
+                bus_write(base, 16#010201#);
+                wait until rising_edge(clock) and request_secondary;
+                n0 := clocks - rise_at;
+                for i in 1 to 8 loop wait until rising_edge(clock) and request_secondary; end loop;
+                wait for 1 us;
+                -- none came: the place alternates every three periods and more
+                r0 := 0; s0 := 0;
+                for i in 1 to 24 loop
+                    wait until rising_edge(clock) and request_secondary;
+                    if clocks - rise_at = n0 then r0 := r0 + 1;
+                    elsif clocks - rise_at = n0 + 200 then s0 := s0 + 1;
+                    else check(false, "a request at neither place"); end if;
+                end loop;
+                check(r0 >= 8 and s0 >= 8, "both places tried");
+                -- conversions every period: back to the first place within three times eight of them, and kept
+                for i in 1 to 40 loop
+                    wait until rising_edge(clock) and request_secondary;
+                    if i > 26 then check_equal(clocks - rise_at, n0, "the first place again"); end if;
+                    wait until rising_edge(clock);
+                    made(1) <= '1'; wait until rising_edge(clock); made(1) <= '0';
+                end loop;
+                -- 0: never another way
+                bus_write(base + 8, 0);
+                for i in 1 to 24 loop
+                    wait until rising_edge(clock) and request_secondary;
+                    check_equal(clocks - rise_at, n0, "the first place, with none coming");
+                end loop;
             elsif run("the_conversions_counted_and_the_defaults") then
                 bus_read(base + 1, v); check_equal(v, 395, "the default delay");
                 bus_read(base + 4, v); check_equal(v, 625, "the default blanking");

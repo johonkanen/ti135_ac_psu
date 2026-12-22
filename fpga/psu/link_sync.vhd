@@ -45,6 +45,17 @@ library ieee;
 --
 --   6  R  the primary ADC's link conversions made
 --   7  R  the secondary ADC's (fewer than its requests by those the output's requests and the blanking took)
+--   8  RW the time without a conversion of the secondary's link after which another way is tried, clocks,
+--         0..1048575 (6250: 50 us, two periods of the output; 0: never). The DHB runs four periods to the output
+--         bridge's one, so at a held duty the same requests are lost every period, at some duties all of them, and
+--         link_reading would hand on the free running reading for good (on the bench it read up to 157 V of a
+--         130 V link for 13 readings on end; the overvoltage protection trips at 8 over 150 V). The ways:
+--           0 register 1's place, the whole blanking    2 register 1's place, half the blanking
+--           1 register 9's place, the whole blanking    3 register 9's place, half the blanking
+--         a way on each time this passes without a conversion (from 3 to 2 and again), a way back after 8
+--         conversions. The blanking is never less than half: a reading right after an edge is as wrong as the
+--         free running one. Three times this and a period of the output have to be less than register 5's time
+--   9  RW the other place's delay, as register 1 (719: 2.5 us after the gate's rise, right on the bench 2026-12-10)
 --
 --   in   gate              - the DHB primary's high side gate, in clock's domain (dhb_driver's probe)
 --   out  request           - the primary's, a clock's pulse
@@ -87,6 +98,13 @@ architecture rtl of link_sync is
     signal made_count : unsigned_pair := (others => (others => '0'));
     signal output_gates_before : std_logic_vector(1 downto 0) := "00";
     signal blank_count : natural range 0 to 4095 := 0;
+    -- the way the secondary's link is read (register 8), the clocks since its last conversion, the conversions
+    -- made this way
+    signal patience_r : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(6250, 32));
+    signal other_delay_r : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(719, 32));
+    signal way       : natural range 0 to 3 := 0;
+    signal lapse     : natural range 0 to 2**20-1 := 0;
+    signal way_conversions : natural range 0 to 7 := 0;
     -- 0 the primary's, 1 the secondary's
     signal requests  : unsigned_pair := (others => (others => '0'));
     signal periods   : natural_pair := (others => 0);
@@ -104,6 +122,7 @@ begin
 
     process(clock)
         variable every : natural range 0 to 255;
+        variable delay : natural range 0 to 4095;
     begin
         if rising_edge(clock) then
             init_bus(bus_out);
@@ -117,6 +136,36 @@ begin
 
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 6, std_logic_vector(made_count(0)));
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 7, std_logic_vector(made_count(1)));
+            connect_data_to_address(bus_in, bus_out, g_base_address + 8, patience_r);
+            connect_data_to_address(bus_in, bus_out, g_base_address + 9, other_delay_r);
+
+            -- another way while the secondary's conversions stay away
+            if control_r(0) = '0' or unsigned(patience_r(19 downto 0)) = 0 then
+                way   <= 0;
+                lapse <= 0;
+                way_conversions <= 0;
+            elsif made(1) = '1' then
+                lapse <= 0;
+                if way = 0 then
+                    way_conversions <= 0;
+                elsif way_conversions = 7 then
+                    way <= way - 1;
+                    way_conversions <= 0;
+                else
+                    way_conversions <= way_conversions + 1;
+                end if;
+            elsif lapse >= to_integer(unsigned(patience_r(19 downto 0))) then
+                lapse <= 0;
+                way_conversions <= 0;
+                if way < 3 then
+                    way <= way + 1;
+                else
+                    way <= 2;
+                end if;
+            else
+                lapse <= lapse + 1;
+            end if;
+
             for i in 0 to 1 loop
                 if made(i) = '1' then
                     made_count(i) <= made_count(i) + 1;
@@ -128,7 +177,11 @@ begin
             -- the blanking: from an edge of either of the output's gates, started again by each
             output_gates_before <= output_gates;
             if output_gates /= output_gates_before then
-                blank_count <= to_integer(unsigned(blank_r(11 downto 0)));
+                if way < 2 then
+                    blank_count <= to_integer(unsigned(blank_r(11 downto 0)));
+                else
+                    blank_count <= to_integer(unsigned(blank_r(11 downto 1)));
+                end if;
             elsif blank_count > 0 then
                 blank_count <= blank_count - 1;
             end if;
@@ -137,8 +190,14 @@ begin
                 request_r(i) <= false;
                 if i = 0 then
                     every := to_integer(unsigned(control_r(15 downto 8)));
+                    delay := to_integer(unsigned(delay_r(11 downto 0)));
                 else
                     every := to_integer(unsigned(control_r(23 downto 16)));
+                    if way = 0 or way = 2 then
+                        delay := to_integer(unsigned(delay_r(11 downto 0)));
+                    else
+                        delay := to_integer(unsigned(other_delay_r(11 downto 0)));
+                    end if;
                 end if;
 
                 -- the gate's rise: every n-th starts the delay
@@ -153,7 +212,7 @@ begin
                 end if;
 
                 if waiting(i) then
-                    if count(i) >= to_integer(unsigned(delay_r(11 downto 0))) then
+                    if count(i) >= delay then
                         waiting(i) <= false;
                         if control_r(0) = '1' then
                             request_r(i) <= true;

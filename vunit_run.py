@@ -131,6 +131,16 @@ for both in (False, True):
 lib.test_bench("control_program_dump_tb").set_generic(
     "g_file", str((Path(__file__).parent / "daemon" / "programs" / "control.prog").resolve()))
 
+# the links' synchronous readings beside the output bridge, by the DHB's place against it (5 ns clocks): the sweep of
+# duties, and as it was; a duty held where every conversion was blanked
+tb_fallback = lib.test_bench("link_fallback_tb")
+for offset in range(0, 1250, 125):
+    tb_fallback.test("sweep").add_config(name=f"offset_{offset}", generics=dict(g_gate_offset=offset))
+tb_fallback.test("sweep").add_config(name="as_before_offset_750", generics=dict(g_gate_offset=750, g_patience=0, g_expect_blocked=True))
+for name, patience, trip in (("other_ways", 6250, False), ("as_before", 0, True)):
+    tb_fallback.test("held_duty").add_config(
+        name=name, generics=dict(g_duty=0.56, g_gate_offset=750, g_patience=patience, g_expect_trip=trip))
+
 # the burst's limit at 1000 periods, not the design's 75000 (500 ms): seen in 6.7 ms
 lib.test_bench("dhb_test_tb").test("a_short_burst_and_limits").set_generic("max_periods", 1000)
 # the run's limit at 3000 periods, not the design's 1500000 (10 s): seen in 20 ms
