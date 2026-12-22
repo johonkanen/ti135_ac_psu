@@ -290,10 +290,10 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    the driver had followed it back to -3.5. No error. The cold is the likely cause but not shown: nothing
    records a temperature, and a power cycle with a short time off (417) gave -3.5. The driver follows the edge
    only while the card is read. To do, with the user at the card: starts after a night off, and warm.
-30. **The way back is not tried since the change of hosts** (2026-12-22): Linux's slot B (our host) started under
-   the golden image, by the boot code's slot A (Efinix's controller). The golden image has our host now, so it
-   should start; it has only been seen to hand over to the application image.
-
+30. (tried 2026-12-22, good) **Linux's slot B (our host) started under the golden image**, by the boot code's slot A
+   (Efinix's controller): HS400, the strobe's edge at -3.5, 64 MiB written and read back the same, 8000 MiB read
+   at 245 MiB/s, no error; psud, held back for the test, then switched to the application image by itself.
+   The golden image was asked for by hand (`EMMC_HOST_PLAN.md`), not reached by an application image that fails.
 
 ## Bench setup (differs from the board repo's notes)
 

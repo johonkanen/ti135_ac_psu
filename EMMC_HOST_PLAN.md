@@ -234,7 +234,13 @@ b20578f; the one that gives such a read again came to slot B after them). Both r
   shift 6, point 15), 1.5 steps (0.3 ns) before the usual -3.5; seven minutes later the tracker had it at -3.5,
   half a step short of asking for a new tuning, and 6 GB read without an error. The cold is the likely cause,
   not shown. The tracker sees the edge only while the card is read: the strobe stands still otherwise.
-- Not tried: Linux's slot B under the golden image; cold and warm (`issues.md` 29 and 30).
+- **Linux's slot B under the golden image** (the start between 417 and 419): the golden image reloaded by hand
+  from Linux (0x52434600 to 0xe8100c88, the filesystems read-only first), U-Boot's `fpga_switch` left out once by
+  a `bootcmd` that puts the stock one back before it goes on, psud held back for that start. U-Boot of slot A
+  (Efinix's controller) loaded the kernel, Linux took the pins: HS400, the strobe's edge at -3.5; 64 MiB
+  written and read back the same, 8000 MiB read at 245 MiB/s, no error. psud started then switched to the
+  application image. Not tried: the same reached by an application image that fails.
+- Not tried: cold and warm (`issues.md` 29).
 
 ## The strobe as the clock after all, in registers of the fabric: tried, and the two ways compared (2026-12-20)
 
