@@ -289,7 +289,13 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    strobe's edge at -5.0 where the starts before and after have -3.5, a step being 208 ps; some minutes later
    the driver had followed it back to -3.5. No error. The cold is the likely cause but not shown: nothing
    records a temperature, and a power cycle with a short time off (417) gave -3.5. The driver follows the edge
-   only while the card is read. To do, with the user at the card: starts after a night off, and warm.
+   only while the card is read.
+   After less than eight minutes off (420, the same day) the edge was found at -4.0, the receive point the usual
+   one (clock shift 5, point 15). Read from 9 s after the start on: at step -4 the strobe was high 94 % of the
+   time at 14 s, 98 to 99 % by 20 s, 100 % from 40 s to the end of the watch at two minutes, and at step -3
+   never: the edge goes later in the first seconds, by less than a step here. No error, 8000 MiB read, no new
+   tuning asked for. Not a cold start.
+   To do, with the user at the card: a start after a night off, recorded from the first seconds, and warm.
 30. (tried 2026-12-22, good) **Linux's slot B (our host) started under the golden image**, by the boot code's slot A
    (Efinix's controller): HS400, the strobe's edge at -3.5, 64 MiB written and read back the same, 8000 MiB read
    at 245 MiB/s, no error; psud, held back for the test, then switched to the application image by itself.
