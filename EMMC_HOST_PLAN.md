@@ -2,8 +2,8 @@
 
 Written 2026-12-17. The host is built and simulated through its registers, HS400 with the strobe included, and
 an application image with both hosts builds in Efinity with its timing met ("What is built" and "In the FPGA"
-below). Linux's and U-Boot's glue are written and compile ("Linux's glue", "U-Boot's glue"). Nothing has been
-on the card: the trials there and the change of hosts are what is left. `issues.md` has the card's state, `BRINGUP.md` step 6 the eMMC as it runs now (Efinix's
+below). Linux's and U-Boot's glue are written ("Linux's glue", "U-Boot's glue"). The card runs on it, in HS400,
+from U-Boot on, since 2026-12-20; cold and warm are left to try. `issues.md` has the card's state, `BRINGUP.md` step 6 the eMMC as it runs now (Efinix's
 controller, HS200).
 
 "Driver" is taken here as the whole of it: the host controller in the FPGA and the software that drives it.
@@ -189,7 +189,7 @@ the plan's "U-Boot and the golden image in the flash, together".
 **What this leaves to mind:**
 - *An application image without our host must not meet this boot code* (main's images, as long as main has
   not this branch): its U-Boot asks registers nobody answers. The boot code of before goes back first.
-- *Under the golden image Linux's slot B does not start* (no host of ours in it; the driver's first read is
+- (Ended 2026-12-22 by the golden image of the third step, below.) *Under the golden image Linux's slot B does not start* (no host of ours in it; the driver's first read is
   not answered). The golden image is only reached when the application image fails; then U-Boot (slot A)
   tries slot B three times before slot A, and a try that hangs waits for a power cycle. A golden image of this
   branch would end that; it is the write the user has to ask for.
@@ -215,6 +215,26 @@ on it; every third restart `reboot -f`, the pins ours when the reset comes):
 In ten of them the strobe's falling edge was found at -3.5 and the clock shift 5 taken, in two (384, 393)
 at -3.0 and the clock shift 4: a probe read not answered, as before (these twelve were with the driver of
 b20578f; the one that gives such a read again came to slot B after them). Both read without an error.
+
+## The change of hosts, its third step: the golden image (2026-12-22)
+
+**Done: both FPGA images on the card have our host.** All from one build, 36ff1bf, with its timing met.
+
+- **The bundle first,** into Linux's slot B from slot A (which stays Efinix's driver's). psud in slot B installed
+  the application image the bundle carries (crc32 4e308dc6) and confirmed it. An application image uploaded
+  alone would have been replaced by the slot's own at psud's next start.
+- **Then tried:** three starts (414 to 416), 256 MiB written and read back the same, 48 MiB the same after a
+  restart, no error; 247 MiB/s read with 4 MiB requests, about 190 MiB/s with 1 MiB.
+- **Then the golden image** (crc32 9d013df1) through psud, which takes one only of the build that runs: 39 s,
+  the flash compared with the file byte for byte. The one before is kept as the partition was read
+  (`linux/output/keep/golden_mtd0.before_36ff1bf.bin` of the checkout that built this, not in git).
+- **The power cycle** (start 417): the golden image, its U-Boot's switch to the application image, U-Boot and
+  Linux's slot B on our host in HS400, the strobe's edge at -3.5; psud serving 5.6 s after the reset.
+- **The strobe's edge moves:** at start 411, the card just powered, it was at -5.0 (`HH-LLLLLLLL----`, clock
+  shift 6, point 15), 1.5 steps (0.3 ns) before the usual -3.5; seven minutes later the tracker had it at -3.5,
+  half a step short of asking for a new tuning, and 6 GB read without an error. The cold is the likely cause,
+  not shown. The tracker sees the edge only while the card is read: the strobe stands still otherwise.
+- Not tried: Linux's slot B under the golden image; cold and warm (`issues.md` 29 and 30).
 
 ## The strobe as the clock after all, in registers of the fabric: tried, and the two ways compared (2026-12-20)
 

@@ -6,10 +6,18 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
 
 ## What runs on the card
 
-- **Flash:** golden FPGA image at 0 (build fda392d, written over the network on 2026-12-05; the one before it,
-  b0289b1, was started from at a power cycle), application image at 0x800000 (the same build, confirmed),
-  OpenSBI and U-Boot at 0x600000, U-Boot's environment at 0x780000 with a redundant copy at 0x790000.
+(2026-12-22, all of it installed over the network. "Our host" is the eMMC host of `EMMC_HOST_PLAN.md`.)
+
+- **Flash:** golden FPGA image at 0 (build 36ff1bf, crc32 9d013df1, started from at a power cycle), application
+  image at 0x800000 (the same build, crc32 4e308dc6, confirmed), both with our host beside Efinix's controller.
+  The boot code's slot A (OpenSBI and U-Boot at 0x600000, which the golden image starts) is on Efinix's
+  controller, its slot B (crc32 05df05ec, which the application image starts) on our host. U-Boot's
+  environment at 0x780000 with a redundant copy at 0x790000.
 - **eMMC:** RAUC slots A and B (each a whole Linux with its kernel and FPGA image), data partition on /data.
+  The card runs slot B (bundle 36ff1bf, our host, HS400); slot A (4e42c37) is on Efinix's controller, HS200.
+- **To mind:** an application image without our host (any build from before it) must not meet the boot code in
+  slot B, whose U-Boot needs it: the boot code of before goes back first (`EMMC_HOST_PLAN.md`). A golden image
+  without our host cannot start a Linux slot that is on it.
 - The card cold-boots from flash into Linux on the eMMC, no JTAG; everything since has gone over the network.
 
 ## Proven on the card
@@ -20,6 +28,7 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
 | DDR | LPDDR4 at 3200 Mbps (from 1600 on 2026-12-05): `stress-ng --vm 4 --vm-bytes 85% --vm-method all --verify` 10 min, 0 failures; Linux sees 1020 MiB |
 | Stream | port 5004 at the link's speed: 117 MB/s (7.35 MS/s, eight channels) for 60 s without a retransmission, every record checked (`daemon/tests/stream_check.py`), to a client run by Windows' Python; PLAN.md phase 8 |
 | eMMC | HS200, tuning 3..7 (5 chosen); writes verified (Efinix eMMC controller v1.3, efinix_ess 97dbe2e) |
+| eMMC, our host | (2026-12-20) HS400, 254 MB/s read (4 MiB requests; 152 MB/s with Efinix's controller), from U-Boot on; twelve warm restarts without an error; `EMMC_HOST_PLAN.md` |
 | Ethernet | 1000 Mb/s, DHCP; WSL reaches the card's HTTP |
 | Warm reset | `reboot` from Linux and U-Boot's `reset` come back every time (about 15 reboots) |
 | Watchdog | S10watchdog feeds it; a hung daemon resets the card at 60 s and it boots again |
@@ -276,6 +285,14 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    on two FPGA images, in the eMMC or the SPI flash) and the card leaving the network (issue 13) are open, none
    with a known cause. `FREEZES.md` has them side by side with the evidence, what is ruled out, what the card
    keeps of a hang and where to start. Each event stays in its own entry here.
+29. **Our eMMC host is not tried cold and warm** (2026-12-22). One start (411, the card just powered) found the
+   strobe's edge at -5.0 where the starts before and after have -3.5, a step being 208 ps; some minutes later
+   the driver had followed it back to -3.5. No error. The cold is the likely cause but not shown: nothing
+   records a temperature, and a power cycle with a short time off (417) gave -3.5. The driver follows the edge
+   only while the card is read. To do, with the user at the card: starts after a night off, and warm.
+30. **The way back is not tried since the change of hosts** (2026-12-22): Linux's slot B (our host) started under
+   the golden image, by the boot code's slot A (Efinix's controller). The golden image has our host now, so it
+   should start; it has only been seen to hand over to the application image.
 
 
 ## Bench setup (differs from the board repo's notes)
