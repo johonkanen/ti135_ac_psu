@@ -1,0 +1,3 @@
+# Pdefn v0.3
+# <partition name> ; <hpath> ; <type> ;{ <xMin>, <xMax>, <yMin>, <yMax> } / <filename>; <exclusive>
+SoC ; u_platform ; export ; { 3, 321, 3, 243 } ; false
