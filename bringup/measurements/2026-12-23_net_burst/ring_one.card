@@ -1,0 +1,4 @@
+ring at 028a8000, 9 threads watched, cache invalidated
+2378005.1 STOP with 512 of 512 completed, DMA at 78, driver at 78
+2378050.5   runs again after 45.5 ms, completed 0..512
+125645 looks, longest gap 15.9 ms, 1 stops, 0 stalls; completed 0-63 64- 128- .. 448- 512: 122040 1378 692 560 443 303 205 23 1

@@ -223,6 +223,17 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    none stood (f1ba726_two_*.txt, down_up_f1ba726.card). Known: the driver's reset of the DMA's transmit stream resets one side only of
    gDMA's crossing FIFO, so old words go out again as junk; in simulation that jammed nothing. With an FPGA image
    before 299b7b4 do not take eth0 down and up on the card.
+   **The receive DMA's stops** (2026-12-23, bringup/bench/net_rxring.c on the card, reading only): one was caught, with
+   all 512 descriptors completed: the ring was full, the driver behind. It ran again after 45 ms, by the watchdog.
+   Under the same load (two clients) the ring holds under 64 packets in 97 % of the looks, but now and then over 448
+   (ring_baseline.card, ring_one.card). CPU 0 has both of the Ethernet's interrupts and all the packets' processing.
+   Meant to be tried: other CPUs for it (transmit's interrupt, RPS, threaded NAPI); not measured yet, see next.
+   **A CPU hangs** (2026-12-23, twice, not explained): one CPU stands inside an interrupt or softirq and does not
+   answer the others' IPIs; RCU reports it after 21 s and the watchdog restarts the card. At about 15:21 CPU 0, 222 s
+   after a start, the card idle with nothing changed (299b7b4 seed 3's image, ea66560's Linux; stall_start443.card),
+   and at 16:07:58 CPU 2, 2498 s after a start, as a transfer ended, with the transmit interrupt on CPU 1 for a minute
+   (299b7b4 seed 1's image, f1ba726's Linux; txirq_restart.card). A register read that is never answered would look
+   so; not shown. None in the kept logs of the six starts before the first (437 to 442).
    ethtool -d on this MAC has no bus error to run into (issue 31).
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round

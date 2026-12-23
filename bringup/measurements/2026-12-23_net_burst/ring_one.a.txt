@@ -1,0 +1,2 @@
+16:06:41 25 connections, 832 MB, the network stayed
+16:06:44 sequencer 0x0000 off  links [113.61, 5.41]  boost duty 0.000  dhb status 0x0 command +0.0000 phase 0  trips 1

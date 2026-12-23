@@ -1,0 +1,2 @@
+ring at 028a8000, 11 threads watched, cache invalidated
+191289 looks, longest gap 73.4 ms, 0 stops, 0 stalls; completed 0-63 64- 128- .. 448- 512: 186514 1936 874 801 451 303 307 103 0

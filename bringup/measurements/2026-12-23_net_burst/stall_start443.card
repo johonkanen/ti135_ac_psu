@@ -1,0 +1,265 @@
+ 14:09:41 up 0 min,  load average: 0.05, 0.01, 0.00
+[    1.567311] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[    1.567744] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[    1.599386] net eth0: Promiscuous mode disabled.
+[    1.599924] net eth0: Promiscuous mode enabled.
+[    1.601308] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[    1.607563] net eth0: Promiscuous mode enabled.
+[    1.849202] random: crng init done
+[    1.881699] net eth0: Promiscuous mode enabled.
+[    2.002410] net eth0: Promiscuous mode enabled.
+[    2.024941] net eth0: Promiscuous mode enabled.
+[    2.516739] net eth0: Promiscuous mode enabled.
+[    6.548078] net eth0: Promiscuous mode enabled.
+[    6.548421] net eth0: Promiscuous mode enabled.
+[   18.343230] net eth0: Promiscuous mode enabled.
+[   18.345279] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   20.159928] net eth0: Promiscuous mode enabled.
+[   20.183085] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   20.183578] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   20.215417] net eth0: Promiscuous mode enabled.
+[   20.215889] net eth0: Promiscuous mode enabled.
+[   20.216625] net eth0: Promiscuous mode enabled.
+[   20.217734] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   20.222853] net eth0: Promiscuous mode enabled.
+[   20.232620] net eth0: Promiscuous mode enabled.
+[   20.957764] net eth0: Promiscuous mode enabled.
+[   20.958862] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   22.723787] net eth0: Promiscuous mode enabled.
+[   22.746997] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   22.747493] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   22.779282] net eth0: Promiscuous mode enabled.
+[   22.779770] net eth0: Promiscuous mode enabled.
+[   22.780540] net eth0: Promiscuous mode enabled.
+[   22.781638] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   22.787740] net eth0: Promiscuous mode enabled.
+[   22.797050] net eth0: Promiscuous mode enabled.
+[   23.519401] net eth0: Promiscuous mode enabled.
+[   23.520329] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   25.277928] net eth0: Promiscuous mode enabled.
+[   25.303084] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   25.303566] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   25.335293] net eth0: Promiscuous mode enabled.
+[   25.335847] net eth0: Promiscuous mode enabled.
+[   25.336496] net eth0: Promiscuous mode enabled.
+[   25.337531] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   25.340380] net eth0: Promiscuous mode enabled.
+[   25.352416] net eth0: Promiscuous mode enabled.
+[   27.091730] net eth0: Promiscuous mode enabled.
+[   27.092712] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   28.849701] net eth0: Promiscuous mode enabled.
+[   28.871101] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   28.871600] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   28.903342] net eth0: Promiscuous mode enabled.
+[   28.903917] net eth0: Promiscuous mode enabled.
+[   28.904716] net eth0: Promiscuous mode enabled.
+[   28.905773] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   28.910112] net eth0: Promiscuous mode enabled.
+[   28.920978] net eth0: Promiscuous mode enabled.
+[   30.467508] net eth0: Promiscuous mode enabled.
+[   30.674138] net eth0: Promiscuous mode enabled.
+[   30.675756] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   32.443710] net eth0: Promiscuous mode enabled.
+[   32.467104] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   32.467601] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   32.499334] net eth0: Promiscuous mode enabled.
+[   32.499913] net eth0: Promiscuous mode enabled.
+[   32.500712] net eth0: Promiscuous mode enabled.
+[   32.501687] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   32.503037] net eth0: Promiscuous mode enabled.
+[   32.516584] net eth0: Promiscuous mode enabled.
+[   33.252485] net eth0: Promiscuous mode enabled.
+[   33.253527] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   35.014695] net eth0: Promiscuous mode enabled.
+[   35.039099] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   35.039592] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   35.071276] net eth0: Promiscuous mode enabled.
+[   35.071829] net eth0: Promiscuous mode enabled.
+[   35.072499] net eth0: Promiscuous mode enabled.
+[   35.074154] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   35.076962] net eth0: Promiscuous mode enabled.
+[   35.088363] net eth0: Promiscuous mode enabled.
+[   36.643871] net eth0: Promiscuous mode enabled.
+[   36.847092] net eth0: Promiscuous mode enabled.
+[   36.848105] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   38.604604] net eth0: Promiscuous mode enabled.
+[   38.627134] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   38.627632] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   38.659301] net eth0: Promiscuous mode enabled.
+[   38.659861] net eth0: Promiscuous mode enabled.
+[   38.660511] net eth0: Promiscuous mode enabled.
+[   38.661609] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   38.664462] net eth0: Promiscuous mode enabled.
+[   38.677247] net eth0: Promiscuous mode enabled.
+[   39.404918] net eth0: Promiscuous mode enabled.
+[   39.405781] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   41.179417] net eth0: Promiscuous mode enabled.
+[   41.203069] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   41.203564] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   41.235305] net eth0: Promiscuous mode enabled.
+[   41.235783] net eth0: Promiscuous mode enabled.
+[   41.236578] net eth0: Promiscuous mode enabled.
+[   41.237605] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   41.241228] net eth0: Promiscuous mode enabled.
+[   41.252368] net eth0: Promiscuous mode enabled.
+[   42.819564] net eth0: Promiscuous mode enabled.
+[   42.996784] net eth0: Promiscuous mode enabled.
+[   42.997645] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   44.761178] net eth0: Promiscuous mode enabled.
+[   44.783099] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   44.783600] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   44.815283] net eth0: Promiscuous mode enabled.
+[   44.815866] net eth0: Promiscuous mode enabled.
+[   44.816649] net eth0: Promiscuous mode enabled.
+[   44.817783] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   44.820244] net eth0: Promiscuous mode enabled.
+[   44.832806] net eth0: Promiscuous mode enabled.
+[   45.581882] net eth0: Promiscuous mode enabled.
+[   45.583115] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   47.344961] net eth0: Promiscuous mode enabled.
+[   47.367099] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   47.367583] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   47.399434] net eth0: Promiscuous mode enabled.
+[   47.399911] net eth0: Promiscuous mode enabled.
+[   47.400654] net eth0: Promiscuous mode enabled.
+[   47.401773] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   47.404144] net eth0: Promiscuous mode enabled.
+[   47.416980] net eth0: Promiscuous mode enabled.
+[   49.173275] net eth0: Promiscuous mode enabled.
+[   49.174178] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   50.941597] net eth0: Promiscuous mode enabled.
+[   50.963106] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   50.963603] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   50.995327] net eth0: Promiscuous mode enabled.
+[   50.995848] net eth0: Promiscuous mode enabled.
+[   50.996682] net eth0: Promiscuous mode enabled.
+[   50.997699] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   51.000882] net eth0: Promiscuous mode enabled.
+[   51.012249] net eth0: Promiscuous mode enabled.
+[   51.750841] net eth0: Promiscuous mode enabled.
+[   51.751948] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   53.560081] net eth0: Promiscuous mode enabled.
+[   53.582953] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   53.583438] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   53.615434] net eth0: Promiscuous mode enabled.
+[   53.615917] net eth0: Promiscuous mode enabled.
+[   53.616588] net eth0: Promiscuous mode enabled.
+[   53.617727] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   53.618725] net eth0: Promiscuous mode enabled.
+[   53.632574] net eth0: Promiscuous mode enabled.
+[   55.379024] net eth0: Promiscuous mode enabled.
+[   55.379938] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   57.142023] net eth0: Promiscuous mode enabled.
+[   57.167078] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   57.167566] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   57.199288] net eth0: Promiscuous mode enabled.
+[   57.199844] net eth0: Promiscuous mode enabled.
+[   57.200513] net eth0: Promiscuous mode enabled.
+[   57.201626] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   57.203001] net eth0: Promiscuous mode enabled.
+[   57.216479] net eth0: Promiscuous mode enabled.
+[   58.017525] net eth0: Promiscuous mode enabled.
+[   58.018360] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   59.782130] net eth0: Promiscuous mode enabled.
+[   59.807077] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   59.807569] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   59.839269] net eth0: Promiscuous mode enabled.
+[   59.839833] net eth0: Promiscuous mode enabled.
+[   59.841589] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   59.846999] net eth0: Promiscuous mode enabled.
+[   59.851570] net eth0: Promiscuous mode enabled.
+[   59.855628] net eth0: Promiscuous mode enabled.
+[   61.059683] net eth0: Promiscuous mode enabled.
+[   61.594703] net eth0: Promiscuous mode enabled.
+[   61.595595] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   63.385201] net eth0: Promiscuous mode enabled.
+[   63.407089] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   63.407577] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   63.439291] net eth0: Promiscuous mode enabled.
+[   63.439846] net eth0: Promiscuous mode enabled.
+[   63.440533] net eth0: Promiscuous mode enabled.
+[   63.441630] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   63.448092] net eth0: Promiscuous mode enabled.
+[   63.456624] net eth0: Promiscuous mode enabled.
+[   65.027563] net eth0: Promiscuous mode enabled.
+[   65.202804] net eth0: Promiscuous mode enabled.
+[   65.203948] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   66.969673] net eth0: Promiscuous mode enabled.
+[   66.995085] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   66.995578] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   67.027298] net eth0: Promiscuous mode enabled.
+[   67.027883] net eth0: Promiscuous mode enabled.
+[   67.028788] net eth0: Promiscuous mode enabled.
+[   67.029696] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   67.039274] net eth0: Promiscuous mode enabled.
+[   67.044074] net eth0: Promiscuous mode enabled.
+[   68.228206] net eth0: Promiscuous mode enabled.
+[   68.784887] net eth0: Promiscuous mode enabled.
+[   68.785706] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   70.557333] net eth0: Promiscuous mode enabled.
+[   70.579111] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   70.579601] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   70.611395] net eth0: Promiscuous mode enabled.
+[   70.611872] net eth0: Promiscuous mode enabled.
+[   70.612539] net eth0: Promiscuous mode enabled.
+[   70.613668] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   70.614940] net eth0: Promiscuous mode enabled.
+[   70.628535] net eth0: Promiscuous mode enabled.
+[   71.360900] net eth0: Promiscuous mode enabled.
+[   71.361804] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   73.127763] net eth0: Promiscuous mode enabled.
+[   73.151074] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   73.151562] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   73.183288] net eth0: Promiscuous mode enabled.
+[   73.183872] net eth0: Promiscuous mode enabled.
+[   73.184965] net eth0: Promiscuous mode enabled.
+[   73.185634] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   73.188957] net eth0: Promiscuous mode enabled.
+[   73.200468] net eth0: Promiscuous mode enabled.
+[   74.883505] net eth0: Promiscuous mode enabled.
+[   74.938665] net eth0: Promiscuous mode enabled.
+[   74.939819] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   76.707807] net eth0: Promiscuous mode enabled.
+[   76.731096] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   76.731593] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   76.763290] net eth0: Promiscuous mode enabled.
+[   76.763779] net eth0: Promiscuous mode enabled.
+[   76.764557] net eth0: Promiscuous mode enabled.
+[   76.765656] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   76.769979] net eth0: Promiscuous mode enabled.
+[   76.780810] net eth0: Promiscuous mode enabled.
+[   77.513907] net eth0: Promiscuous mode enabled.
+[   77.515130] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[   79.275906] net eth0: Promiscuous mode enabled.
+[   79.299093] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[   79.299586] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[   79.331259] net eth0: Promiscuous mode enabled.
+[   79.331811] net eth0: Promiscuous mode enabled.
+[   79.332464] net eth0: Promiscuous mode enabled.
+[   79.333559] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   79.337082] net eth0: Promiscuous mode enabled.
+[   79.348947] net eth0: Promiscuous mode enabled.
+[   80.484115] net eth0: Promiscuous mode enabled.
+[  243.434415] rcu: INFO: rcu_sched detected stalls on CPUs/tasks:
+[  243.434668] rcu: 	0-...0: (1 GPs behind) idle=a324/1/0x40000002 softirq=6486/6487 fqs=2626
+[  243.437739] rcu: 	(detected by 1, t=5252 jiffies, g=15725, q=4 ncpus=4)
+[  243.444256] Sending NMI from CPU 1 to CPUs 0:
+[  253.445567] After 10 seconds, these CPUS still haven't responded to the NMI: 0
+
+ECC: No errors detected
+
+=====
+==== start 434 ====
+==== start 435 ====
+==== start 436 ====
+==== start 437 ====
+==== start 438 ====
+==== start 439 ====
+==== start 440 ====
+==== start 441 ====
+==== start 442 ====
+==== start 443 ====
+==== start 444 ====
+==== start 445 ====
+==== start 446 ====
+==== start 447 ====
