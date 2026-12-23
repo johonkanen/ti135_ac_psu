@@ -1,0 +1,24 @@
+#!/bin/sh
+# dropbear, the SSH server. Its host keys are on the data partition (/etc/dropbear links to /data/dropbear) and
+# made when first needed (-R).
+DAEMON=/usr/sbin/dropbear
+PIDFILE=/var/run/dropbear.pid
+
+case "$1" in
+start)
+	printf "Starting dropbear: "
+	( umask 077; start-stop-daemon -S -q -p "$PIDFILE" -x "$DAEMON" -- -R -P "$PIDFILE" ) && echo "OK" || echo "FAIL"
+	;;
+stop)
+	printf "Stopping dropbear: "
+	start-stop-daemon -K -q -p "$PIDFILE" && echo "OK" || echo "FAIL"
+	;;
+restart)
+	"$0" stop
+	"$0" start
+	;;
+*)
+	echo "usage: $0 {start|stop|restart}"
+	exit 1
+	;;
+esac

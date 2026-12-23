@@ -23,11 +23,27 @@
 [submodule "fpga/efinix_ess"]
 	path = fpga/efinix_ess
 	url = https://github.com/Efinix-Inc/EmbeddedSystem-Solution.git
-[submodule "linux/buildroot"]
-	shallow = true
-	path = linux/buildroot
-	url = https://github.com/buildroot/buildroot.git
 [submodule "fpga/source/hVHDL_gigabit_ethernet"]
 	path = fpga/source/hVHDL_gigabit_ethernet
 	url = https://github.com/hVHDL/hVHDL_gigabit_ethernet.git
 	branch = main
+[submodule "linux/yocto/bitbake"]
+	path = linux/yocto/bitbake
+	url = https://git.openembedded.org/bitbake
+	branch = 2.18
+	shallow = true
+[submodule "linux/yocto/openembedded-core"]
+	path = linux/yocto/openembedded-core
+	url = https://git.openembedded.org/openembedded-core
+	branch = wrynose
+	shallow = true
+[submodule "linux/yocto/meta-openembedded"]
+	path = linux/yocto/meta-openembedded
+	url = https://git.openembedded.org/meta-openembedded
+	branch = wrynose
+	shallow = true
+[submodule "linux/yocto/meta-rauc"]
+	path = linux/yocto/meta-rauc
+	url = https://github.com/rauc/meta-rauc.git
+	branch = wrynose
+	shallow = true

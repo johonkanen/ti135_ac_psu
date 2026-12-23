@@ -1,12 +1,12 @@
 #!/bin/bash
 # Copies the SoC's register map from the FPGA build (fpga/tz100_soc, efx_hard_soc's BSP) to the Linux board
-# (linux/br2-tz100/board/tz100_psu/soc.h and its copy in opensbi/), with what br2-efinix's init.sh adds to it:
+# (linux/meta-tz100/board/soc.h and its copy in opensbi/), with what br2-efinix's init.sh adds to it:
 # SYSTEM_CORES_COUNT (the cores that have PLIC contexts; OpenSBI's platform.c starts that many harts) and the DDR
 # size capped at the 1 GB fitted. Run after a change of the SoC's IP settings; commit the result.
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 src="$here/../fpga/tz100_soc/embedded_sw/efx_hard_soc/bsp/efinix/EfxSapphireSoc/include/soc.h"
-dst="$here/br2-tz100/board/tz100_psu"
+dst="$here/meta-tz100/board"
 [ -f "$src" ] || { echo "no $src: build the FPGA's IPs first (fpga/tz100_soc/build.sh peri)" >&2; exit 1; }
 
 cores=1

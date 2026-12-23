@@ -69,7 +69,7 @@ No strobe: HS400 by a sampling phase, found in a way the eMMC allows.
 1. Linux started once from RAM over the network, the eMMC not mounted: a one-shot U-Boot variable set with
    `fw_setenv` (Image, a test device tree, `rootfs.cpio.uboot` by TFTP; the normal start if TFTP fails). The
    TFTP server on the Windows side (WSL is behind NAT).
-2. A kernel patch to Efinix's driver (a kernel patch directory in `br2-tz100`): no CMD21 in HS400; the clock
+2. A kernel patch to Efinix's driver (a kernel patch directory in `meta-tz100`): no CMD21 in HS400; the clock
    pin's shift and the receive phase settable by hand; a scan of the 8 by 8 phases with a read that is
    allowed in HS400 (CMD8, EXT_CSD against its HS200 copy). `mmc-hs400-1_8v` in the test device tree only.
 3. Reads over the grid: EXT_CSD many times and 64 MB of data written in HS200, cold and with the card warm.

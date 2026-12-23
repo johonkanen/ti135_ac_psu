@@ -1,0 +1,25 @@
+# written by linux/build.sh from linux/meta-tz100/conf/templates/default: this machine's settings only, the card's are in
+# the layer (conf/machine/tz100-psu.conf, conf/distro/tz100.conf). Free to change here: git does not see it.
+CONF_VERSION = "2"
+MACHINE ?= "tz100-psu"
+DISTRO ?= "tz100"
+
+# shared by all checkouts of the repository
+DL_DIR ?= "${@os.path.expanduser('~')}/.yocto-dl"
+SSTATE_DIR ?= "${@os.path.expanduser('~')}/.yocto-sstate"
+
+# The Yocto Project's own shared state: the tools for the PC come built (the compilers for Rust and C++ among them)
+# (most of them only where the PC's Python has the websockets module: python3-websockets)
+BB_HASHSERVE = "auto"
+BB_HASHSERVE_DB_DIR = "${SSTATE_DIR}"
+BB_HASHSERVE_UPSTREAM = "${@'wss://hashserv.yoctoproject.org/ws' if __import__('importlib.util').util.find_spec('websockets') else ''}"
+SSTATE_MIRRORS ?= "file://.* http://sstate.yoctoproject.org/all/PATH;downloadfilename=PATH"
+
+# 32 threads but 20 GB of memory (WSL), and other builds beside this one: fewer jobs than processors, and none started
+# while the memory is short
+BB_NUMBER_THREADS ?= "8"
+PARALLEL_MAKE ?= "-j 12"
+BB_NICE_LEVEL ?= "10"
+BB_PRESSURE_MAX_MEMORY ?= "20000"
+
+BB_DISKMON_DIRS = "HALT,${TMPDIR},5G,100K HALT,${DL_DIR},2G,100K HALT,${SSTATE_DIR},2G,100K"

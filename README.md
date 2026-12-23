@@ -18,7 +18,7 @@ card's state and **[PLAN.md](PLAN.md)** for the plans and their results.
 | `fpga/tz100_soc/` | the card's design (`./build.sh`): the top level `tz100_soc_top.vhd` (the PSU logic on the card's pins) and the SoC platform `tz100_soc_platform.v` (hard RISC-V, LPDDR4, UART, flash, Ethernet, eMMC: Efinix's modules) |
 | `fpga/efinix_ess/` | Efinix's unified hardware design (submodule): the Ethernet and eMMC sources the SoC design uses |
 | `web/` | the web pages (oscilloscope, data collection, waveform, system with the updates) |
-| `linux/` | Linux: `build.sh`, Buildroot 2026.11 (`buildroot/`), the card's external tree (`br2-tz100/`) and Efinix's files (`br2-efinix/`) |
+| `linux/` | Linux: `build.sh`, Yocto 6.0 LTS "wrynose" (`yocto/`: BitBake, OpenEmbedded-Core, meta-openembedded, meta-rauc), the card's layer (`meta-tz100/`: recipes, and the card's own files in `board/`) and Efinix's files (`br2-efinix/`) |
 | `daemon/` | psud, the PSU daemon in Rust: the web pages, the scope and supply over WebSocket, the stream, the updates, the scaling, the control programs (`programs/control.prog`); `tests/` the checks run against a card |
 | `bringup/` | `find_card.sh` and `card.sh` (the card's address, a command on it over SSH); the JTAG load and flash scripts and the console tools of the first installation, whose procedure is in [BRINGUP.md](BRINGUP.md) |
 | `vunit_run.py` | the VHDL testbenches |
@@ -44,19 +44,34 @@ which record it; the other commands build for the recorded chip (`fpga_device.py
 
 ## Linux
 
-`linux/build.sh` (Buildroot; the first build takes about half an hour). Images in `linux/output/images/`:
+`linux/build.sh` (Yocto 6.0 LTS). Images in `linux/output/images/`:
 `update.raucb` (the update a card takes over the network), `boot_update.bin` (OpenSBI and U-Boot, likewise: into a second slot, tried, the first one kept),
-`emmc.img` and `flash_boot.bin` (a first installation). Host
-packages as Buildroot's manual lists them; the Zephyr SDK 1.0.1 (`~/zephyr-sdk-1.0.1`) builds the FPGA's on-chip
-boot loader.
+`emmc.img` and `flash_boot.bin` (a first installation).
+
+```
+git submodule update --init linux/yocto/bitbake linux/yocto/openembedded-core linux/yocto/meta-openembedded linux/yocto/meta-rauc linux/br2-efinix
+linux/build.sh                          # all images
+linux/build.sh psud                     # one recipe: psud, linux-tz100, u-boot-tz100, opensbi-tz100, tz100-image, ...
+linux/build.sh -c menuconfig linux-tz100
+```
+
+What the card has is in `linux/meta-tz100`: the versions of Linux, U-Boot and OpenSBI in their recipes' names, the
+packages in `recipes-core/images/tz100-image.bb`, the start scripts and settings in `board/rootfs_overlay`, the
+device trees, patches and configurations in `board/`. The settings of this PC's build (jobs, download and shared
+state directories) are in `linux/build/conf/local.conf`, written once from `conf/templates/default`.
+
+Host packages as the Yocto manual lists them (Ubuntu 22.04 works). The compilers and other tools for the PC are
+fetched built from the Yocto Project's server when Python has the `websockets` module
+(`python3 -m venv ~/.yocto-venv; ~/.yocto-venv/bin/pip install websockets`, which `build.sh` finds), and are built
+here otherwise. The Zephyr SDK 1.0.1 (`~/zephyr-sdk-1.0.1`) builds the FPGA's on-chip boot loader.
 
 ## Daemon
 
 In `daemon/`: `cargo test`; `cargo run -- --sim --http 127.0.0.1:18080 --stream 127.0.0.1:15004 --web ../web
 --files /tmp/psud` serves the pages with a simulated card; `python3 tests/test_end_to_end.py localhost:18080`
-(`STREAM_PORT=15004`) checks it. The card's build: `linux/build.sh` (Buildroot package `psud`), or
-`cargo build --release --target riscv32gc-unknown-linux-gnu` after a Buildroot build (its linker and glibc).
-Rust: rustup with the nightly of `daemon/rust-toolchain.toml`.
+(`STREAM_PORT=15004`) checks it. The card's build is Yocto's recipe `psud` (`linux/build.sh psud`,
+or with all of Linux), with OpenEmbedded's Rust; `daemon/rust-toolchain.toml` names the same version for rustup, for
+the tests and the simulated card on the PC.
 
 ## Testbenches
 

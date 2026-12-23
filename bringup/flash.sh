@@ -6,7 +6,7 @@
 # is put into the FPGA over JTAG and writes the flash ("jtag_bridge"), then the golden image is loaded again to
 # run it. As the Ti60 card's flash.sh. The chip (Ti135N484 or Tz100N484, fpga/tz100_soc/fpga_device.py) and so the
 # loader are the ones the images were built for: the golden image's header ("Device: ") in flash.hex.
-# Flash layout: linux/br2-tz100/board/tz100_psu/tz100_psu.dtsi (partitions). Only with the power stage off.
+# Flash layout: linux/meta-tz100/board/tz100_psu.dtsi (partitions). Only with the power stage off.
 #   ./flash.sh [flash.hex] [flash_boot.bin]
 #   ./flash.sh --fpga-only [flash.hex]      only the FPGA images and their state (0..0xe10000, OpenSBI and
 #                                           U-Boot erased: write them too unless they were never there)

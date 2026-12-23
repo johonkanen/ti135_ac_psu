@@ -9,7 +9,7 @@ end of the task and report."* Give it one task at a time; task 5 is a design pro
 ## What the project is
 
 The AC in/out power supply (from ti60_ac_inout_psu) on the efinix_soc_board card: a Ti135N484C4 FPGA with a hard
-quad-core RISC-V running Linux (Buildroot), a Rust daemon (`daemon/`, psud) that talks to the FPGA logic through
+quad-core RISC-V running Linux (Yocto), a Rust daemon (`daemon/`, psud) that talks to the FPGA logic through
 a register bus and serves the web pages and the scope's stream. The FPGA logic is VHDL under `fpga/psu` (the
 PSU's own) and `fpga/source` (modules and submodule libraries); the card's top level is
 `fpga/tz100_soc/tz100_soc_top.vhd`, Efinix's Verilog modules are in `fpga/tz100_soc/tz100_soc_platform.v`.

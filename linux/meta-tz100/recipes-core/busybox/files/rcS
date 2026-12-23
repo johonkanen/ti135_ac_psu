@@ -1,0 +1,5 @@
+#!/bin/sh
+# Starts the card: the scripts /etc/init.d/S??* in the order of their names, one after the other
+for i in /etc/init.d/S??*; do
+	[ -f "$i" ] && "$i" start
+done

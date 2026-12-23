@@ -1,0 +1,7 @@
+# brought up by /etc/init.d/S01network, which adds the last lease's address to eth0
+auto lo
+iface lo inet loopback
+
+auto eth0
+iface eth0 inet dhcp
+  hostname $(hostname)

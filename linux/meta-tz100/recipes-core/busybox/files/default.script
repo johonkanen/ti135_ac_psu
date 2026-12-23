@@ -1,0 +1,61 @@
+#!/bin/sh
+# udhcpc's script (/etc/init.d/S01network starts udhcpc through ifup): the lease set on the interface, or a link-local
+# address by avahi-autoipd while there is none; then the hooks in default.script.d.
+[ -n "$1" ] || { echo "called by udhcpc only" >&2; exit 1; }
+RESOLV_CONF=/etc/resolv.conf        # a link to /run/resolv.conf
+AUTOIPD=/usr/sbin/avahi-autoipd
+
+# this interface's lines out of resolv.conf, others' kept
+resolv_clean() {
+	kept=$(grep -v "# $interface\$" "$RESOLV_CONF" 2> /dev/null)
+	if [ -n "$kept" ]; then echo "$kept" > "$RESOLV_CONF"; else : > "$RESOLV_CONF"; fi
+}
+autoipd_stop() {
+	[ -x "$AUTOIPD" ] && "$AUTOIPD" -c "$interface" && "$AUTOIPD" -k "$interface"
+}
+
+case "$1" in
+deconfig)
+	ip link set "$interface" up
+	ip -4 addr flush dev "$interface"
+	resolv_clean
+	autoipd_stop
+	;;
+leasefail|nak)
+	[ -x "$AUTOIPD" ] && { "$AUTOIPD" -c "$interface" || "$AUTOIPD" -wD "$interface" --no-chroot; }
+	;;
+bound|renew)
+	autoipd_stop
+	/sbin/ifconfig "$interface" "$ip" ${broadcast:+broadcast $broadcast} ${subnet:+netmask $subnet}
+	# RFC 3442: with static routes given, the router option is not used
+	if [ -n "$staticroutes" ]; then
+		ip -4 route flush dev "$interface" scope global
+		set -- "$1" $staticroutes
+		event=$1; shift
+		while [ -n "$1" ] && [ -n "$2" ]; do
+			if [ "$2" = 0.0.0.0 ]; then ip route replace "$1" dev "$interface"
+			else ip route replace "$1" via "$2" dev "$interface"; fi
+			shift 2
+		done
+		set -- "$event"
+	elif [ -n "$router" ]; then
+		while ip route del default dev "$interface" 2> /dev/null; do :; done
+		metric=0
+		for i in $router; do
+			ip route add default via "$i" dev "$interface" metric $metric
+			metric=$((metric + 1))
+		done
+	fi
+	resolv_clean
+	names=${search:-$domain}
+	[ -n "$names" ] && echo "search $names # $interface" >> "$RESOLV_CONF"
+	for i in $dns; do
+		echo "nameserver $i # $interface" >> "$RESOLV_CONF"
+	done
+	;;
+esac
+
+for hook in "$0.d"/*; do
+	[ -f "$hook" ] && [ -x "$hook" ] && "$hook" "$1"
+done
+exit 0

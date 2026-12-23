@@ -1,6 +1,5 @@
-# The nightly psud was built and tested with: riscv32gc-unknown-linux-gnu is a tier 3 target, std is built from
-# source (rust-src, -Zbuild-std in .cargo/config.toml).
+# The version of the card's build (OpenEmbedded-Core's rust recipe in linux/yocto), for the tests and the simulated card
+# on the PC: psud is tested with the compiler it is built with.
 [toolchain]
-channel = "nightly-2026-11-19"
-components = ["rust-src"]
+channel = "1.94.1"
 profile = "minimal"

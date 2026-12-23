@@ -1,4 +1,4 @@
-//! Linux's A/B update through RAUC (linux/br2-tz100/board/tz100_psu: rootfs_overlay/etc/rauc/system.conf,
+//! Linux's A/B update through RAUC (linux/meta-tz100/board: rootfs_overlay/etc/rauc/system.conf,
 //! u-boot/tz100_env.txt). The eMMC has two root slots, each a whole Linux (the kernel in /boot) with psud and the
 //! FPGA application image it brings along (update.rs: install_bundled). A bundle (update.raucb, signed, from
 //! linux/build.sh) uploaded to /update goes into the slot not running; U-Boot boots it next, three tries, and
@@ -44,7 +44,7 @@ fn rauc(args: &[&str]) -> Result<String, String> {
     Err(tail[tail.len().saturating_sub(3)..].join(" / "))
 }
 
-/// U-Boot's boot scripts as this Linux brings them (post-build.sh, from u-boot/tz100_env.txt), set in the stored
+/// U-Boot's boot scripts as this Linux brings them (tz100-base.bb, from u-boot/tz100_env.txt), set in the stored
 /// environment where they differ: a card's environment is otherwise the one of its first installation. Only
 /// from a slot marked good; nothing stands behind the environment but its redundant copy.
 fn boot_environment() {

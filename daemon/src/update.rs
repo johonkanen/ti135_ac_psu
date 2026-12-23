@@ -53,7 +53,7 @@
 //!   version register, neither from changed sources): a golden image is the same design as its application
 //!   image, so what is written has been seen working on this card.
 //!
-//! The boot code (linux/output/images/boot_update.bin of post-image.sh: "TZ100BOT", OpenSBI and U-Boot as they
+//! The boot code (linux/output/images/boot_update.bin of make_boot_images.sh: "TZ100BOT", OpenSBI and U-Boot as they
 //! sit in slot A) is tried like an application image, with slot A behind it (2026-12-10; before, it was written
 //! over slot A with nothing behind it). install_boot writes it into slot B, its header last, and marks the
 //! application image untried; the FPGA then reloads from the application image, whose boot loader takes slot
@@ -100,7 +100,7 @@ pub const APPLICATION_ADDRESS: u32 = 0x80_0000;
 const HEADER_VERSION: usize = 60;
 const VERSION_REGISTER: u32 = 1335;
 const VERSION_DIRTY: u32 = 1 << 31;
-/// the boot code's upload (linux/br2-tz100/board/tz100_psu/post-image.sh)
+/// the boot code's upload (linux/meta-tz100/board/make_boot_images.sh)
 pub const BOOT_MAGIC: &[u8; 8] = b"TZ100BOT";
 const BOOT_KIND: u32 = 2;
 const BOOT_ADDRESS: u32 = 0x60_0000;
@@ -121,7 +121,7 @@ const BOOT_INFO_MAGIC: u32 = 0x4942_5a54; // "TZBI"
 const BOOT_LOADER_NOTE: &str = ".boot_b_loader";
 const BOOT_TRIAL_NOTE: &str = ".boot_b_trial";
 const WRITE_ATTEMPTS: usize = 3;
-/// the application image of the root filesystem (linux/br2-tz100/board/tz100_psu/post-build.sh)
+/// the application image of the root filesystem (linux/meta-tz100/recipes-tz100/tz100-fpga-image)
 pub const BUNDLED: &str = "/usr/share/psud/fpga/application_update.bin";
 
 const STATE_MAGIC: u32 = 0x5347_5046; // "FPGS"

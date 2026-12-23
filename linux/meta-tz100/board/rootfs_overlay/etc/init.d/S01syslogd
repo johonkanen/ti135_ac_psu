@@ -1,0 +1,24 @@
+#!/bin/sh
+# busybox syslogd: the system's log, /var/log/messages (in memory: /etc/fstab)
+DAEMON=/sbin/syslogd
+PIDFILE=/var/run/syslogd.pid
+
+case "$1" in
+start)
+	printf "Starting syslogd: "
+	# it writes no pid file itself: kept in the foreground (-n), start-stop-daemon writes it
+	start-stop-daemon -S -q -b -m -p "$PIDFILE" -x "$DAEMON" -- -n && echo "OK" || echo "FAIL"
+	;;
+stop)
+	printf "Stopping syslogd: "
+	start-stop-daemon -K -q -p "$PIDFILE" && rm -f "$PIDFILE" && echo "OK" || echo "FAIL"
+	;;
+restart)
+	"$0" stop
+	"$0" start
+	;;
+*)
+	echo "usage: $0 {start|stop|restart}"
+	exit 1
+	;;
+esac

@@ -376,7 +376,7 @@ The strobed input is the part that is new and the one to get right:
 
 ## Software
 
-- Linux: `sdhci-tz100.c` on `sdhci-pltfm` (a patch directory for the kernel in `br2-tz100`): the clock, the
+- Linux: `sdhci-tz100.c` on `sdhci-pltfm` (a patch directory for the kernel in `meta-tz100`): the clock, the
   HS400 and enhanced strobe bits of host control 2, HS200's tuning (the PLL phase scan, CMD21), RST_n.
   Device tree: `mmc-hs200-1_8v`, `mmc-hs400-1_8v`, `mmc-hs400-enhanced-strobe`.
 - U-Boot: its sdhci driver with the same glue, high speed or HS200. A gain by itself: transfers by DMA where
@@ -586,7 +586,7 @@ each phase from the timing report.
 The branch is on top of main (rebased 2026-12-17: Linux 7.3.8, the eMMC's 15 degree fix, the build scripts'
 fixes).
 
-- **`sdhci-tz100`**, kernel patch 0030 (`linux/br2-tz100/board/tz100_psu/linux/patches`): on `sdhci-pltfm`,
+- **`sdhci-tz100`**, kernel patch 0030 (`linux/meta-tz100/board/linux/patches`): on `sdhci-pltfm`,
   250 lines. It checks the host's "eMMC" register, takes the pins (0x100 bit 24), sets the PLL's phases, and
   tells the sdhci core what the host does not have: `SDHCI_QUIRK_32BIT_ADMA_SIZE` (a request whose pieces are
   not whole 32 bit words at such addresses goes by the buffer register), `SDHCI_QUIRK2_ACMD23_BROKEN` (the core
@@ -616,7 +616,7 @@ What the glue's defaults do not know, and the card will tell:
 
 ## U-Boot's glue (step 6, 2026-12-17)
 
-- **`tz100_sdhci`**, U-Boot patch 0110 (`linux/br2-tz100/board/tz100_psu/u-boot/patches`): on U-Boot's sdhci
+- **`tz100_sdhci`**, U-Boot patch 0110 (`linux/meta-tz100/board/u-boot/patches`): on U-Boot's sdhci
   with ADMA2, 200 lines. The same pins, phases and tuning as Linux's driver; up to HS200. It gives the pins
   back to Efinix's controller before the operating system starts (a Linux with Efinix's driver still works
   after it; `sdhci-tz100` takes them itself). Compiled with the card's U-Boot 2026.10 configuration without a

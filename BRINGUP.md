@@ -99,7 +99,7 @@ What the first bring-up found, and what this design does about it:
   moves the sampling point; the PHY's 2 ns on top of it fails. `phy-mode = "rgmii-txid"`: the PHY delays only
   TXC (TXC leaves the FPGA edge-aligned on io_tseClk). The Realtek driver sets both delays from phy-mode, over the
   straps (RXDLY 1, TXDLY 0). U-Boot's efinix_tse forced the RX delay on whatever the mode: patch
-  `linux/br2-tz100/board/tz100_psu/u-boot/patches/0100-...` (from the first bring-up).
+  `linux/meta-tz100/board/u-boot/patches/0100-...` (from the first bring-up).
 - **Receive nibble pairing.** The DDIO resync inputs give a byte as {LO(n+1), HI(n)}; with the MAC's
   `RGMII_RXC_EDGE = 1` it took {LO(n), HI(n)} and never saw a frame. This design uses `RGMII_RXC_EDGE = 0`
   (gen_ips.py, as the Ti60 card, which found the same thing), the pairing the first card's fix arrived at.
@@ -145,7 +145,7 @@ dd if=/dev/mmcblk0 bs=1M count=528 | md5sum                     # against md5sum
 
 Reboot: U-Boot's boot command (u-boot/tz100_env.txt) picks the RAUC slot, loads `/boot/Image` and
 `/boot/linux.dtb` from it and Linux mounts that slot. The eMMC runs HS200 at most (no data strobe for HS400); if tuning fails, take
-`mmc-hs200-1_8v` out of `linux/br2-tz100/board/tz100_psu/tz100_psu.dtsi` to fall back to high speed (52 MHz).
+`mmc-hs200-1_8v` out of `linux/meta-tz100/board/tz100_psu.dtsi` to fall back to high speed (52 MHz).
 
 ## 7. Linux checks
 

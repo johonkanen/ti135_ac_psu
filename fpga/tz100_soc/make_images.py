@@ -9,7 +9,7 @@ images/golden.hex and images/application.hex (build.sh golden, build.sh compile)
   images/application_update.bin    the application image as it is in that flash image (the golden image's header
                                    holds the image addresses), behind a header of our own, for psud's /update.
 
-The flash layout is the device tree's (linux/br2-tz100/board/tz100_psu/tz100_psu.dtsi, partitions).
+The flash layout is the device tree's (linux/meta-tz100/board/tz100_psu.dtsi, partitions).
 
 The update header, little endian: "TZ100FPG", header size (64), role (1, application), flash address, payload
 size, payload CRC-32, then the device and design ("Ti135N484 tz100_soc", the device from the bitstreams' own

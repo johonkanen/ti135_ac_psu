@@ -1,0 +1,15 @@
+#!/bin/sh
+# The kernel's settings of /etc/sysctl.d
+case "$1" in
+start|restart)
+	printf "Running sysctl: "
+	status=OK
+	for file in /etc/sysctl.d/*.conf; do
+		[ -f "$file" ] || continue
+		/sbin/sysctl -q -p "$file" || status=FAIL
+	done
+	echo "$status"
+	;;
+stop) ;;
+*) echo "usage: $0 {start|stop|restart}"; exit 1 ;;
+esac

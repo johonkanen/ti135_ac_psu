@@ -1,0 +1,6 @@
+#!/bin/sh
+# The random seed kept over restarts (/var/lib/seedrng): credited at the start, a new one written at both ends.
+case "$1" in
+start|stop|restart) seedrng || true ;;
+*) echo "usage: $0 {start|stop|restart}"; exit 1 ;;
+esac

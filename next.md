@@ -248,6 +248,16 @@ branch is built and not installed.
   bundle, with the card's present boot code), the boot code after it, on its own.
 - The first clean build stopped once in glibc's install (sotruss-lib.so linked before libc.so.6 was in place: a
   race of the parallel make); running build.sh again went on, and glibc alone built again from clean without it.
+- Yocto in Buildroot's place (2026-12-23, branch tz100_yocto; not on a card yet): Yocto 6.0 in `linux/yocto/`
+  (submodules), the card's layer `linux/meta-tz100`, `linux/build.sh` as before with the same names in
+  `linux/output/images`. The paths above under `br2-tz100/board/tz100_psu` are now under `meta-tz100/board`.
+  Linux 7.3.8, U-Boot 2026.10, OpenSBI 1.7 and GCC 15.3 are the same versions with the same patches; the device tree
+  and U-Boot's configuration came out the same as Buildroot's, the kernel's configuration but for GPIO_CDEV_V1 (off).
+  psud is built with the distribution's Rust 1.94.1, no nightly. Checked in an emulated rv32 machine (QEMU's virt
+  with a test kernel, so neither the card's kernel, drivers nor boot code): the start, SSH and sudo, a RAUC install
+  into slot B and the start from it, the boot scripts' `fw_setenv`. Gone from the root filesystem: crond's start,
+  gesftpserver (OpenSSH's sftp-server instead), libgpiod 1 (2.2 instead: other tool options), Efinix's demo firmware.
+  First on a card: the bundle alone, with the card's present boot code.
 - Different in 7.3, to look at on the card: no PREEMPT_NONE any more (now PREEMPT_LAZY: the stream's rate again);
   the contiguous memory's heap is /dev/dma_heap/default_cma_region, not linux,cma (psud takes the one that is not
   "system", so it should find it); Image 12.4 MB (was 10.1).

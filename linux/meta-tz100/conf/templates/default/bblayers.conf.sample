@@ -1,0 +1,10 @@
+# written by linux/build.sh from linux/meta-tz100/conf/templates/default
+POKY_BBLAYERS_CONF_VERSION = "2"
+BBPATH = "${TOPDIR}"
+BBFILES ?= ""
+BBLAYERS ?= " \
+    ##OEROOT##/meta \
+    ##OEROOT##/../meta-openembedded/meta-oe \
+    ##OEROOT##/../meta-rauc \
+    ##OEROOT##/../../meta-tz100 \
+"
