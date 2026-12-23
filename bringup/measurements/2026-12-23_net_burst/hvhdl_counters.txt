@@ -1,0 +1,5 @@
+0x68=0x0003B7FB 0x6c=0x0000D58E 0x70=0x00000000 0x88=0x00000000 0x8c=0x00000000 rx_err=0 tx_err=0 tcp out=243547 retrans=44 inerrs=0
+0x68=0x004A9CF3 0x6c=0x00117885 0x70=0x00000000 0x88=0x00000000 0x8c=0x00000000 rx_err=0 tx_err=0 tcp out=4888967 retrans=558 inerrs=0
+[  321.632699] efinix_tsemac e9100000.ethernet eth0: the receive DMA had stopped: ring armed again (4 times)
+[  326.891927] efinix_tsemac e9100000.ethernet eth0: the receive DMA had stopped: ring armed again (5 times)
+[  338.587590] efinix_tsemac e9100000.ethernet eth0: the receive DMA had stopped: ring armed again (6 times)

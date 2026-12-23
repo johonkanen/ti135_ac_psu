@@ -9,13 +9,14 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
 (2026-12-23, all of it installed over the network. "Our host" is the eMMC host of `EMMC_HOST_PLAN.md`.)
 
 - **Flash:** golden FPGA image at 0 (build 36ff1bf, crc32 9d013df1, started from at a power cycle), application
-  image at 0x800000 (build 3a9597a, crc32 2649a7b6, confirmed; `link_sync`'s reading at 5.7 us), both with our host
+  image at 0x800000 (build 8f06908, crc32 272bc439, confirmed 2026-12-23; the first with hVHDL_gigabit_ethernet's
+  MAC; the bundle 3a9597a's own was 2649a7b6), both with our host
   beside Efinix's controller.
   The boot code's slot A (OpenSBI and U-Boot at 0x600000, which the golden image starts) is on Efinix's
   controller, its slot B (crc32 05df05ec, which the application image starts) on our host. U-Boot's
   environment at 0x780000 with a redundant copy at 0x790000.
 - **eMMC:** RAUC slots A and B (each a whole Linux with its kernel and FPGA image), data partition on /data.
-  The card runs slot B (bundle 3a9597a), slot A (db92578) is the one before it, both on our host in HS400. No
+  The card runs slot B (bundle 3a9597a, its bundled FPGA image replaced by 8f06908's), slot A (db92578) is the one before it, both on our host in HS400. No
   slot is on Efinix's controller any more (4e42c37 was, in slot A until 2026-12-23).
 - **To mind:** an application image without our host (any build from before it) must not meet the boot code in
   slot B, whose U-Boot needs it: the boot code of before goes back first (`EMMC_HOST_PLAN.md`). A golden image
@@ -164,8 +165,12 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    Left of the dropout: the transmit side, under a heavy burst from the card.
    Tried for the same day, the supply off (bringup/bench/net_burst.py, with net_watch.sh on the card): two clients
    connecting anew again and again, a capture of 16 MB each time, 6.5 GB over 195 connections in 4 minutes: it did
-   not come, and no pause frame either. To be tried the same with hVHDL_gigabit_ethernet's MAC in the place of
-   Efinix's (fpga/source/ethernet/eth_mac_soc.vhd); a clean run there does not show it cured.
+   not come, and no pause frame either. The same with hVHDL_gigabit_ethernet's MAC in the place of Efinix's
+   (fpga/source/ethernet/eth_mac_soc.vhd, build 8f06908): 6.6 GB over 200 connections, no dropout, no CRC error,
+   receive error or cut frame, and the spanning tree messages no longer counted as errors. Since the fault did not
+   come with Efinix's MAC either, this does not show it cured. With both MACs the receive DMA stopped now and then
+   under this load and patch 0006's watchdog armed it again (8 times with Efinix's, 6 with ours): not the MAC's
+   doing, the cause not looked for yet. ethtool -d on this MAC has no bus error to run into (issue 31).
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
    from dhb_test's old default. Not inverted, a run's first period at phase 0 drew -50 A (the current reading's
