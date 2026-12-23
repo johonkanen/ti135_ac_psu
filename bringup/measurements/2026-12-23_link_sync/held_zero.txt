@@ -1,0 +1,9 @@
+1420..1429: [256, 395, 231390, 462779, 625, 62500, 231390, 231389, 6250, 719]
+  2.95 s  start: sequencer 0x0306 idle  links [130.52, 129.98]  boost duty 0.092  dhb status 0x302 command +0.0357 phase 11  trips 0
+  3.65 s  link sync 0x10201, patience 6250: sequencer 0x0306 idle  links [129.98, 130.46]  boost duty 0.099  dhb status 0x302 command +0.0421 phase 13  trips 0
+  4.61 s  duty 0.5: sequencer 0x0306 idle  links [129.92, 127.37]  boost duty 0.102  dhb status 0x302 command +0.0483 phase 15  trips 0
+        duty 0.5: requests 157465/s, conversions 52327/s; sync 126.9 .. 133.1 V, unchanged for 62 us at most; free 129.7 .. 131.2 V  ok
+  6.66 s  stopped: sequencer 0x0300 stopped  links [113.37, 129.51]  boost duty 0.090  dhb status 0x200 command +0.0000 phase 0  trips 0
+  8.18 s  off: sequencer 0x0000 off  links [113.91, 129.51]  boost duty 0.090  dhb status 0x200 command +0.0000 phase 0  trips 1
+1420, 1428 back: 0x10200 6250
+all as expected

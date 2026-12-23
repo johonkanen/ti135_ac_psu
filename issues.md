@@ -147,6 +147,13 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    (bringup/bench/supply_watch.py): idle, the script's connection closed without a stop, stopped 3.1 s later
    with the log's line. A page open in a browser counts as someone there (its heartbeat each second): with
    one open the supply stayed up.
+   Again 2026-12-23 on db92578, 27 s into a sweep of held duties (link_sync_held.py, a capture of 1 MB each 1.3 s; a
+   psud page was open in a browser when looked at after it): no ping, no ARP. **The cable out and in brought it back
+   this time**, after about 5 minutes and without a restart, so the kernel's messages are kept: none of the network
+   before the replug. The card had gone on receiving: its connections stood in SYN_RECV, its answers sent and never
+   seen by the PC, so the transmit side is what stood, though the driver's count of sent packets went on. The
+   receive side counts errors all the time (1295 of 12881 packets, 5 more in 10 s of quiet afterwards), not
+   explained. psud stopped the supply after 3 s by itself, as its log says; the gate supplies stay on then.
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
    from dhb_test's old default. Not inverted, a run's first period at phase 0 drew -50 A (the current reading's

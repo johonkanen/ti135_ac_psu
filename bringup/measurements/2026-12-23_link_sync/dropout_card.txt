@@ -1,0 +1,203 @@
+760 0x00000000
+780 0x00000200
+1100 0x00000001
+1140 0x00000002
+1340 0x00000000
+1420 0x00010200
+1428 0x0000186A
+ 07:37:45 up 43 min,  load average: 0.10, 0.14, 0.15
+Wed Dec 23 07:37:45 UTC 2026
+== messages
+Dec 23 06:57:57 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'dd if=/dev/mmcblk0p1 bs=4M count=1 skip=387 iflag=direct 2>/dev/null | gzip -1'
+Dec 23 06:58:01 tz100-psu authpriv.info dropbear[886]: Exit (admin) from <192.168.1.175:64943>: Disconnect received
+Dec 23 06:58:01 tz100-psu authpriv.info dropbear[895]: Child connection from 192.168.1.175:64967
+Dec 23 06:58:01 tz100-psu authpriv.notice dropbear[895]: Password auth succeeded for 'admin' from 192.168.1.175:64967
+Dec 23 06:58:01 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'dd if=/dev/mmcblk0p1 bs=4M count=1 skip=0 iflag=direct 2>/dev/null | gzip -1'
+Dec 23 06:58:02 tz100-psu authpriv.info dropbear[895]: Exit (admin) from <192.168.1.175:64967>: Disconnect received
+Dec 23 06:58:02 tz100-psu authpriv.info dropbear[900]: Child connection from 192.168.1.175:51954
+Dec 23 06:58:02 tz100-psu authpriv.notice dropbear[900]: Password auth succeeded for 'admin' from 192.168.1.175:51954
+Dec 23 06:58:02 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'dd if=/dev/mmcblk0p1 bs=4M count=1 skip=2 iflag=direct 2>/dev/null | gzip -1'
+Dec 23 06:58:19 tz100-psu authpriv.info dropbear[900]: Exit (admin) from <192.168.1.175:51954>: Disconnect received
+Dec 23 06:58:19 tz100-psu authpriv.info dropbear[1096]: Child connection from 192.168.1.175:64946
+Dec 23 06:58:19 tz100-psu authpriv.notice dropbear[1096]: Password auth succeeded for 'admin' from 192.168.1.175:64946
+Dec 23 06:58:19 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'dd if=/dev/mmcblk0p1 bs=4M count=1 skip=5 iflag=direct 2>/dev/null | gzip -1'
+Dec 23 06:58:34 tz100-psu authpriv.info dropbear[1096]: Exit (admin) from <192.168.1.175:64946>: Disconnect received
+Dec 23 06:58:34 tz100-psu authpriv.info dropbear[1278]: Child connection from 192.168.1.175:64989
+Dec 23 06:58:34 tz100-psu authpriv.notice dropbear[1278]: Password auth succeeded for 'admin' from 192.168.1.175:64989
+Dec 23 06:58:34 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'dd if=/dev/mmcblk0p1 bs=4M count=1 skip=14 iflag=direct 2>/dev/null | gzip -1'
+Dec 23 06:58:37 tz100-psu authpriv.info dropbear[353]: Exit (admin) from <192.168.1.175:64926>: Disconnect received
+Dec 23 06:58:42 tz100-psu authpriv.info dropbear[1278]: Exit (admin) from <192.168.1.175:64989>: Disconnect received
+Dec 23 06:58:49 tz100-psu authpriv.info dropbear[1329]: Child connection from 192.168.1.175:64922
+Dec 23 06:58:50 tz100-psu authpriv.notice dropbear[1329]: Password auth succeeded for 'admin' from 192.168.1.175:64922
+Dec 23 06:58:50 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'ps | grep -E \'dd if|sha256sum\' | grep -v grep; true'
+Dec 23 06:58:50 tz100-psu authpriv.info dropbear[1329]: Exit (admin) from <192.168.1.175:64922>: Disconnect received
+Dec 23 06:58:50 tz100-psu authpriv.info dropbear[1335]: Child connection from 192.168.1.175:64924
+Dec 23 06:58:50 tz100-psu authpriv.notice dropbear[1335]: Password auth succeeded for 'admin' from 192.168.1.175:64924
+Dec 23 06:58:50 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'dd if=/dev/mmcblk0p1 bs=4M count=1 skip=32 iflag=direct 2>/dev/null | gzip -1'
+Dec 23 06:58:51 tz100-psu authpriv.info dropbear[1335]: Exit (admin) from <192.168.1.175:64924>: Disconnect received
+Dec 23 06:58:51 tz100-psu authpriv.info dropbear[1340]: Child connection from 192.168.1.175:64956
+Dec 23 06:58:51 tz100-psu authpriv.notice dropbear[1340]: Password auth succeeded for 'admin' from 192.168.1.175:64956
+Dec 23 06:58:51 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'find / -xdev -newermt "2026-12-23 06:53:00" 2>/dev/null | head -20; dmesg | grep -ciE "I/O error|mmc0.*(error|crc|timeout)"'
+Dec 23 06:58:51 tz100-psu authpriv.info dropbear[1340]: Exit (admin) from <192.168.1.175:64956>: Disconnect received
+Dec 23 07:02:53 tz100-psu authpriv.info dropbear[1458]: Child connection from 192.168.1.175:64991
+Dec 23 07:02:53 tz100-psu authpriv.notice dropbear[1458]: Password auth succeeded for 'admin' from 192.168.1.175:64991
+Dec 23 07:02:53 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'which devmem usleep awk python3; for r in 760 780 781 1100 1120 1121 1122 1123 1124 1140 1156; do echo $r $(devmem $((0xe8100000+4*r)) 32); done; tail -5 /data/log/mess
+Dec 23 07:02:53 tz100-psu authpriv.info dropbear[1458]: Exit (admin) from <192.168.1.175:64991>: Disconnect received
+Dec 23 07:03:33 tz100-psu authpriv.info dropbear[1492]: Child connection from 192.168.1.175:64937
+Dec 23 07:03:34 tz100-psu authpriv.notice dropbear[1492]: Password auth succeeded for 'admin' from 192.168.1.175:64937
+Dec 23 07:03:34 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'while read op r v; do a=$((0xe8100000 + 4 * r)); case $op in w) devmem $a 32 $v; echo ok;; r) echo $(devmem $a 32);; c) x=$(devmem 0xe810163c 32); y=$(devmem 0xe810164c
+Dec 23 07:03:39 tz100-psu authpriv.info dropbear[1492]: Exit (admin) from <192.168.1.175:64937>: Disconnect received
+Dec 23 07:03:44 tz100-psu authpriv.info dropbear[1518]: Child connection from 192.168.1.175:64994
+Dec 23 07:03:44 tz100-psu authpriv.notice dropbear[1518]: Password auth succeeded for 'admin' from 192.168.1.175:64994
+Dec 23 07:03:44 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'grep psud /var/log/messages | tail -8'
+Dec 23 07:03:44 tz100-psu authpriv.info dropbear[1518]: Exit (admin) from <192.168.1.175:64994>: Disconnect received
+Dec 23 07:04:05 tz100-psu authpriv.info dropbear[1532]: Child connection from 192.168.1.175:64949
+Dec 23 07:04:05 tz100-psu authpriv.notice dropbear[1532]: Password auth succeeded for 'admin' from 192.168.1.175:64949
+Dec 23 07:04:06 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'while read op r v; do a=$((0xe8100000 + 4 * r)); case $op in w) devmem $a 32 $v; echo ok;; r) echo $(devmem $a 32);; c) x=$(devmem 0xe810163c 32); y=$(devmem 0xe810164c
+Dec 23 07:04:12 tz100-psu authpriv.info dropbear[1532]: Exit (admin) from <192.168.1.175:64949>: Disconnect received
+Dec 23 07:30:38 tz100-psu authpriv.info dropbear[2221]: Child connection from 192.168.1.175:64988
+Dec 23 07:30:38 tz100-psu authpriv.notice dropbear[2221]: Password auth succeeded for 'admin' from 192.168.1.175:64988
+Dec 23 07:30:38 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'devmem 0xe8101630 32 0x010201'
+Dec 23 07:30:38 tz100-psu authpriv.info dropbear[2221]: Exit (admin) from <192.168.1.175:64988>: Disconnect received
+Dec 23 07:30:39 tz100-psu authpriv.info dropbear[2224]: Child connection from 192.168.1.175:64947
+Dec 23 07:30:39 tz100-psu authpriv.notice dropbear[2224]: Password auth succeeded for 'admin' from 192.168.1.175:64947
+Dec 23 07:30:40 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'devmem 0xe8101630 32'
+Dec 23 07:30:40 tz100-psu authpriv.info dropbear[2224]: Exit (admin) from <192.168.1.175:64947>: Disconnect received
+Dec 23 07:30:40 tz100-psu authpriv.info dropbear[2227]: Child connection from 192.168.1.175:64983
+Dec 23 07:30:40 tz100-psu authpriv.notice dropbear[2227]: Password auth succeeded for 'admin' from 192.168.1.175:64983
+Dec 23 07:30:40 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'devmem 0xe8101634 32'
+Dec 23 07:30:40 tz100-psu authpriv.info dropbear[2227]: Exit (admin) from <192.168.1.175:64983>: Disconnect received
+Dec 23 07:30:40 tz100-psu authpriv.info dropbear[2230]: Child connection from 192.168.1.175:64926
+Dec 23 07:30:40 tz100-psu authpriv.notice dropbear[2230]: Password auth succeeded for 'admin' from 192.168.1.175:64926
+Dec 23 07:30:40 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'devmem 0xe8101638 32'
+Dec 23 07:30:40 tz100-psu authpriv.info dropbear[2230]: Exit (admin) from <192.168.1.175:64926>: Disconnect received
+Dec 23 07:30:44 tz100-psu authpriv.info dropbear[2233]: Child connection from 192.168.1.175:65004
+Dec 23 07:30:44 tz100-psu authpriv.notice dropbear[2233]: Password auth succeeded for 'admin' from 192.168.1.175:65004
+Dec 23 07:30:44 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'devmem 0xe8101630 32 0x100'
+Dec 23 07:30:44 tz100-psu authpriv.info dropbear[2233]: Exit (admin) from <192.168.1.175:65004>: Disconnect received
+Dec 23 07:30:48 tz100-psu authpriv.info dropbear[2240]: Child connection from 192.168.1.175:64962
+Dec 23 07:30:48 tz100-psu authpriv.notice dropbear[2240]: Password auth succeeded for 'admin' from 192.168.1.175:64962
+Dec 23 07:30:48 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'while read op r v; do a=$((0xe8100000 + 4 * r)); case $op in w) devmem $a 32 $v; echo ok;; r) echo $(devmem $a 32);; c) x=$(devmem 0xe810163c 32); y=$(devmem 0xe810164c
+Dec 23 07:30:58 tz100-psu authpriv.info dropbear[2240]: Exit (admin) from <192.168.1.175:64962>: Disconnect received
+Dec 23 07:31:10 tz100-psu authpriv.info dropbear[2278]: Child connection from 192.168.1.175:65002
+Dec 23 07:31:11 tz100-psu authpriv.notice dropbear[2278]: Password auth succeeded for 'admin' from 192.168.1.175:65002
+Dec 23 07:31:11 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'while read op r v; do a=$((0xe8100000 + 4 * r)); case $op in w) devmem $a 32 $v; echo ok;; r) echo $(devmem $a 32);; c) x=$(devmem 0xe810163c 32); y=$(devmem 0xe810164c
+Dec 23 07:32:41 tz100-psu authpriv.info dropbear[2278]: Exit (admin) from <192.168.1.175:65002>: Disconnect received
+Dec 23 07:37:01 tz100-psu kern.info kernel: [ 2556.514819] efinix_tsemac e9100000.ethernet eth0: Link is Down
+Dec 23 07:37:06 tz100-psu kern.info kernel: [ 2561.636066] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+Dec 23 07:37:44 tz100-psu authpriv.info dropbear[2606]: Child connection from 192.168.1.175:64937
+Dec 23 07:37:44 tz100-psu authpriv.notice dropbear[2606]: Password auth succeeded for 'admin' from 192.168.1.175:64937
+Dec 23 07:37:44 tz100-psu authpriv.notice sudo:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/sh -c 'for r in 760 780 1100 1140 1340 1420 1428; do echo $r $(devmem $((0xe8100000+4*r)) 32); done; uptime; date; echo "== messages"; tail -80 /var/log/messages; echo "== dme
+== dmesg
+[    0.358265] 0x000000800000-0x000000e00000 : "fpga_application"
+[    0.365159] 0x000000e00000-0x000000e10000 : "fpga_state"
+[    0.372174] 0x000000e10000-0x000001000000 : "boot_b"
+[    0.379834] spinal-lib,spi-1.1 e8030000.spi: base (ptrval), irq -6
+[    0.406988] efinix_tsemac e9100000.ethernet (unnamed net_device) (uninitialized): Setting MDIO clock divisor to 200000000/39 Hz host clock.
+[    0.422445] efx-watchdog e8050000.watchdog: Successfully register watchdog driver
+[    0.424671] device-mapper: ioctl: 4.50.0-ioctl (2025-04-28) initialised: dm-devel@lists.linux.dev
+[    0.430460] riscv-pmu-sbi: SBI PMU extension is available
+[    0.430731] riscv-pmu-sbi: 16 firmware and 2 hardware counters
+[    0.430990] riscv-pmu-sbi: Perf sampling/filtering is not supported as sscof extension is not available
+[    0.436472] NET: Registered PF_INET6 protocol family
+[    0.442565] Segment Routing with IPv6
+[    0.442989] In-situ OAM (IOAM) with IPv6
+[    0.443515] NET: Registered PF_PACKET protocol family
+[    0.469463] mmc0: SDHCI controller on e9500000.mmc [e9500000.mmc] using ADMA
+[    0.521812] clk: Disabling unused clocks
+[    0.523458] Waiting for root device /dev/mmcblk0p1...
+[    0.537389] sdhci-tz100 e9500000.mmc: tuning: points 1100001111111111, point 11 (10 steps from one that fails), latency 4
+[    0.573420] sdhci-tz100 e9500000.mmc: HS400 tuning: the strobe HHHHLLLLLLL---- (steps -7 to 7), its falling edge at -3.5: clock shift 5, point 15 (step 14), the probe at 1
+[    0.583103] sdhci-tz100 e9500000.mmc: HS400 tuning: latency 4
+[    0.583824] mmc0: new HS400 MMC card at address 0001
+[    0.586717] mmcblk0: mmc0:0001 016G01 14.5 GiB
+[    0.594156]  mmcblk0: p1 p2 p3
+[    0.598498] mmcblk0boot0: mmc0:0001 016G01 8.00 MiB
+[    0.604905] mmcblk0boot1: mmc0:0001 016G01 8.00 MiB
+[    0.611524] mmcblk0rpmb: mmc0:0001 016G01 4.00 MiB, chardev (247:0)
+[    0.633436] EXT4-fs (mmcblk0p1): INFO: recovery required on readonly filesystem
+[    0.633720] EXT4-fs (mmcblk0p1): write access will be enabled during recovery
+[    0.699776] EXT4-fs (mmcblk0p1): recovery complete
+[    0.703057] EXT4-fs (mmcblk0p1): mounted filesystem 5fb589f8-2e66-4b78-b57b-ea928fe58484 ro with ordered data mode. Quota mode: disabled.
+[    0.703581] VFS: Mounted root (ext4 filesystem) readonly on device 179:1.
+[    0.704235] devtmpfs: mounted
+[    0.705088] VFS: Pivoted into new rootfs
+[    0.705842] Freeing unused kernel image (initmem) memory: 316K
+[    0.706030] Kernel memory protection not selected by kernel config.
+[    0.706288] Run /sbin/init as init process
+[    0.706442]   with arguments:
+[    0.706661]     /sbin/init
+[    0.706806]   with environment:
+[    0.706946]     HOME=/
+[    0.707089]     TERM=linux
+[    0.808628] EXT4-fs (mmcblk0p1): re-mounted 5fb589f8-2e66-4b78-b57b-ea928fe58484 r/w.
+[    1.284249] EXT4-fs (mmcblk0p3): recovery complete
+[    1.286478] EXT4-fs (mmcblk0p3): mounted filesystem 18a8a852-1dd2-11b2-a95e-0bab5b8f2d65 r/w with ordered data mode. Quota mode: disabled.
+[    1.484828] net eth0: Promiscuous mode disabled.
+[    1.512367] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[    1.513030] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[    1.542558] net eth0: Promiscuous mode disabled.
+[    1.543098] net eth0: Promiscuous mode enabled.
+[    1.546577] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[    1.549953] net eth0: Promiscuous mode enabled.
+[    1.829827] net eth0: Promiscuous mode enabled.
+[    1.989488] net eth0: Promiscuous mode enabled.
+[    2.010744] net eth0: Promiscuous mode enabled.
+[    3.357463] random: crng init done
+[    3.410431] net eth0: Promiscuous mode enabled.
+[    6.634435] net eth0: Promiscuous mode enabled.
+[    6.634773] net eth0: Promiscuous mode enabled.
+[ 2556.514819] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[ 2561.636066] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+== net
+Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+    lo:   10798      47    0    0    0     0          0         0    10798      47    0    0    0     0       0          0
+  eth0:  991759   12881 1295 1411    0     0          0         0 48486170   10155    0    0    0     0       0          0
+2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc pfifo_fast state UP mode DEFAULT group default qlen 1000
+    link/ether 02:54:5a:31:30:30 brd ff:ff:ff:ff:ff:ff
+    RX:  bytes packets errors dropped  missed   mcast           
+        991829   12882   1295    1411       0       0 
+    TX:  bytes packets errors dropped carrier collsns           
+      48487609   10159      0       0       0       0 
+  15:       5212          0          0          0  SiFive PLIC   17 Edge      eth rx
+  16:       4488          0          0          0  SiFive PLIC   18 Edge      eth tx
+Active Internet connections (w/o servers)
+Proto Recv-Q Send-Q Local Address           Foreign Address         State       
+tcp        0      0 192.168.1.116:80        192.168.1.175:63757     SYN_RECV    
+tcp        0      0 192.168.1.116:80        192.168.1.175:63785     SYN_RECV    
+tcp        0      0 192.168.1.116:80        192.168.1.175:63994     SYN_RECV    
+tcp        0      0 192.168.1.116:22        192.168.1.175:64937     ESTABLISHED 
+tcp        0      0 192.168.1.116:80        192.168.1.175:64034     SYN_RECV    
+tcp        0      0 192.168.1.116:80        192.168.1.175:61585     ESTABLISHED 
+tcp        0      0 192.168.1.116:80        192.168.1.175:63846     SYN_RECV    
+tcp        0      0 192.168.1.116:80        192.168.1.175:63879     SYN_RECV    
+tcp        0      0 192.168.1.116:80        192.168.1.175:64457     ESTABLISHED 
+tcp        0      0 192.168.1.116:80        192.168.1.175:63784     SYN_RECV    
+tcp      234 186308 192.168.1.116:80        192.168.1.175:54682     ESTABLISHED 
+tcp        0      0 192.168.1.116:80        192.168.1.175:63844     SYN_RECV    
+tcp        0      0 192.168.1.116:80        192.168.1.175:63877     SYN_RECV    
+tcp        0 487884 192.168.1.116:80        192.168.1.175:61588     ESTABLISHED 
+tcp        0      0 192.168.1.116:80        192.168.1.175:64455     ESTABLISHED 
+tcp        0      0 192.168.1.116:80        192.168.1.175:64454     ESTABLISHED 
+tcp        0      0 192.168.1.116:80        192.168.1.175:61586     ESTABLISHED 
+tcp        0      0 192.168.1.116:80        192.168.1.175:64952     SYN_RECV    
+tcp        0      0 192.168.1.116:80        192.168.1.175:61583     ESTABLISHED 
+tcp        0      0 192.168.1.116:80        192.168.1.175:61584     ESTABLISHED 
+tcp        0      0 192.168.1.116:80        192.168.1.175:64081     SYN_RECV    
+tcp        0      0 192.168.1.116:80        192.168.1.175:61582     ESTABLISHED 
+tcp        0      0 192.168.1.116:80        192.168.1.175:64453     ESTABLISHED 
+tcp        0      0 192.168.1.116:80        192.168.1.175:63816     SYN_RECV    
+tcp        0      0 192.168.1.116:80        192.168.1.175:64082     SYN_RECV    
+tcp        0    835 192.168.1.116:80        192.168.1.175:64459     ESTABLISHED 
+tcp        0      0 192.168.1.116:80        192.168.1.175:61587     ESTABLISHED 
+tcp        0      0 192.168.1.116:80        192.168.1.175:64035     SYN_RECV    
+tcp        0      0 192.168.1.116:80        192.168.1.175:63958     SYN_RECV    
+tcp        0      0 192.168.1.116:80        192.168.1.175:63956     SYN_RECV    
+tcp        0      0 192.168.1.116:80        192.168.1.175:64456     ESTABLISHED 
+tcp        0      0 192.168.1.116:80        192.168.1.175:64143     TIME_WAIT   
+tcp        0      0 192.168.1.116:80        192.168.1.175:64917     SYN_RECV    
+tcp        0      0 192.168.1.116:80        192.168.1.175:63756     SYN_RECV    
+tcp        0      0 192.168.1.116:80        192.168.1.175:63993     SYN_RECV    
+tcp        0      0 192.168.1.116:80        192.168.1.175:64458     ESTABLISHED 
+tcp        0      0 192.168.1.116:80        192.168.1.175:63815     SYN_RECV    

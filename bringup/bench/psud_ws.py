@@ -25,6 +25,7 @@ class PsudWs:
         self.buf = bytearray(buf.split(b"\r\n\r\n", 1)[1])
         self.s.settimeout(0.05)
         self.names, self.status, self.captures, self.last_beat = None, {}, [], 0.0
+        self.status_at = time.time()
 
     def send(self, obj):
         p = json.dumps(obj).encode(); m = os.urandom(4)
@@ -61,7 +62,7 @@ class PsudWs:
                 if op == 1:
                     m = json.loads(p)
                     if m.get("type") == "hello": self.names = m["source_names"]
-                    if m.get("type") == "status": self.status = m
+                    if m.get("type") == "status": self.status, self.status_at = m, time.time()
                 elif op == 2:
                     n = struct.unpack("<I", p[:4])[0]; header = json.loads(p[4:4 + n])
                     self.captures.append((header, np.frombuffer(p[4 + n:], dtype="<i2").reshape(-1, header["channels"]).copy()))

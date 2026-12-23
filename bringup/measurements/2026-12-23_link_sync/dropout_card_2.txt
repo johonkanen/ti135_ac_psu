@@ -1,0 +1,61 @@
+  eth0: 1000895   12972 1302 1418    0     0          0         0 48547195   10318    0    0    0     0       0          0
+  eth0: 1003597   13011 1307 1423    0     0          0         0 48566173   10376    0    0    0     0       0          0
+== ethtool
+== psud
+l-wx------    1 root     root            64 Dec 23 07:38 /proc/142/fd/1 -> /data/log/psud.log
+l-wx------    1 root     root            64 Dec 23 07:38 /proc/142/fd/2 -> /data/log/psud.log
+/data/psud:
+total 4
+-rw-r--r--    1 root     root          1200 Dec  7 06:07 scaling.json
+
+/data/log:
+total 444
+-rw-r--r--    1 root     root        378108 Dec 23 07:31 psud.log
+-rw-------    1 root     root         61323 Dec 10 17:43 dmesg_initcall.txt
+-rw-r--r--    1 root     root             4 Jan  1  1970 start_count
+drwxr-xr-x   12 root     root          4096 Jan  1  1970 starts
+/data/log/psud.log
+psud: RAUC: installing /data/update.raucb
+psud: RAUC: Installing `/data/update.raucb` succeeded
+psud: rebooting into the new Linux slot
+==== start 424 ====
+psud: started 4.58 s after the SoC's reset
+psud: the capture ring: 512 MB at 0x1f400000, written by the FPGA's scope itself
+psud: the golden FPGA image is for the Ti135N484
+psud: transmit checksums by the FPGA, TCP segmentation by the FPGA
+psud: the root filesystem's FPGA application image (crc32 7eb876c7) differs from the flash's: installing it
+psud: FPGA application image 49: 2242648 bytes, crc32 7eb876c7
+psud: the root filesystem's FPGA image is application image 49
+psud: boot code: slot B, crc32 05df05ec
+psud: reloading the FPGA from the application image
+==== start 425 ====
+psud: started 4.56 s after the SoC's reset
+psud: the capture ring: 512 MB at 0x1f300000, written by the FPGA's scope itself
+psud: the golden FPGA image is for the Ti135N484
+psud: transmit checksums by the FPGA, TCP segmentation by the FPGA
+psud: boot code: slot B, crc32 05df05ec
+psud: FPGA fallback timer: the golden image in 25 s unless the network works
+psud: the measurement log: 262144 records (4 MB) at 0x3f300000
+psud: kept settings from /var/lib/psud/.scope_settings.json
+psud: scaling: 14 entries from /var/lib/psud/scaling.json
+psud: the waveform of before the restart loaded again: 400 points
+psud: the scope runs again, as before the restart
+psud: control programs: 118 words from /usr/share/psud/control.prog (the card's Linux)
+psud: touch calibration read
+psud: the STOP button: raw x 15..1016, y 302..1380
+psud: card on http://0.0.0.0:80/, the stream on 0.0.0.0:5004, pages from /usr/share/psud/web
+psud: serving 5.45 s after the SoC's reset
+psud: the gateway answers: the network works
+psud: FPGA fallback timer stopped, 15 s left
+psud: FPGA application image 49 confirmed
+psud: RAUC: the booted slot is marked good
+psud: start: the gate driver supplies, the boost to 130.0 V, then the DHB
+psud: stopped by a page or a script
+psud: start: the gate driver supplies, the boost to 130.0 V, then the DHB
+psud: stopped by a page or a script
+psud: start: the gate driver supplies, the boost to 130.0 V, then the DHB
+psud: nothing heard from a page or a script for 3 s with the supply up: stopped
+== http clients
+     15 ESTABLISHED
+     20 SYN_RECV
+      1 TIME_WAIT

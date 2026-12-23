@@ -1,0 +1,57 @@
+# link_sync on the bench: the held duty and the sine
+
+What is checked: with `link_sync` on, the secondary link's synchronous readings keep coming at every held duty of
+the output, by the other ways db92578 added (`fpga/psu/link_sync.vhd`, registers 1428 and 1429). Before it all of
+them could be blanked at some duties, and after 500 us the DHB's controller and the protection had the free running
+reading, up to 27 V off, for good. In simulation (`link_fallback_tb`) no duty is left without, the longest gap
+74 us, the largest error 3.1 V. No load. Run on 2026-12-23 but for the sine: Results.
+
+The power stage runs: someone at the bench throughout, a hand near the source's switch and the panel's STOP.
+
+## Before
+
+1. At the bench: the source as on 2026-12-10 (links at 130 V), its current limit set, **nothing on the output**,
+   nobody touching the power stage. The input and the links hold their voltage with the supply "off".
+2. The card: `curl http://CARD/update` shows version 0db92578 or later, confirmed; `/system` shows the supply off.
+   One card only: `find_card.sh`'s address is the card the power stage is on. No page of psud open in a
+   browser (a page counts as someone there, and the supply then outlives a lost script: issues.md 13).
+3. `python3 bringup/bench/link_sync_held.py CARD OUT --dry`: the registers 1420..1429 read
+   66048, 395, .., 625, 62500, .., 6250, 719; a capture comes; nothing is started.
+
+## The runs
+
+Each ends with the supply stopped, powered off, and link_sync off. Go on only if the one before passed.
+
+1. **Idle:** `link_sync_idle.py CARD OUT --control 0x010201`. Passes: the links at 130 V, no trip, `vdc_in sync` and
+   `vdc_out sync` within about 0.5 V of each other's level, sd under 0.5 V.
+2. **One held duty:** `link_sync_held.py CARD OUT --duties 0.5`. The output at 0 V.
+3. **The sweep:** `link_sync_held.py CARD OUT`: 0.5 to 0.69 and down to 0.31, 1 s each, the output within
+   about +-50 V. Passes at each duty: conversions a second above 0, the reading unchanged for less than 500 us
+   (about 100 expected; equal readings count as unchanged), within 5 V of the primary's, no trip.
+4. **The sine:** `sine_50hz.py CARD OUT` (50 V peak, 50 Hz; first with link_sync off, then on), then
+   `sine_summary.py OUT_*.npz`. Passes: no trip, the amplitude 49 to 50 V, the residual under 2 V rms, `sec sync`
+   within 129 .. 131 V or little wider, the longest without a change under 500 us (287 before).
+5. **As it was before, only if wanted:** `link_sync_held.py CARD OUT --patience 0 --duties 0.5,0.52,0.54,0.56,0.58`.
+   Shows whether the bench has the fault that was fixed. The protection may trip on the wrong readings: that
+   stops the DHB and ends the run.
+
+## Stop at once
+
+A trip, a link away from 130 V by more than 10 V, a sound or a smell, or the card gone from the network: the panel's
+STOP, then the source off. psud stops the supply 3 s after a script's last message, the FPGA's watchdogs after that.
+
+## Results
+
+### 2026-12-23, image db92578, links 130 V, no load (`bringup/measurements/2026-12-23_link_sync`)
+
+- **Idle:** both links' synchronous readings 130.0 V, sd 0.18 (primary) and 0.21 V (secondary).
+- **Held duties, 0.31 .. 0.69:** 18 of the sweep's 19 steps, no trip, conversions at every one (30,000 .. 54,000 a
+  second), the reading unchanged for 256 us at most. Off 0.5 the readings stay in 129.3 .. 130.7 V, sd 0.20 .. 0.24 V,
+  where the free running reading is off by up to 23 V (107.4 V at 0.54, 144.5 V at 0.44).
+- **At 0.5 they are worse than the free running one:** in turn about 127.4 and 132.6 V (sd 2.5 V, mean 130.8; four
+  captures alike), the free running reading 129.5 .. 131.2 V. No conversions came there in December. Both legs'
+  edges fall together at 0.5; that these are half the blanking's readings is likely, not shown. To better before
+  link_sync is on by default.
+- **The sweep's last step (0.5 again) was lost with the card's network** (issues.md 13); psud stopped the supply 3 s
+  after the last message, the gate supplies stayed on until the network was back.
+- **Not run:** the sine, and link_sync as it was before.
