@@ -285,7 +285,7 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    on two FPGA images, in the eMMC or the SPI flash) and the card leaving the network (issue 13) are open, none
    with a known cause. `FREEZES.md` has them side by side with the evidence, what is ruled out, what the card
    keeps of a hang and where to start. Each event stays in its own entry here.
-29. **Our eMMC host is not tried cold and warm** (2026-12-22). One start (411, the card just powered) found the
+29. **Our eMMC host is not tried warm** (cold: good, 2026-12-23, below). One start (411, the card just powered) found the
    strobe's edge at -5.0 where the starts before and after have -3.5, a step being 208 ps; some minutes later
    the driver had followed it back to -3.5. No error. The cold is the likely cause but not shown: nothing
    records a temperature, and a power cycle with a short time off (417) gave -3.5. The driver follows the edge
@@ -295,7 +295,16 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    time at 14 s, 98 to 99 % by 20 s, 100 % from 40 s to the end of the watch at two minutes, and at step -3
    never: the edge goes later in the first seconds, by less than a step here. No error, 8000 MiB read, no new
    tuning asked for. Not a cold start.
-   To do, with the user at the card: a start after a night off, recorded from the first seconds, and warm.
+   **After a night off** (2026-12-23, about 14 hours; the power switched on, off and on again, so starts 421 to
+   423): 422 and 423 both found the edge at -4.5 (clock shift 6, point 15, latency 4). Followed from 16 s after
+   423's start: just before step -4 until 26 s, passing it from about 30 to 50 s, between -4 and -3 from 90 s
+   on and still there at 3.5 minutes. So it goes about a step (0.2 ns) later as the card runs, and the point
+   taken cold stayed good: 8000 MiB read, no error, no new tuning asked for. The longer the time off the
+   earlier the edge (-5.0 and -4.5, -4.0 after minutes, -3.5 warm): the temperature by all signs, not measured.
+   To do, with the user at the card: warm.
+   (421 was cut by the power soon after its start. 422 then ran under the golden image, U-Boot not having
+   switched, and its psud switched to the application image, 423. An interrupted start can do that: U-Boot asks
+   for the application image once, and the word it clears is written again only by that image's psud.)
 30. (tried 2026-12-22, good) **Linux's slot B (our host) started under the golden image**, by the boot code's slot A
    (Efinix's controller): HS400, the strobe's edge at -3.5, 64 MiB written and read back the same, 8000 MiB read
    at 245 MiB/s, no error; psud, held back for the test, then switched to the application image by itself.

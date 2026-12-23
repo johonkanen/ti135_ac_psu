@@ -3,7 +3,7 @@
 Written 2026-12-17. The host is built and simulated through its registers, HS400 with the strobe included, and
 an application image with both hosts builds in Efinity with its timing met ("What is built" and "In the FPGA"
 below). Linux's and U-Boot's glue are written ("Linux's glue", "U-Boot's glue"). The card runs on it, in HS400,
-from U-Boot on, since 2026-12-20; cold and warm are left to try. `issues.md` has the card's state, `BRINGUP.md` step 6 the eMMC as it runs now (Efinix's
+from U-Boot on, since 2026-12-20, cold starts too; warm is left to try. `issues.md` has the card's state, `BRINGUP.md` step 6 the eMMC as it runs now (Efinix's
 controller, HS200).
 
 "Driver" is taken here as the whole of it: the host controller in the FPGA and the software that drives it.
@@ -240,7 +240,8 @@ b20578f; the one that gives such a read again came to slot B after them). Both r
   (Efinix's controller) loaded the kernel, Linux took the pins: HS400, the strobe's edge at -3.5; 64 MiB
   written and read back the same, 8000 MiB read at 245 MiB/s, no error. psud started then switched to the
   application image. Not tried: the same reached by an application image that fails.
-- Not tried: cold and warm (`issues.md` 29).
+- Cold tried on 2026-12-23, after a night off: the edge at -4.5, a step later within two minutes, no error
+  (`issues.md` 29). Not tried: warm.
 
 ## The strobe as the clock after all, in registers of the fabric: tried, and the two ways compared (2026-12-20)
 
