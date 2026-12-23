@@ -28,7 +28,12 @@ ws = PsudWs(args.host); ws.pump(3)
 ws.send({"type": "config", "config": config}); ws.pump(0.5); ws.captures.clear()
 t0 = time.time(); ws.send({"type": "supply_run"})
 def show(what): print(f"{time.time() - t0:6.2f} s  {what}: {ws.line()} out {ws.status.get('output')} control {ws.status.get('control')}", flush=True)
+def ready():
+    """The supply idle, no trip, and the status fresh (it comes several times a second)."""
+    return (time.time() - ws.status_at < 1.5 and ws.status.get("supply") == "idle"
+            and not (ws.status.get("dhb_trip") or [0])[0])
 def sine(name):
+    if not ready(): show(f"sine {name} not run: a trip, not idle or no status"); return False
     ws.send({"type": "waveform_load", "points": points, "passes": passes}); ws.pump(0.3)
     ws.send({"type": "waveform_run", "periods": passes * 800 + 10}); ws.pump(min(0.4, args.seconds / 2))
     if (ws.status.get("dhb_trip") or [0])[0]: show("trip"); return False
@@ -42,11 +47,12 @@ try:
     if ws.status.get("supply") != "idle": raise SystemExit("not idle")
     if sine("sync_off") and args.control not in ("0", "0x100"):
         for item in filter(None, args.regs.split(",")):
-            r, v = item.split("="); reg(int(r), v)
-        reg(1420, args.control); ws.pump(0.5); show(f"link sync {reg(1420)}")
+            r, v = item.split("="); reg(int(r), v); ws.pump(0.6)
+        reg(1420, args.control); ws.pump(0.6); value = reg(1420); ws.pump(0.6); show(f"link sync {value}")
         sine("sync_on")
 finally:
+    if time.time() - ws.status_at > 1.5: print("NO STATUS FROM THE CARD: what follows may not reach it", flush=True)
     ws.send({"type": "output_stop"}); ws.pump(0.2)
     ws.send({"type": "supply_stop"}); ws.pump(1.5); show("stopped")
     ws.send({"type": "supply_power", "on": 0}); ws.pump(1.5); show("off")
-    reg(1420, "0x100")
+    reg(1420, "0x10200"); print("1420 back:", reg(1420))

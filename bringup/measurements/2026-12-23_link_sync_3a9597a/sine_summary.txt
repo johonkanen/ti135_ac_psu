@@ -1,0 +1,10 @@
+sine_sync_off.npz
+  output: amplitude 49.92 V, offset +0.10 V, residual 1.63 V rms, reading -50.1 .. 51.0 V
+  sec free: 110.3 .. 148.0 V, mean 129.26, sd 2.97, 2476 changes, longest without 64 us
+  sec sync: no readings
+  pri sync: no readings
+sine_sync_on.npz
+  output: amplitude 49.54 V, offset -0.07 V, residual 1.53 V rms, reading -50.1 .. 49.3 V
+  sec free: 110.5 .. 148.7 V, mean 130.76, sd 7.71, 2020 changes, longest without 1163 us
+  sec sync: 129.3 .. 130.7 V, mean 129.99, sd 0.22, 682 changes, longest without 250 us
+  pri sync: 129.4 .. 130.6 V, mean 129.99, sd 0.17, 1812 changes, longest without 38 us

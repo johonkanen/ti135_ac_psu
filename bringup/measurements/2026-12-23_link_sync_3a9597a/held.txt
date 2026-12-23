@@ -1,0 +1,45 @@
+1420..1429: [66048, 337, 170250, 340500, 625, 62500, 170250, 170250, 6250, 719]
+  2.92 s  start: sequencer 0x0306 idle  links [130.46, 129.98]  boost duty 0.092  dhb status 0x302 command +0.0500 phase 16  trips 0
+  3.63 s  link sync 0x10201, patience 6250: sequencer 0x0306 idle  links [129.87, 129.51]  boost duty 0.097  dhb status 0x302 command +0.0500 phase 16  trips 0
+  4.59 s  duty 0.5: sequencer 0x0306 idle  links [129.92, 129.98]  boost duty 0.099  dhb status 0x302 command +0.0367 phase 11  trips 0
+        duty 0.5: requests 157027/s, conversions 78331/s; sync 129.3 .. 130.7 V, unchanged for 75 us at most; free 130.0 .. 130.0 V  ok
+  5.87 s  duty 0.52: sequencer 0x0306 idle  links [129.98, 129.98]  boost duty 0.104  dhb status 0x302 command +0.0500 phase 16  trips 0
+        duty 0.52: requests 163656/s, conversions 81612/s; sync 129.3 .. 130.7 V, unchanged for 63 us at most; free 148.0 .. 148.0 V  ok
+  7.13 s  duty 0.54: sequencer 0x0306 idle  links [130.16, 129.98]  boost duty 0.101  dhb status 0x302 command +0.0438 phase 14  trips 0
+        duty 0.54: requests 165788/s, conversions 40756/s; sync 129.5 .. 130.5 V, unchanged for 175 us at most; free 129.3 .. 130.2 V  ok
+  8.43 s  duty 0.56: sequencer 0x0306 idle  links [129.92, 130.22]  boost duty 0.103  dhb status 0x302 command +0.0377 phase 12  trips 0
+        duty 0.56: requests 163176/s, conversions 40736/s; sync 129.5 .. 130.5 V, unchanged for 150 us at most; free 119.1 .. 120.3 V  ok
+  9.69 s  duty 0.58: sequencer 0x0306 idle  links [129.98, 129.75]  boost duty 0.106  dhb status 0x302 command +0.0449 phase 14  trips 0
+        duty 0.58: requests 163892/s, conversions 40824/s; sync 129.3 .. 130.5 V, unchanged for 175 us at most; free 107.4 .. 109.1 V  ok
+ 11.01 s  duty 0.6: sequencer 0x0306 idle  links [130.1, 129.98]  boost duty 0.105  dhb status 0x302 command +0.0377 phase 12  trips 0
+        duty 0.6: requests 163860/s, conversions 40908/s; sync 129.3 .. 130.5 V, unchanged for 150 us at most; free 112.0 .. 130.7 V  ok
+ 12.27 s  duty 0.65: sequencer 0x0306 idle  links [129.98, 129.51]  boost duty 0.105  dhb status 0x302 command +0.0399 phase 12  trips 0
+        duty 0.65: requests 157923/s, conversions 39715/s; sync 129.5 .. 130.7 V, unchanged for 175 us at most; free 120.0 .. 130.9 V  ok
+ 13.57 s  duty 0.69: sequencer 0x0306 idle  links [130.1, 130.22]  boost duty 0.103  dhb status 0x302 command +0.0493 phase 15  trips 0
+        duty 0.69: requests 164108/s, conversions 40900/s; sync 129.3 .. 130.5 V, unchanged for 175 us at most; free 124.3 .. 131.4 V  ok
+ 14.82 s  duty 0.6: sequencer 0x0306 idle  links [129.92, 130.22]  boost duty 0.103  dhb status 0x302 command +0.0373 phase 12  trips 0
+        duty 0.6: requests 164128/s, conversions 40936/s; sync 129.5 .. 130.5 V, unchanged for 200 us at most; free 112.0 .. 130.7 V  ok
+ 16.11 s  duty 0.5: sequencer 0x0306 idle  links [129.75, 129.75]  boost duty 0.102  dhb status 0x302 command +0.0380 phase 12  trips 0
+        duty 0.5: requests 156819/s, conversions 78527/s; sync 129.3 .. 130.7 V, unchanged for 62 us at most; free 130.2 .. 130.2 V  ok
+ 17.41 s  duty 0.48: sequencer 0x0306 idle  links [129.69, 129.75]  boost duty 0.104  dhb status 0x302 command +0.0494 phase 15  trips 0
+        duty 0.48: requests 156715/s, conversions 78188/s; sync 129.3 .. 130.7 V, unchanged for 75 us at most; free 130.2 .. 130.2 V  ok
+ 18.73 s  duty 0.46: sequencer 0x0306 idle  links [129.69, 129.98]  boost duty 0.101  dhb status 0x302 command +0.0429 phase 13  trips 0
+        duty 0.46: requests 157615/s, conversions 39246/s; sync 129.3 .. 130.5 V, unchanged for 175 us at most; free 129.5 .. 130.7 V  ok
+ 20.06 s  duty 0.44: sequencer 0x0306 idle  links [130.28, 130.22]  boost duty 0.103  dhb status 0x302 command +0.0423 phase 13  trips 0
+        duty 0.44: requests 164012/s, conversions 40924/s; sync 129.5 .. 130.7 V, unchanged for 200 us at most; free 130.5 .. 131.6 V  ok
+ 21.32 s  duty 0.42: sequencer 0x0306 idle  links [130.04, 129.98]  boost duty 0.106  dhb status 0x302 command +0.0448 phase 14  trips 0
+        duty 0.42: requests 158235/s, conversions 39535/s; sync 129.3 .. 130.5 V, unchanged for 150 us at most; free 142.3 .. 143.7 V  ok
+ 22.57 s  duty 0.4: sequencer 0x0306 idle  links [129.92, 129.75]  boost duty 0.109  dhb status 0x302 command +0.0463 phase 14  trips 0
+        duty 0.4: requests 163848/s, conversions 40784/s; sync 129.5 .. 130.5 V, unchanged for 175 us at most; free 129.3 .. 143.7 V  ok
+ 23.81 s  duty 0.35: sequencer 0x0306 idle  links [130.04, 129.75]  boost duty 0.101  dhb status 0x302 command +0.0439 phase 14  trips 0
+        duty 0.35: requests 163280/s, conversions 40620/s; sync 129.5 .. 130.5 V, unchanged for 175 us at most; free 129.0 .. 137.8 V  ok
+ 25.06 s  duty 0.31: sequencer 0x0306 idle  links [129.81, 130.22]  boost duty 0.106  dhb status 0x302 command +0.0467 phase 15  trips 0
+        duty 0.31: requests 157731/s, conversions 39196/s; sync 129.3 .. 130.5 V, unchanged for 200 us at most; free 128.8 .. 134.5 V  ok
+ 26.31 s  duty 0.4: sequencer 0x0306 idle  links [129.87, 130.22]  boost duty 0.105  dhb status 0x302 command +0.0406 phase 13  trips 0
+        duty 0.4: requests 157835/s, conversions 39412/s; sync 129.5 .. 130.5 V, unchanged for 175 us at most; free 129.3 .. 143.7 V  ok
+ 27.56 s  duty 0.5: sequencer 0x0306 idle  links [129.69, 129.75]  boost duty 0.103  dhb status 0x302 command +0.0397 phase 12  trips 0
+        duty 0.5: requests 163908/s, conversions 81420/s; sync 129.3 .. 130.5 V, unchanged for 62 us at most; free 143.0 .. 143.0 V  ok
+ 29.59 s  stopped: sequencer 0x0300 stopped  links [113.2, 129.75]  boost duty 0.095  dhb status 0x200 command +0.0000 phase 0  trips 0
+ 31.11 s  off: sequencer 0x0000 off  links [114.03, 129.75]  boost duty 0.095  dhb status 0x200 command +0.0000 phase 0  trips 1
+1420, 1428 back: 0x10200 6250
+all as expected

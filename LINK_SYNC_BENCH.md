@@ -4,7 +4,7 @@ What is checked: with `link_sync` on, the secondary link's synchronous readings 
 the output, by the other ways db92578 added (`fpga/psu/link_sync.vhd`, registers 1428 and 1429). Before it all of
 them could be blanked at some duties, and after 500 us the DHB's controller and the protection had the free running
 reading, up to 27 V off, for good. In simulation (`link_fallback_tb`) no duty is left without, the longest gap
-74 us, the largest error 3.1 V. No load. Run on 2026-12-23 but for the sine: Results.
+74 us, the largest error 3.1 V. No load. Run on 2026-12-23, all passed on 3a9597a: Results.
 
 The power stage runs: someone at the bench throughout, a hand near the source's switch and the panel's STOP.
 
@@ -56,7 +56,7 @@ STOP, then the source off. psud stops the supply 3 s after a script's last messa
   after the last message, the gate supplies stayed on until the network was back.
 - **Not run:** the sine, and link_sync as it was before.
 
-### The readings at 0.5: the cause and the change (simulated 2026-12-23, not on the card yet)
+### The readings at 0.5: the cause and the change (simulated 2026-12-23, then on the card: below)
 
 - **The cause:** the captures show the DHB's gate rising with the output's edges at 0.5. The link's reading at
   6.16 us then has the output's own conversion (asked for 5 us after an edge, made at 8 us) take its place, and
@@ -67,5 +67,19 @@ STOP, then the source off. psud stops the supply 3 s after a script's last messa
   right from 5.2 to 6.3 us. In simulation, 0.05 .. 0.95: none off by more than 0.1 V, 24 us at most between two.
 - **Also:** `board_adc` drops a link reading when an output edge comes while its sample is taken (100 ns): the
   blanking came too late for an edge within 25 ns of it, 27 V off in simulation. Not seen on the bench.
-- **On the bench next:** db92578 takes the place by register, without a new image: `devmem 0xe8101634 32 337`, then
-  runs 2 to 4. What the new image adds is the dropped readings and the default.
+
+### 2026-12-23, image 3a9597a (the change), links 130 V, no load (`bringup/measurements/2026-12-23_link_sync_3a9597a`)
+
+- **0.5 held:** the readings 129.3 .. 130.7 V in all four captures at 0.5 (127.4 and 132.6 V in turn before), about
+  78,000 .. 81,000 conversions a second, unchanged for 75 us at most.
+- **The sweep, 0.31 .. 0.69, all 19 steps:** 129.3 .. 130.7 V at every one, 39,000 conversions a second or more,
+  unchanged for 200 us at most, no trip. The free running reading 107.4 .. 148.0 V.
+- **The sine, 50 V peak, 50 Hz, 1 s each:**
+
+  | link_sync | amplitude | residual | `sec free` | `sec sync` | longest without a change |
+  |---|---|---|---|---|---|
+  | off | 49.92 V | 1.63 V rms | 110.3 .. 148.0 V | - | - |
+  | on | 49.54 V | 1.53 V rms | 110.5 .. 148.7 V | 129.3 .. 130.7 V, sd 0.22 | 250 us |
+
+- **Not shown:** a load, another link voltage, a longer run; whether `board_adc` dropped any reading (nothing counts
+  them). Run 1 (idle) was not repeated. link_sync is still off by default; a run under load comes before that.

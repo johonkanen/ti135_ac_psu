@@ -9,12 +9,13 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
 (2026-12-23, all of it installed over the network. "Our host" is the eMMC host of `EMMC_HOST_PLAN.md`.)
 
 - **Flash:** golden FPGA image at 0 (build 36ff1bf, crc32 9d013df1, started from at a power cycle), application
-  image at 0x800000 (build db92578, crc32 7eb876c7, confirmed; `link_sync`'s other place), both with our host beside Efinix's controller.
+  image at 0x800000 (build 3a9597a, crc32 2649a7b6, confirmed; `link_sync`'s reading at 5.7 us), both with our host
+  beside Efinix's controller.
   The boot code's slot A (OpenSBI and U-Boot at 0x600000, which the golden image starts) is on Efinix's
   controller, its slot B (crc32 05df05ec, which the application image starts) on our host. U-Boot's
   environment at 0x780000 with a redundant copy at 0x790000.
 - **eMMC:** RAUC slots A and B (each a whole Linux with its kernel and FPGA image), data partition on /data.
-  The card runs slot A (bundle db92578), slot B (36ff1bf) is the one before it, both on our host in HS400. No
+  The card runs slot B (bundle 3a9597a), slot A (db92578) is the one before it, both on our host in HS400. No
   slot is on Efinix's controller any more (4e42c37 was, in slot A until 2026-12-23).
 - **To mind:** an application image without our host (any build from before it) must not meet the boot code in
   slot B, whose U-Boot needs it: the boot code of before goes back first (`EMMC_HOST_PLAN.md`). A golden image
@@ -154,6 +155,8 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    seen by the PC, so the transmit side is what stood, though the driver's count of sent packets went on. The
    receive side counts errors all the time (1295 of 12881 packets, 5 more in 10 s of quiet afterwards), not
    explained. psud stopped the supply after 3 s by itself, as its log says; the gate supplies stay on then.
+   The same sweep to its end the same day on 3a9597a, no page open: the network stayed up. The errors go on: 102 in
+   the first 3 minutes after the restart.
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
    from dhb_test's old default. Not inverted, a run's first period at phase 0 drew -50 A (the current reading's
