@@ -193,7 +193,7 @@ begin
                     check_equal(clocks - rise_at, n0, "the first place, with none coming");
                 end loop;
             elsif run("the_conversions_counted_and_the_defaults") then
-                bus_read(base + 1, v); check_equal(v, 395, "the default delay");
+                bus_read(base + 1, v); check_equal(v, 337, "the default delay");
                 bus_read(base + 4, v); check_equal(v, 625, "the default blanking");
                 bus_read(base + 5, v); check_equal(v, 62500, "the default time");
                 for i in 1 to 7 loop

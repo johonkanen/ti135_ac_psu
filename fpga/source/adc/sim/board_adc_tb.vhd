@@ -384,6 +384,40 @@ begin
                     check_equal(w, mux_value(p), "position " & integer'image(p) & " still right");
                 end loop;
 
+            elsif run("the_second_sync_blanked_while_it_is_taken") then
+                wait until is_calibrated for 50 us;
+                wait for 30 us;
+                -- blank rises about the instant (3 us and the crossing): 20 ns before it, still on its way when the
+                -- frame starts, and 60 ns after it, the sample not held yet: dropped; 400 ns after it: kept
+                for n in 0 to 8 loop
+                    wait for 25 us;
+                    wait until rising_edge(clock);
+                    sync_b_request <= true;
+                    started := now;
+                    count_before := b_results;
+                    wait until rising_edge(clock);
+                    sync_b_request <= false;
+                    case n mod 3 is
+                        when 0      => wait for 2980 ns - (now - started);
+                        when 1      => wait for 3060 ns - (now - started);
+                        when others => wait for 3400 ns - (now - started);
+                    end case;
+                    sync_b_blank <= true;
+                    wait for 5 us;
+                    wait until rising_edge(clock);
+                    sync_b_blank <= false;
+                    wait for 8 us;
+                    if n mod 3 = 2 then
+                        check_equal(b_results - count_before, 1, "blanked after the sample is held: kept");
+                    else
+                        check_equal(b_results - count_before, 0, "blanked while the sample is taken: dropped");
+                    end if;
+                end loop;
+                for p in 0 to 7 loop
+                    bus_read(base + 8 + p, w);
+                    check_equal(w, mux_value(p), "position " & integer'image(p) & " still right");
+                end loop;
+
             elsif run("single_position_back_to_back") then
                 bus_write(base + 0, 16#0801#);           -- position 3 only
                 wait until is_calibrated for 50 us;

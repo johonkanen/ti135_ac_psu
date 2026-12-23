@@ -140,6 +140,13 @@ tb_fallback.test("sweep").add_config(name="as_before_offset_750", generics=dict(
 for name, patience, trip in (("other_ways", 6250, False), ("as_before", 0, True)):
     tb_fallback.test("held_duty").add_config(
         name=name, generics=dict(g_duty=0.56, g_gate_offset=750, g_patience=patience, g_expect_trip=trip))
+# the card's alignment, the DHB's gate rising with the output's edges at a duty of 0.5: every duty read right, and the
+# bench's fault of 2026-12-23 with the place before it (6.16 us)
+for offset in (1220, 0, 30):
+    tb_fallback.test("sweep").add_config(name=f"card_{offset}", generics=dict(g_gate_offset=offset, g_max_error=1.0))
+    tb_fallback.test("held_duty").add_config(name=f"card_{offset}", generics=dict(g_duty=0.5, g_gate_offset=offset, g_max_error=1.0))
+tb_fallback.test("held_duty").add_config(
+    name="card_place_before", generics=dict(g_duty=0.5, g_gate_offset=30, g_delay=395, g_error_above=2.0))
 
 # the burst's limit at 1000 periods, not the design's 75000 (500 ms): seen in 6.7 ms
 lib.test_bench("dhb_test_tb").test("a_short_burst_and_limits").set_generic("max_periods", 1000)

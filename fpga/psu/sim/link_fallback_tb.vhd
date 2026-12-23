@@ -36,6 +36,8 @@ entity link_fallback_tb is
         g_expect_trip  : boolean := false;
         g_expect_blocked : boolean := false;  -- sweep: places without any conversion are expected
         g_patience     : natural := 6250;    -- link_sync's register 8; 0: one place and the whole blanking, as before it
+        g_delay        : natural := 337;     -- link_sync's register 1
+        g_error_above  : real := 0.0;        -- V: held_duty's largest error is to be more (the bench's fault shown)
         g_max_error    : real := 5.0         -- V, the readings handed on
     );
 end;
@@ -121,6 +123,7 @@ begin
             if not g_expect_trip then
                 check_equal(free_handed_on, 0, "free running readings handed on");
                 check(worst_error < g_max_error, "the error of the readings handed on");
+                check(worst_error >= g_error_above, "a larger error was expected");
             end if;
         end if;
         test_runner_cleanup(runner);
@@ -138,6 +141,7 @@ begin
                 when 10 => write_data_to_address(bus_in, 1120 + 1, std_logic_vector(to_fixed(150.0)));
                 when 20 => write_data_to_address(bus_in, sync_base, x"00010201");
                 when 30 => write_data_to_address(bus_in, sync_base + 8, std_logic_vector(to_unsigned(g_patience, 32)));
+                when 40 => write_data_to_address(bus_in, sync_base + 1, std_logic_vector(to_unsigned(g_delay, 32)));
                 when others => null;
             end case;
 

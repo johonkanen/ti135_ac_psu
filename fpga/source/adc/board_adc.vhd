@@ -35,6 +35,8 @@ library ieee;
 -- waiting for its instant, and a sync_request that comes while it waits takes its place.
 -- A second sync conversion is also not made when sync_b_blank is true at its instant (link_sync: the output
 -- bridge's edges disturb a link's reading for some microseconds; the level crosses two flip-flops, 10 ns).
+-- One made whose blanking comes within the hold clocks (register 16) of its start is dropped: the edge fell while
+-- the sample was taken, or just before it with the level still on its way (27 V off in link_fallback_tb).
 -- So sync_request's conversions are on their instants whatever sync_b_request does (the output voltage after the output
 -- bridge's edges; the second for a DC link at a set place of the DHB's period, link_sync).
 --
@@ -164,6 +166,9 @@ architecture rtl of board_adc is
     signal armed_position    : natural range 0 to 7 := g_sync_position;   -- the waiting request's
     signal armed_is_b        : boolean := false;
     signal start_is_b, frame_is_b, sampled_is_b : boolean := false;
+    signal b_watch           : natural range 0 to 263 := 0;     -- the second sync's sample being taken, clocks left
+    signal frame_b_spoiled   : boolean := false;            -- blanked meanwhile
+    signal sampled_b_spoiled : boolean := false;
     signal sync_armed        : boolean := false;            -- a request: waiting for its instant
     signal sync_wait         : natural range 0 to 2**16-1 := 0;
     signal start_is_sync     : boolean := false;            -- the frame started is the sync one
@@ -379,6 +384,14 @@ begin
             start      <= false;
             fifo_write <= false;
 
+            -- the second sync's sample: blanked while it is taken and held
+            if b_watch > 0 then
+                b_watch <= b_watch - 1;
+                if blank_sync(1) = '1' then
+                    frame_b_spoiled <= true;
+                end if;
+            end if;
+
             -- the mux settles from its last switch
             if settle_count < 2**16-1 then
                 settle_count <= settle_count + 1;
@@ -401,6 +414,10 @@ begin
                             start         <= true;
                             start_is_sync <= true;
                             start_is_b    <= armed_is_b;
+                            if armed_is_b then
+                                b_watch         <= hold + 8;    -- the CS edge, the hold and the level's crossing
+                                frame_b_spoiled <= false;
+                            end if;
                         end if;
                         sync_armed    <= false;
                     end if;
@@ -437,7 +454,7 @@ begin
 
             if result_is_new then
                 -- this frame read out the sample of the previous frame
-                if sample_is_pending then
+                if sample_is_pending and not (sampled_is_b and sampled_b_spoiled) then
                     fifo_in    <= to_std(sampled_is_b) & to_std(sampled_is_sync) & to_std(trailing_error) & to_std(leading_error)
                                   & std_logic_vector(to_unsigned(sampled_position, 3)) & std_logic_vector(result);
                     fifo_write <= true;
@@ -445,6 +462,7 @@ begin
                 sampled_position  <= frame_position;
                 sampled_is_sync   <= frame_is_sync;
                 sampled_is_b      <= frame_is_b;
+                sampled_b_spoiled <= frame_b_spoiled;
                 sample_is_pending <= frame_has_sample and run;
                 frame_has_sample  <= false;
                 frame_is_sync     <= false;

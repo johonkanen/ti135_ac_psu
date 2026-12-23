@@ -16,7 +16,7 @@ The power stage runs: someone at the bench throughout, a hand near the source's 
    One card only: `find_card.sh`'s address is the card the power stage is on. No page of psud open in a
    browser (a page counts as someone there, and the supply then outlives a lost script: issues.md 13).
 3. `python3 bringup/bench/link_sync_held.py CARD OUT --dry`: the registers 1420..1429 read
-   66048, 395, .., 625, 62500, .., 6250, 719; a capture comes; nothing is started.
+   66048, 337 (395 in db92578), .., 625, 62500, .., 6250, 719; a capture comes; nothing is started.
 
 ## The runs
 
@@ -51,7 +51,21 @@ STOP, then the source off. psud stops the supply 3 s after a script's last messa
 - **At 0.5 they are worse than the free running one:** in turn about 127.4 and 132.6 V (sd 2.5 V, mean 130.8; four
   captures alike), the free running reading 129.5 .. 131.2 V. No conversions came there in December. Both legs'
   edges fall together at 0.5; that these are half the blanking's readings is likely, not shown. To better before
-  link_sync is on by default.
+  link_sync is on by default. Why, and what was changed: below.
 - **The sweep's last step (0.5 again) was lost with the card's network** (issues.md 13); psud stopped the supply 3 s
   after the last message, the gate supplies stayed on until the network was back.
 - **Not run:** the sine, and link_sync as it was before.
+
+### The readings at 0.5: the cause and the change (simulated 2026-12-23, not on the card yet)
+
+- **The cause:** the captures show the DHB's gate rising with the output's edges at 0.5. The link's reading at
+  6.16 us then has the output's own conversion (asked for 5 us after an edge, made at 8 us) take its place, and
+  the one a DHB period on falls on the next edge. None is left, so the other place is read with half the
+  blanking, 2.5 us after an edge. `link_fallback_tb` with that alignment gives errors of 2.7 .. 3.1 V.
+- **The change:** the reading at 5.7 us (register 1421 = 337, 395 before). On this alignment the places from 4.75
+  to 6.25 us are clear of the blanking and the output's conversions at every duty, and the link's reading was found
+  right from 5.2 to 6.3 us. In simulation, 0.05 .. 0.95: none off by more than 0.1 V, 24 us at most between two.
+- **Also:** `board_adc` drops a link reading when an output edge comes while its sample is taken (100 ns): the
+  blanking came too late for an edge within 25 ns of it, 27 V off in simulation. Not seen on the bench.
+- **On the bench next:** db92578 takes the place by register, without a new image: `devmem 0xe8101634 32 337`, then
+  runs 2 to 4. What the new image adds is the dropped readings and the default.

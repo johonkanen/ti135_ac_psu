@@ -26,11 +26,15 @@ library ieee;
 -- register map, offsets from g_base_address
 --   0  RW bit0 enable (0), bits 15:8 the primary's every n-th period, 1..255 (2: 80,000 requests a second),
 --         bits 23:16 the secondary's (1: 160,000)
---   1  RW the delay from the gate's rise to the request, clocks, 0..4095, less than the DHB's period (395: the
---         reading 6.16 us after the gate's rise, one of the places found right on the bench (2.0, 3.0 and
---         6.16 us). With the output bridge running the place also has to fall clear of its edges' blanking and
---         its own conversions: a 50 Hz sine on the bench (2026-12-10) had link readings through the whole cycle
---         at 6.16 us, and none within +-20 V of output at 2.5 us (719))
+--   1  RW the delay from the gate's rise to the request, clocks, 0..4095, less than the DHB's period (337: the
+--         reading 5.7 us after the gate's rise, in the plateau of 5.2 .. 6.3 us found on the bench). With the
+--         output bridge running the place also has to fall clear of its edges' blanking (5 us) and its own
+--         conversions, which hold the ADC from 5 to 8 us after an edge: a request has to come after that, a
+--         reading 11 us or more after an edge, before the next. The DHB's gate rises with the output's edges at a
+--         duty of 0.5 and lies symmetrically about the output's longer part at the others, so on this card's
+--         alignment the places from 4.75 to 6.25 us are clear at every duty. 6.16 us (395, before 2026-12-23) had
+--         readings through a 50 Hz sine, but at 0.5 it met the next edge and the other place's readings were
+--         used, off by +-2.6 V on the bench; 2.5 us (719) had none within +-20 V of output
 --   2  R  the primary's requests made
 --   3  R  the secondary's
 --   4  RW the blanking after an edge of the output bridge's gates, clocks, 0..4095 (625: 5 us; 0: none). On the
@@ -91,7 +95,7 @@ architecture rtl of link_sync is
     type boolean_pair is array (0 to 1) of boolean;
 
     signal control_r : std_logic_vector(31 downto 0) := x"00010200";
-    signal delay_r   : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(395, 32));
+    signal delay_r   : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(337, 32));
     signal gate_before : std_logic := '0';
     signal blank_r   : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(625, 32));
     signal recent_r  : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(62500, 32));
