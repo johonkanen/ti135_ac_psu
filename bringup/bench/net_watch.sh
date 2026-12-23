@@ -1,8 +1,9 @@
 #!/bin/sh
 # On the card, as root: a line a second about eth0 to /data/log/net_watch.log, for the network's dropouts
 # (issues.md 13); bringup/bench/net_burst.py starts it. When the gateway has not answered for 8 s: what the kernel
-# has to say, 45 s later the link negotiated again (ethtool -r), 45 s after that the interface down and up, each
-# with how it went. Ends by itself after $1 seconds (1200).
+# has to say, 45 s later the link negotiated again (ethtool -r), with how it went. The interface is not taken down and
+# up: that left the transmit side standing until a power cycle (2026-12-23, issues.md 13).
+# Ends by itself after $1 seconds (1200).
 #   the counters are the MAC's own: sent, received, in-errors, out-errors, pause frames sent and received
 [ -f /tmp/net_watch.pid ] && kill $(cat /tmp/net_watch.pid) 2>/dev/null; echo $$ > /tmp/net_watch.pid
 LOG=/data/log/net_watch.log; END=$(($(cut -d. -f1 /proc/uptime) + ${1:-1200})); S=/sys/class/net/eth0
@@ -27,10 +28,7 @@ while [ $(cut -d. -f1 /proc/uptime) -lt $END ]; do
         # driver's rx_errors makes a jump), to see whether the MAC still sends
         c=$(m 0x08); [ "$c" = - ] || { devmem 0xe9100008 32 $((c | 0x80000000)); devmem 0xe9100008 32 $c; say "MAC counters from zero"; }
     elif [ $stage = 1 ] && [ $((now - since)) -ge 45 ]; then stage=2; since=$now; state; say "ethtool -r"; ethtool -r eth0 >> $LOG 2>&1
-    elif [ $stage = 2 ] && [ $((now - since)) -ge 45 ]; then
-        stage=3; since=$now; state; say "down and up"
-        ip link set eth0 down; sleep 1; ip link set eth0 up; ip route add default via $GW dev eth0 2>> $LOG
-    elif [ $stage = 3 ] && [ $((now - since)) -ge 45 ]; then stage=4; state; say "still lost"; fi
+    elif [ $stage = 2 ] && [ $((now - since)) -ge 45 ]; then stage=4; state; say "still lost"; fi
     sleep 1
 done
 say end; sync

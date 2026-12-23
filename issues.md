@@ -16,8 +16,8 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
   controller, its slot B (crc32 05df05ec, which the application image starts) on our host. U-Boot's
   environment at 0x780000 with a redundant copy at 0x790000.
 - **eMMC:** RAUC slots A and B (each a whole Linux with its kernel and FPGA image), data partition on /data.
-  The card runs slot B (bundle 3a9597a, its bundled FPGA image replaced by 8f06908's), slot A (db92578) is the one before it, both on our host in HS400. No
-  slot is on Efinix's controller any more (4e42c37 was, in slot A until 2026-12-23).
+  The card runs slot A (bundle 0a77aee: patches 0021 and 0022, FPGA image 8f06908), slot B (3a9597a's Linux, its
+  bundled FPGA image replaced by 8f06908's) is the one before it, both on our host in HS400.
 - **To mind:** an application image without our host (any build from before it) must not meet the boot code in
   slot B, whose U-Boot needs it: the boot code of before goes back first (`EMMC_HOST_PLAN.md`). A golden image
   without our host cannot start a Linux slot that is on it.
@@ -177,9 +177,19 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    stopped". On the card (8f06908 with 3a9597a's Linux, the supply off) 64 small UDP packets did it at the first
    try: no ping answered, and only more packets, 23 s of them, brought it back, nothing in the kernel's log
    (bringup/bench/net_deaf.py). Patch 0022 corrects it, and a packet that waited for the next one when it came just
-   as a poll ended; compiled and run against a model of the DMA (gDMA.v), **not on the card yet**. It fits the
+   as a poll ended; on the card since bundle 0a77aee
+   (2026-12-23): 630 such bursts, the card answering after each; the transfer run again, 6.6 GB over 194
+   connections: 1 TCP retransmission where the old driver had 514, and the DMA found stopped once, not 6 times
+   (that one not explained: perhaps the ring really full). It fits the
    dropouts above but does not prove each of them: 2026-12-15 (15 minutes, a power cycle) and 2026-12-23 (SYN_RECV,
    the answers not seen by the PC) may have had something else in them.
+   **The transmit side can stand too, after the interface is taken down and up** (2026-12-23, 8f06908 with
+   3a9597a's Linux, net_watch.sh's last step while the card was deaf): the card received again, but the transmit
+   DMA stayed busy, the MAC sent no frame, the cable out and in did not help and only a power cycle did
+   (bringup/measurements/2026-12-23_net_burst/hvhdl_silent.card). Cause not found; seen once, whether it comes at
+   every down and up is not known. Known: the driver's reset of the DMA's transmit stream resets one side only of
+   gDMA's crossing FIFO, so old words go out again as junk; in simulation that jammed nothing. **Do not take eth0
+   down and up on the card** until this is found.
    ethtool -d on this MAC has no bus error to run into (issue 31).
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
