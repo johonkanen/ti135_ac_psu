@@ -1,0 +1,6 @@
+17:45:47 start: start-000448 up 45 s, "version":"03ec10b9, transmit irq 2
+17:47:39 cycle 1: 1424 MB, stops 0  0-63 64- 128- .. 448- 512: 124297 490 189 93 19 17 25 0 0  down/up: 5 never stood in 5 rounds  up 161
+17:49:31 cycle 2: 1760 MB, stops 1  0-63 64- 128- .. 448- 512: 122241 629 252 125 111 36 34 33 0  down/up: 5 never stood in 5 rounds  up 273
+17:51:25 cycle 3: 1584 MB, stops 1  0-63 64- 128- .. 448- 512: 122659 700 419 223 151 56 17 16 0  down/up: 5 never stood in 5 rounds  up 387
+17:53:22 ENDED in cycle 4: restarted during the transfer
+17:53:22 card: start-000449 29

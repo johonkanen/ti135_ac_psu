@@ -228,12 +228,19 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    Under the same load (two clients) the ring holds under 64 packets in 97 % of the looks, but now and then over 448
    (ring_baseline.card, ring_one.card). CPU 0 has both of the Ethernet's interrupts and all the packets' processing.
    Meant to be tried: other CPUs for it (transmit's interrupt, RPS, threaded NAPI); not measured yet, see next.
-   **A CPU hangs** (2026-12-23, twice, not explained): one CPU stands inside an interrupt or softirq and does not
-   answer the others' IPIs; RCU reports it after 21 s and the watchdog restarts the card. At about 15:21 CPU 0, 222 s
-   after a start, the card idle with nothing changed (299b7b4 seed 3's image, ea66560's Linux; stall_start443.card),
-   and at 16:07:58 CPU 2, 2498 s after a start, as a transfer ended, with the transmit interrupt on CPU 1 for a minute
-   (299b7b4 seed 1's image, f1ba726's Linux; txirq_restart.card). A register read that is never answered would look
-   so; not shown. None in the kept logs of the six starts before the first (437 to 442).
+   **A CPU hangs** (2026-12-23, four times, not explained): one CPU stands and does not answer the others' IPIs; RCU
+   reports it after 21 s and the watchdog restarts the card. The first at about 15:21, CPU 0, 222 s after a start, the
+   card idle with nothing changed (299b7b4 seed 3's image, ea66560's Linux; stall_start443.card); the second at 16:07:58,
+   CPU 2, 2498 s after a start, as a transfer ended, with the transmit interrupt on CPU 1 for a minute (299b7b4 seed 1's
+   image, f1ba726's Linux; txirq_restart.card). None in the kept logs of the six starts before the first (437 to 442).
+   Then under load (two clients 60 s, pause 20 s, five downs and ups, over again; f1ba726's Linux): 299b7b4's image 6
+   cycles without a hang with the default interrupts (load_0299b7b4.txt); with the transmit interrupt on CPU 1 it hung
+   in cycle 3 (load_0299b7b4_txirq.*, CPUs 0 and 1), and 3ec10b9's image, the same setting, in cycle 4
+   (load_03ec10b9_txirq.*, CPU 0): 299b7b4's reset is not what it needs. The other CPUs went on: the display's values
+   changed. By RCU's lines (idle='s last number: 0x40000000 and 2 for each interrupt) the CPU stood in an interrupt in
+   three of the four, in none in load_0299b7b4_txirq: not one place in the kernel. The driver's lock is taken in softirqs
+   only: no deadlock seen in it. Suspected, not shown: an access or a cache operation that never ends, or the firmware.
+   The receive DMA's stops: 2 in the 6 cycles, 2 in the 3 whole ones of 3ec10b9 with the interrupt moved: no cure.
    ethtool -d on this MAC has no bus error to run into (issue 31).
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
