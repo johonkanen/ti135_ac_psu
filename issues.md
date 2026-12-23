@@ -214,8 +214,11 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    goes with the FPGA's build: 8f06908 stood in both runs, 3ec10b9 in none of 10 rounds. Suspected, not proven: the
    transmit stream's reset (dma_tx_rst) comes from io_peripheralClk and goes unsynchronised to the registers of
    eth_tx_path and of gDMA's stream side in io_tseClk; the timing constraints leave out the paths between the two
-   clocks, so the registers may leave the reset at different clocks, otherwise in each build. Next: that reset
-   synchronised to io_tseClk, one for the path, gDMA's stream side and the MAC's transmitter. Known: the driver's reset of the DMA's transmit stream resets one side only of
+   clocks, so the registers may leave the reset at different clocks, otherwise in each build. Since 299b7b4 that reset
+   is synchronised to io_tseClk, one for the path, gDMA's stream side and the MAC's transmitter. On the card, built
+   with three placer seeds: 20 downs and ups with each, none stood (down_up_299b7b4_seed1..3.card). Since 3ec10b9
+   did not stand without it either, this is good evidence, not proof: the code before it was not built with other
+   seeds to see how often it stands. Known: the driver's reset of the DMA's transmit stream resets one side only of
    gDMA's crossing FIFO, so old words go out again as junk; in simulation that jammed nothing. **Do not take eth0
    down and up on the card** until this is found.
    ethtool -d on this MAC has no bus error to run into (issue 31).
