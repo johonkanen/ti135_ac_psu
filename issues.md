@@ -242,6 +242,20 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    only: no deadlock seen in it. Suspected, not shown: an access or a cache operation that never ends, or the firmware.
    The receive DMA's stops: 2 in the 6 cycles, 2 in the 3 whole ones of 3ec10b9 with the interrupt moved: no cure.
    ethtool -d on this MAC has no bus error to run into (issue 31).
+   **More often on Yocto, by psud's busy loop** (2026-12-23): Rust 1.94.1's libc calls futex by 98 on riscv32 with glibc,
+   which this Linux does not have (422 is right): psud's waiting threads spun, all four CPUs at 100 % on an idle card.
+   Of 6 starts timed with that psud 5 hung, 28 to 390 s after the start (one of them under the load test); the sixth had
+   none in 946 s. Corrected (f14c82d), the CPUs 98 % idle: an hour, then 5 starts of 440 s each (the old psud for their
+   first 25 s) and 24 rounds of 60 s of the transfer (42 GB, 16 of them with the transmit interrupt on CPU 1, no downs
+   and ups) without a hang. **The cause is still not found**: Buildroot's psud has the right call, and hung too.
+   Where the CPUs stood in two of Yocto's hangs, by a module that reads OpenSBI's memory from Linux: CPU 1 stopped first
+   both times with no trap of the firmware's open, so not in OpenSBI (nor halted there by a trap it could not handle);
+   the others then waited for its answer to a TLB flush (tlb_sync). Left: Linux, or the CPU itself (a bus access that
+   does not end). To bring a hang on: the old psud, from a fresh start.
+   **psud's memory after psud** (2026-12-23, not fixed): the FPGA writes the scope's ring and the measurement log (516 MB)
+   on when psud ends, by `S01psud stop` or `restart` and at each shutdown, into memory Linux has taken back. psud must
+   stop both as it ends. Until then by hand, psud frozen (kill -STOP): the scope's register 600 = 4, the log's 1400 = 0
+   and 1402 = 1 (refused, status 2), then kill -KILL. No sign that it has to do with the hangs.
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
    from dhb_test's old default. Not inverted, a run's first period at phase 0 drew -50 A (the current reading's
