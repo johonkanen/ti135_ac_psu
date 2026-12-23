@@ -1,0 +1,2 @@
+2000 of 2000 packets in 12.4 s, all whole
+5 packets transmitted, 5 received, 0% packet loss, time 818ms

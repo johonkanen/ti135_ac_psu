@@ -189,7 +189,10 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    help, a power cycle did. That is what the driver does after a fragment of one byte that is not its packet's last:
    the descriptor's control is then 0, which means free to it. The driver's code against a model of the DMA stands
    so at the first such fragment, and not with patch 0023. That there was such a fragment on the card is not seen,
-   only concluded. It fits the dropout under a heavy burst from the card. Not built or tried on the card yet.
+   only concluded. It fits the dropout under a heavy burst from the card.
+   On the card with patch 0023 (bundle ea66560, the same FPGA image): 2000 packets of 16 such fragments each came
+   whole (bringup/bench/net_onebyte.py, onebyte.txt; not run with the old driver), and the transfer went through,
+   6.6 GB over 197 connections, 2 TCP retransmissions; the receive DMA found stopped 4 times, armed again each time.
    **The transmit side can stand too, after the interface is taken down and up** (2026-12-23, 8f06908 with
    3a9597a's Linux, net_watch.sh's last step while the card was deaf): the card received again, but the transmit
    DMA stayed busy, the MAC sent no frame, the cable out and in did not help and only a power cycle did
@@ -202,7 +205,10 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    readable since 3ec10b9 (0x220..0x230, eth_tx_path.vhd). With that image the same test did not stand in 5 rounds
    (down_up_states.card), so it does not come every time. What differed: the FPGA's build, and that this run began
    28 s after the start with 121 packets sent, the one that stood 973 s after it with 480088. Which of them
-   matters is not known. Next: the test again on 3ec10b9 after a transfer as long. Known: the driver's reset of the DMA's transmit stream resets one side only of
+   matters is not known. Again on the same FPGA image with ea66560's Linux, after the
+   whole transfer (528283 packets sent, 346 s after the start): not in 5 rounds either (down_up_after_load.card).
+   So the traffic before it is not enough to bring it; the FPGA's build is the first suspect (8f06908 stood), the
+   Linux differs too, and chance is not ruled out. Next: 8f06908's image with ea66560's Linux. Known: the driver's reset of the DMA's transmit stream resets one side only of
    gDMA's crossing FIFO, so old words go out again as junk; in simulation that jammed nothing. **Do not take eth0
    down and up on the card** until this is found.
    ethtool -d on this MAC has no bus error to run into (issue 31).
