@@ -183,6 +183,13 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    (that one not explained: perhaps the ring really full). It fits the
    dropouts above but does not prove each of them: 2026-12-15 (15 minutes, a power cycle) and 2026-12-23 (SYN_RECV,
    the answers not seen by the PC) may have had something else in them.
+   **The transmit side stood under load** (2026-12-23, FPGA 3ec10b9 with 0a77aee's Linux, the same transfer, after
+   0.5 GB and 25 s; states_lost.card): the card ran and received, the transmit DMA was idle, an interrupt came for
+   each packet given to it, but the MAC sent none and the driver took none for sent; the cable out and in did not
+   help, a power cycle did. That is what the driver does after a fragment of one byte that is not its packet's last:
+   the descriptor's control is then 0, which means free to it. The driver's code against a model of the DMA stands
+   so at the first such fragment, and not with patch 0023. That there was such a fragment on the card is not seen,
+   only concluded. It fits the dropout under a heavy burst from the card. Not built or tried on the card yet.
    **The transmit side can stand too, after the interface is taken down and up** (2026-12-23, 8f06908 with
    3a9597a's Linux, net_watch.sh's last step while the card was deaf): the card received again, but the transmit
    DMA stayed busy, the MAC sent no frame, the cable out and in did not help and only a power cycle did

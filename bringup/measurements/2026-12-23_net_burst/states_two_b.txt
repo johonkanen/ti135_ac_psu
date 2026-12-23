@@ -1,0 +1,5 @@
+14:30:35 run 1: 7.4 s
+14:31:01 run 8: 12.4 s
+14:31:01 8 connections, 224 MB, LOST: no status for 5 s
+14:35:05 no answer for 4 minutes
+14:35:14 the card's log not fetched: OSError(113, 'No route to host')

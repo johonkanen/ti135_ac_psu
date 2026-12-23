@@ -1,0 +1,47 @@
+efinix_tse: a fragment of one byte does not stop the transmitter
+
+A transmit descriptor's control is its length minus one, with the end of packet bit in the packet's last, and
+control 0 means to the driver that the descriptor is free. A fragment of one byte that is not the packet's last had
+control 0: the DMA sent it, but the driver never took it for sent. It freed nothing from there on, and started the
+DMA again and again at this descriptor, which is completed, so that the DMA stopped at once: nothing was sent until
+the interface was set up anew, with the link up, the receiver working and no message. TCP makes such a fragment now
+and then when it fills its pages, under a heavy transfer.
+
+Now the descriptors that are not a packet's last carry a bit of the driver's own, which the DMA does not look at.
+
+--- a/drivers/net/ethernet/efinix/efinix_tse.c	2026-12-23 14:43:36.079094764 +0200
++++ b/drivers/net/ethernet/efinix/efinix_tse.c	2026-12-23 14:44:05.409677008 +0200
+@@ -268,8 +268,8 @@
+ 			return NETDEV_TX_OK;
+ 		}
+ 		desc_set_tx_phys_addr(lp, phys, cur_p);
+-		cur_p->control = (skb_frag_size(frag) - 1)
+-			& DMASG_DESCRIPTOR_CONTROL_BYTES;
++		cur_p->control = DMASG_DESCRIPTOR_CONTROL_IN_USE |
++			((skb_frag_size(frag) - 1) & DMASG_DESCRIPTOR_CONTROL_BYTES);
+ 		cur_p->status = 0;
+ 
+ 	}
+@@ -295,8 +295,8 @@
+ 	if (orig_tail_ptr != new_tail_ptr) {
+ 	    cur_p->control |= DMASG_DESCRIPTOR_CONTROL_END_OF_PACKET;
+ 		// TODO: assignment to control & status need to be atomic
+-		lp->tx_bd_v[orig_tail_ptr].control = (skb_headlen(skb) - 1)
+-			& DMASG_DESCRIPTOR_CONTROL_BYTES;
++		lp->tx_bd_v[orig_tail_ptr].control = DMASG_DESCRIPTOR_CONTROL_IN_USE |
++			((skb_headlen(skb) - 1) & DMASG_DESCRIPTOR_CONTROL_BYTES);
+ 		lp->tx_bd_v[orig_tail_ptr].status = 0;
+ 	} else {
+ 		// TODO: assignment to control & status need to be atomic
+--- a/drivers/net/ethernet/efinix/efinix_tse.h	2026-12-23 14:43:36.079165186 +0200
++++ b/drivers/net/ethernet/efinix/efinix_tse.h	2026-12-23 14:44:05.409519305 +0200
+@@ -167,6 +167,9 @@
+ #define DMASG_DESCRIPTOR_CONTROL_BYTES                          0x7FFFFFF
+ //Only for M -> S transfers, specify if a end of packet should be send at the end of the transfer
+ #define DMASG_DESCRIPTOR_CONTROL_END_OF_PACKET                  BIT_30
++// The driver's own, the DMA does not look at it: a transmit descriptor that is not the packet's last is in use. Its
++// length minus one alone is 0 for a fragment of one byte, and control 0 means a free descriptor.
++#define DMASG_DESCRIPTOR_CONTROL_IN_USE                         BIT_29
+ // Number of bytes transferred by the DMA for this descriptor.
+ #define DMASG_DESCRIPTOR_STATUS_BYTES                           0x7FFFFFF
+ // Only for S -> M transfers, specify if the descriptor mark the end of a received packet
