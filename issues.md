@@ -191,8 +191,11 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    of the card is enough to end it. The DMA has taken two packets and waits with the third; the MAC, its transmit
    enabled, has sent none. Another reset of the transmit stream (0x20c) lets one frame out, then it stands again.
    Cause not found: neither gDMA's Verilog behind the driver's sequence, nor that with the transmit path and the
-   MAC's transmitter as Efinity synthesises them, stands in simulation. Next: the path's and the MAC's states made
-   readable in an FPGA image. Known: the driver's reset of the DMA's transmit stream resets one side only of
+   MAC's transmitter as Efinity synthesises them, stands in simulation. The path's and the MAC's states are
+   readable since 3ec10b9 (0x220..0x230, eth_tx_path.vhd). With that image the same test did not stand in 5 rounds
+   (down_up_states.card), so it does not come every time. What differed: the FPGA's build, and that this run began
+   28 s after the start with 121 packets sent, the one that stood 973 s after it with 480088. Which of them
+   matters is not known. Next: the test again on 3ec10b9 after a transfer as long. Known: the driver's reset of the DMA's transmit stream resets one side only of
    gDMA's crossing FIFO, so old words go out again as junk; in simulation that jammed nothing. **Do not take eth0
    down and up on the card** until this is found.
    ethtool -d on this MAC has no bus error to run into (issue 31).
