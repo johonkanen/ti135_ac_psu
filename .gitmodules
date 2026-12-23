@@ -27,3 +27,7 @@
 	shallow = true
 	path = linux/buildroot
 	url = https://github.com/buildroot/buildroot.git
+[submodule "fpga/source/hVHDL_gigabit_ethernet"]
+	path = fpga/source/hVHDL_gigabit_ethernet
+	url = https://github.com/hVHDL/hVHDL_gigabit_ethernet.git
+	branch = main

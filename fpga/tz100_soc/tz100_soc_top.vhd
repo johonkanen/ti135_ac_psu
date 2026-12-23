@@ -1010,7 +1010,9 @@ begin
         );
 
     -- the Ethernet transmit path between the platform's DMA and its MAC
+    -- no pause after a frame: the MAC takes the next one when it is done with the last (tseCore's FIFO needed it)
     u_eth_tx_path : entity work.eth_tx_path
+        generic map (g_gap_clocks => 0)
         port map (
             clock       => io_tseClk
             ,reset      => eth_tx_reset

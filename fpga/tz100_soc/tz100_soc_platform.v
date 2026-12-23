@@ -8,7 +8,7 @@
 //     slot 0  0x0000000  soft logic block (hard_soc): UART0 0xe8010000, SPI0 0xe8030000, GPIO0 0xe8040000,
 //                        watchdog 0xe8050000, APB slave 0 0xe8100000 (64 kB, the PSU's registers),
 //                        APB slave 2 0xe8300000 (the Ethernet DMA)
-//     slot 2  0x1100000  Ethernet MAC (tseCore: efx_tsemac and its checksum offloads)
+//     slot 2  0x1100000  Ethernet MAC (eth_mac_soc: hVHDL_gigabit_ethernet, by efx_tsemac's registers)
 //     slot 4  0x1300000  eMMC host controller
 //     slot 5  0x1400000  eMMC control (system_reg: device and controller resets)
 //     slots 1, 3, 6, 7   (the unified design's SD host, accelerator, SDIO): not here, never accessed
@@ -712,12 +712,10 @@ wire        dma_rx_rst;
 wire        dma_tx_rst;
 wire        dma_tx_descriptorUpdate;
 wire [1:0]  dma_interrupts;
-wire [2:0]  eth_speed;
 // the transmit DMA's stream, before the checksum inserter
 wire        m_eth_rx_tvalid;
 wire        m_eth_rx_tready;
 wire [7:0]  m_eth_rx_tdata;
-wire [0:0]  m_eth_rx_tstrb;
 wire        m_eth_rx_tlast;
 
 wire [31:0] tse_dma_PADDR;
@@ -731,9 +729,9 @@ wire        tse_dma_PSLVERROR;
 
 assign eth_rst_n = ~phy_sw_rst;
 
-tseCore #(
-    .FAMILY ( FAMILY )
-) u_tseCore (
+// hVHDL_gigabit_ethernet's MAC (fpga/source/ethernet/eth_mac_soc.vhd) where Efinix's tseCore was until 2026-12-23:
+// its registers at tseCore's places, gigabit only
+eth_mac_soc u_eth_mac (
     .io_peripheralClk        ( io_peripheralClk ),
     .io_peripheralReset      ( io_peripheralReset ),
     .io_tseClk               ( io_tseClk ),
@@ -742,11 +740,6 @@ tseCore #(
     .mac_ext_rst             ( mac_ext_rst ),
     .dma_rx_rst              ( dma_rx_rst ),
     .dma_tx_rst              ( dma_tx_rst ),
-    .rx_hw_cs_en             ( ),
-    .tx_hw_cs_en             ( ),
-    .dma_tx_descriptorUpdate ( dma_tx_descriptorUpdate ),
-    .dma_interrupts          ( ),                 // declared in tseCore, never driven: the DMA drives them
-    .eth_speed               ( eth_speed ),
     .rgmii_txd_HI            ( rgmii_txd_HI ),
     .rgmii_txd_LO            ( rgmii_txd_LO ),
     .rgmii_tx_ctl_HI         ( rgmii_tx_ctl_HI ),
@@ -766,8 +759,6 @@ tseCore #(
     .s_axi_awvalid           ( gAXIS_m_awvalid[TSE] ),
     .s_axi_awready           ( gAXIS_m_awready[TSE] ),
     .s_axi_wdata             ( gAXIS_m_wdata[TSE*32 +: 32] ),
-    .s_axi_wstrb             ( gAXIS_m_wstrb[TSE*4 +: 4] ),
-    .s_axi_wlast             ( ),
     .s_axi_wvalid            ( gAXIS_m_wvalid[TSE] ),
     .s_axi_wready            ( gAXIS_m_wready[TSE] ),
     .s_axi_bresp             ( gAXIS_m_bresp[TSE*2 +: 2] ),
@@ -784,13 +775,10 @@ tseCore #(
     .s_eth_tx_tvalid         ( s_eth_tx_tvalid ),
     .s_eth_tx_tready         ( s_eth_tx_tready ),
     .s_eth_tx_tdata          ( s_eth_tx_tdata ),
-    .s_eth_tx_tkeep          ( s_eth_tx_tkeep ),
-    .s_eth_tx_tdest          ( s_eth_tx_tdest ),
     .s_eth_tx_tlast          ( s_eth_tx_tlast ),
     .m_eth_rx_tvalid         ( m_eth_rx_tvalid ),
     .m_eth_rx_tready         ( m_eth_rx_tready ),
     .m_eth_rx_tdata          ( m_eth_rx_tdata ),
-    .m_eth_rx_tstrb          ( m_eth_rx_tstrb ),
     .m_eth_rx_tlast          ( m_eth_rx_tlast )
 );
 
@@ -866,8 +854,7 @@ gDMA u_gDMA (
 
 // Transmit checksums (ti60_ac_inout_psu's inserter): store and forward between the DMA and the MAC, it fills in the
 // IPv4 header checksum and the TCP / UDP / ICMP checksum of every frame, so Linux leaves them to the hardware
-// (NETIF_F_IP_CSUM, the efinix_tse patch). tseCore's own checksum engine (register 0x214) stays off: on the card it
-// got about 4 % of the frames wrong.
+// (NETIF_F_IP_CSUM, the efinix_tse patch).
 // The transmit path between the DMA and the MAC (TCP segmentation, the checksums, the pause after each frame) is the
 // top level's (fpga/source/ethernet/eth_tx_path.vhd): the DMA's frames go out to it, the MAC's come back.
 assign eth_tx_reset = mac_ext_rst | dma_tx_rst;

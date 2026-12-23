@@ -158,11 +158,24 @@ SOURCES = [
     "../source/emmc_host/emmc_bus_axi.vhd",
     "../source/emmc_host/emmc_axi_bridge.vhd",
     "../source/emmc_host/emmc_host_soc.vhd",
-    # the Ethernet transmit checksums (the Ti60 card's inserter; Efinix's own in tseCore drops ~4 % of frames)
+    # the Ethernet transmit path (the Ti60 card's checksum inserter, the segmenter)
     "../source/ethernet/eth_stream_pkg.vhd",
     "../source/ethernet/tx_checksum_inserter.vhd",
     "../source/ethernet/tx_tso_segmenter.vhd",
     "../source/ethernet/eth_tx_path.vhd",
+    # the Ethernet MAC: hVHDL_gigabit_ethernet's
+    "../source/hVHDL_gigabit_ethernet/ethernet_mac/ethernet_pkg.vhd",
+    "../source/hVHDL_gigabit_ethernet/ethernet_mac/mdio_pkg.vhd",
+    "../source/hVHDL_gigabit_ethernet/ethernet_mac/mdio_driver.vhd",
+    "../source/hVHDL_gigabit_ethernet/ethernet_mac/cdc_pulse.vhd",
+    "../source/hVHDL_gigabit_ethernet/ethernet_mac/cdc_snapshot.vhd",
+    "../source/hVHDL_gigabit_ethernet/ethernet_mac/rgmii_rx.vhd",
+    "../source/hVHDL_gigabit_ethernet/ethernet_mac/rgmii_tx.vhd",
+    "../source/hVHDL_gigabit_ethernet/ethernet_mac/ethernet_mac_rx.vhd",
+    "../source/hVHDL_gigabit_ethernet/ethernet_mac/ethernet_mac_tx.vhd",
+    "../source/hVHDL_gigabit_ethernet/ethernet_mac/gmii_share.vhd",
+    "../source/hVHDL_gigabit_ethernet/ethernet_mac/ethernet_mac.vhd",
+    "../source/ethernet/eth_mac_soc.vhd",
 ]
 FILE_LISTS = [
     "../efinix_ess/source/submodules/emmc.f",
@@ -172,48 +185,14 @@ FILE_LISTS = [
 # IP instance -> its generated top file (ip/<instance>/)
 IPS = {
     "hard_soc": "hard_soc.v",
-    "gTSE": "gTSE.sv",
-    "gTSE_1to2_switch": "gTSE_1to2_switch.v",
     "gDMA": "gDMA.v",
     "gAXIS_1to8_switch": "gAXIS_1to8_switch.v",
 }
 
 
-# Efinix's Ethernet modules, file by file from its list eth.f, with tseCore.v from a copy made here.
-# tseCore.v ties gTSE_m_wlast, the write channel's last flags its AXI4-Lite switch (the IP gTSE_1to2_switch) puts
-# out, to ones itself. The switch of Efinity 2026.1 (IP 5.7) left that output undriven; 2026.2's (5.8) drives
-# it, and synthesis stops at two drivers ("constantly driven from multiple places"). Nothing reads the signal, so
-# the copy is tseCore.v without that one line. It is written to generated/, which the repository does not keep
-# (Efinix's licence: its sources stay in the submodule). Efinix has no later release of these sources
-# (2025.2.288.4.15 Patch 3 is the last, 2026-12-10): when one drops the line, this goes back to eth.f.
-ETHERNET = "../efinix_ess/source/submodules/"
-TSE_LINE = "assign gTSE_m_wlast = 2'b11;\n"
-
-
-def ethernet_files():
-    files = []
-    for name in open(os.path.join(HERE, ETHERNET, "eth.f")).read().split():
-        if not name.endswith("/tseCore.v"):
-            files.append(ETHERNET + name)
-            continue
-        text = open(os.path.join(HERE, ETHERNET, name)).read()
-        if text.count(TSE_LINE) != 1:
-            sys.exit(f"{ETHERNET}{name}: no line '{TSE_LINE.strip()}' (another release of Efinix's sources?): "
-                     "see make_project.py's ethernet_files")
-        os.makedirs(os.path.join(HERE, "generated"), exist_ok=True)
-        copy = os.path.join(HERE, "generated", "tseCore.v")
-        text = text.replace(TSE_LINE, "")
-        if not os.path.exists(copy) or open(copy).read() != text:   # both roles' projects may be written at once
-            with open(copy + f".{os.getpid()}", "w") as f:
-                f.write(text)
-            os.replace(copy + f".{os.getpid()}", copy)
-        files.append("generated/tseCore.v")
-    return files
-
-
 def design_files():
     lines = [f'        <efx:design_file name="{f}" version="default" library="default" />'
-             for f in SOURCES + ethernet_files() if os.path.exists(os.path.join(HERE, f))]
+             for f in SOURCES if os.path.exists(os.path.join(HERE, f))]
     lines += [f'        <efx:design_file name="{f}" version="na" library="default" />' for f in FILE_LISTS]
     return "\n".join(lines)
 

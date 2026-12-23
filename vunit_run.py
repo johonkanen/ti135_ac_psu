@@ -58,6 +58,11 @@ lib.add_source_files(ode / "real_vector_pkg.vhd")
 lib.add_source_files(ode / "linalg_pkg.vhd")
 lib.add_source_files(ode / "ode_pkg.vhd")
 lib.add_source_files(source / "inverter" / "*.vhd")
+# hVHDL_gigabit_ethernet's MAC (eth_mac_soc); its own tests: vunit_run_ethernet_mac.py in the submodule
+mac = source / "hVHDL_gigabit_ethernet" / "ethernet_mac"
+for name in ["ethernet_pkg", "mdio_pkg", "mdio_driver", "cdc_pulse", "cdc_snapshot", "rgmii_rx", "rgmii_tx",
+             "ethernet_mac_rx", "ethernet_mac_tx", "gmii_share", "ethernet_mac", "sim/mdio_phy_model"]:
+    lib.add_source_files(mac / (name + ".vhd"))
 lib.add_source_files(source / "ethernet" / "*.vhd")
 lib.add_source_files(source / "axi_master" / "*.vhd")
 lib.add_source_files(source / "axi_master" / "sim" / "*.vhd")

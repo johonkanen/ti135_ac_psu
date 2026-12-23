@@ -84,21 +84,11 @@ overrides = {
     },
 }
 
-# the Ethernet MAC: RGMII receive on the DDIO resync inputs clocked by the PHY's RX_CLK, which pair the rising
-# edge nibble with the falling edge one of the same clock (the IP's "rising edge" option, as the Ti60 card);
-# transmit with TXC from a DDIO pin on io_tseClk, the PHY delaying the clock (phy-mode "rgmii-txid")
-overrides["gTSE"] = {
-    "RGMII_RXC_EDGE": "1'b0",
-    "RGMII_TXC_DLY": "1'b0",
-}
-
-# name in the design -> its parameters in ip_settings.py. The Efinix sources (fpga/efinix_ess) instantiate the
-# IPs by these names: tseCore.v gTSE and gTSE_1to2_switch, tz100_soc_platform.v gDMA and gAXIS_1to8_switch (the scope's DMA is gone: the scope writes
-# its ring itself, fpga/source/axi_master/ring_writer.vhd).
+# name in the design -> its parameters in ip_settings.py. tz100_soc_platform.v
+# instantiates them by these names (the scope's DMA is gone: the scope writes its ring itself,
+# fpga/source/axi_master/ring_writer.vhd; the Ethernet MAC, Efinix's gTSE, too: hVHDL_gigabit_ethernet's).
 ips = {
     "hard_soc": "EfxSapphireHpSoc_slb",
-    "gTSE": "gTSE",
-    "gTSE_1to2_switch": "gTSE_1to2_switch",
     "gDMA": "gDMA",
     "gAXIS_1to8_switch": "gAXIS_1to8_switch",
 }
@@ -118,10 +108,7 @@ for name, config in ips.items():
         errors = results.error_tuple_msg[1] if hasattr(results, "error_tuple_msg") else results
         sys.exit(f"{name}: validation failed: {errors}")
     # the generator's failures are not reported (only in ipm/log/efxIP.log): the IP's file must be new
-    # (gTSE's is SystemVerilog: a tree without the IPs stopped here until 2026-12-10)
     generated = here / "ip" / name / f"{name}.v"
-    if not generated.exists() and name == "gTSE":
-        generated = generated.with_suffix(".sv")
     before = generated.stat().st_mtime_ns if generated.exists() else 0
     design.generate_ip(name)
     if not generated.exists() or generated.stat().st_mtime_ns == before:

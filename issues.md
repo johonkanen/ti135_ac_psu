@@ -162,6 +162,10 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    counts the length field that is not the frame's; they reach Linux whole. rx_dropped is the same frames, which
    nothing on the card takes (it stood still while they were listened to). 30 a minute, as on 2026-12-07.
    Left of the dropout: the transmit side, under a heavy burst from the card.
+   Tried for the same day, the supply off (bringup/bench/net_burst.py, with net_watch.sh on the card): two clients
+   connecting anew again and again, a capture of 16 MB each time, 6.5 GB over 195 connections in 4 minutes: it did
+   not come, and no pause frame either. To be tried the same with hVHDL_gigabit_ethernet's MAC in the place of
+   Efinix's (fpga/source/ethernet/eth_mac_soc.vhd); a clean run there does not show it cured.
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
    from dhb_test's old default. Not inverted, a run's first period at phase 0 drew -50 A (the current reading's
