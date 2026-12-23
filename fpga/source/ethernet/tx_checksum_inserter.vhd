@@ -28,7 +28,9 @@ entity tx_checksum_inserter is
         s        : in eth_stream_record;
         s_tready : out std_logic;
         m        : out eth_stream_record;
-        m_tready : in std_logic
+        m_tready : in std_logic;
+        -- where it stands, for eth_tx_path's status
+        status   : out std_logic_vector(63 downto 0)
     );
 end entity tx_checksum_inserter;
 
@@ -103,6 +105,23 @@ architecture rtl of tx_checksum_inserter is
     end function;
 
 begin
+
+    process(clock)
+    begin
+        if rising_edge(clock) then
+            status(12 downto 0)  <= std_logic_vector(write_pointer);
+            status(15 downto 13) <= std_logic_vector(frames_written);
+            status(28 downto 16) <= std_logic_vector(read_pointer);
+            status(31 downto 29) <= std_logic_vector(frames_read);
+            status(43 downto 32) <= std_logic_vector(offset);
+            status(55 downto 44) <= std_logic_vector(current.length);
+            status(58 downto 56) <= std_logic_vector(to_unsigned(reader_state'pos(state), 3));
+            status(60 downto 59) <= std_logic_vector(to_unsigned(queued, 2));
+            status(61) <= '1' when pending else '0';
+            status(62) <= '1' when push_frame else '0';
+            status(63) <= ready;
+        end if;
+    end process;
 
     ready    <= '1' when write_pointer - read_pointer < 2**ram_bits
                          and frames_written - frames_read < 3 and not push_frame else '0';

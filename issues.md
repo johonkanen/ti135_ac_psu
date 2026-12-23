@@ -186,8 +186,13 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    **The transmit side can stand too, after the interface is taken down and up** (2026-12-23, 8f06908 with
    3a9597a's Linux, net_watch.sh's last step while the card was deaf): the card received again, but the transmit
    DMA stayed busy, the MAC sent no frame, the cable out and in did not help and only a power cycle did
-   (bringup/measurements/2026-12-23_net_burst/hvhdl_silent.card). Cause not found; seen once, whether it comes at
-   every down and up is not known. Known: the driver's reset of the DMA's transmit stream resets one side only of
+   (bringup/measurements/2026-12-23_net_burst/hvhdl_silent.card). Done again on purpose the same day (0a77aee,
+   bringup/bench/net_down_up.sh, down_up.card): it comes at once, at both downs and ups of the run, and a restart
+   of the card is enough to end it. The DMA has taken two packets and waits with the third; the MAC, its transmit
+   enabled, has sent none. Another reset of the transmit stream (0x20c) lets one frame out, then it stands again.
+   Cause not found: neither gDMA's Verilog behind the driver's sequence, nor that with the transmit path and the
+   MAC's transmitter as Efinity synthesises them, stands in simulation. Next: the path's and the MAC's states made
+   readable in an FPGA image. Known: the driver's reset of the DMA's transmit stream resets one side only of
    gDMA's crossing FIFO, so old words go out again as junk; in simulation that jammed nothing. **Do not take eth0
    down and up on the card** until this is found.
    ethtool -d on this MAC has no bus error to run into (issue 31).

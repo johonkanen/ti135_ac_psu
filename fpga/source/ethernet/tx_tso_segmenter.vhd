@@ -34,7 +34,9 @@ entity tx_tso_segmenter is
         s_tready : out std_logic;
         m        : out eth_stream_record;
         m_tready : in std_logic;
-        counters : out std_logic_vector(6*32-1 downto 0)
+        counters : out std_logic_vector(6*32-1 downto 0);
+        -- where it stands, for eth_tx_path's status
+        status   : out std_logic_vector(31 downto 0)
     );
 end entity tx_tso_segmenter;
 
@@ -75,6 +77,22 @@ architecture rtl of tx_tso_segmenter is
 begin
 
     m <= m_out;
+
+    process(clock)
+    begin
+        if rising_edge(clock) then
+            status(6 downto 0)   <= std_logic_vector(to_unsigned(count, 7));
+            status(13 downto 7)  <= std_logic_vector(to_unsigned(index, 7));
+            status(20 downto 14) <= std_logic_vector(to_unsigned(hdr_len, 7));
+            status(23 downto 21) <= std_logic_vector(to_unsigned(state_type'pos(state), 3));
+            status(24) <= hold_valid;
+            status(25) <= hold_last;
+            status(26) <= '1' when tso else '0';
+            status(27) <= '1' when frame_done else '0';
+            status(28) <= '1' when candidate else '0';
+            status(31 downto 29) <= (others => '0');
+        end if;
+    end process;
     counters <= std_logic_vector(counter(5)) & std_logic_vector(counter(4)) & std_logic_vector(counter(3))
                 & std_logic_vector(counter(2)) & std_logic_vector(counter(1)) & std_logic_vector(counter(0));
 

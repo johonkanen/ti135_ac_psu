@@ -28,6 +28,7 @@ architecture sim of eth_mac_soc_tb is
     signal awvalid, awready, wvalid, wready, bvalid, arvalid, arready, rvalid : std_logic := '0';
     signal bresp, rresp : std_logic_vector(1 downto 0);
 
+    signal path_status : std_logic_vector(127 downto 0);
     signal phy_rst, ext_rst, dma_rx_rst, dma_tx_rst, tx_path_reset : std_logic;
     signal txd_hi, txd_lo, rxd_hi, rxd_lo : std_logic_vector(3 downto 0);
     signal ctl_hi, ctl_lo, rctl_hi, rctl_lo, txc_hi, txc_lo : std_logic;
@@ -109,7 +110,7 @@ begin
     u_path : entity work.eth_tx_path
     generic map(g_gap_clocks => 0)
     port map(clock => clock, reset => tx_path_reset, dma => dma, dma_tready => dma_ready, mac => mac,
-             mac_tready => mac_ready);
+             mac_tready => mac_ready, status => path_status);
 
     dut : entity work.eth_mac_soc
     generic map(g_clocks_per_half_mdc => 4)
@@ -125,7 +126,7 @@ begin
         s_axi_bready => '1', s_axi_araddr => araddr, s_axi_arvalid => arvalid, s_axi_arready => arready,
         s_axi_rresp => rresp, s_axi_rdata => rdata, s_axi_rlast => open, s_axi_rvalid => rvalid, s_axi_rready => '1',
         s_eth_tx_tvalid => mac.tvalid, s_eth_tx_tready => mac_ready, s_eth_tx_tdata => mac.tdata,
-        s_eth_tx_tlast => mac.tlast, m_eth_rx_tvalid => m_valid, m_eth_rx_tready => m_ready, m_eth_rx_tdata => m_data,
+        s_eth_tx_tlast => mac.tlast, eth_tx_status => path_status, m_eth_rx_tvalid => m_valid, m_eth_rx_tready => m_ready, m_eth_rx_tdata => m_data,
         m_eth_rx_tlast => m_last);
 
     mdio <= mdo when mdo_en = '1' else 'H';
@@ -323,6 +324,18 @@ begin
                 check_reads(16#08c#, x"00000000", "frames cut short");
                 info(to_string(frames_received) & " frames, the line busy " & to_string(100 * sent_bytes / sent_clocks) & " %");
                 check(frames_received > 300, "enough frames");
+                -- the path at rest: the frames taken at its three places, nothing in it
+                read(16#220#);
+                check_equal(value(7 downto 0), std_logic_vector(to_unsigned(frame_count, 8)), "taken from the DMA");
+                check_equal(value(15 downto 8), std_logic_vector(to_unsigned(frames_received mod 256, 8)), "from the segmenter");
+                check_equal(value(23 downto 16), std_logic_vector(to_unsigned(frames_received mod 256, 8)), "by the MAC");
+                check_equal(value(30 downto 24), std_logic_vector'("0001010"), "valid, ready and the reset");
+                read(16#228#);
+                check_equal(value(15 downto 0), value(31 downto 16), "the checksum stage empty");
+                read(16#22c#);
+                check_equal(value(31 downto 24), std_logic_vector'("10000000"), "and ready");
+                read(16#230#);
+                check_equal(value(2 downto 0), std_logic_vector'("000"), "no reset, the line idle");
 
             elsif run("the_interface_taken_down_and_up_within_frames") then
                 for round in 0 to 11 loop

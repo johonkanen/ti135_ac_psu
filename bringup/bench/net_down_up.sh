@@ -12,6 +12,8 @@ regs() {
     echo "dma $(r 0xe83000ac) $(r 0xe83000d4) $(r 0xe83000e0) $(r 0xe83000f0) rx $(r 0xe830002c)"
     echo "mac $(r 0xe9100008) sent $(r 0xe9100068) received $(r 0xe910006c) cut $(r 0xe910008c)"
     echo "resets $(r 0xe9100200) $(r 0xe9100204) $(r 0xe9100208) $(r 0xe910020c)"
+    # an image with eth_tx_path's status (eth_mac_soc.vhd): twice, to see what moves
+    for i in 1 2; do echo "path $(r 0xe9100220) $(r 0xe9100224) $(r 0xe9100228) $(r 0xe910022c) mac $(r 0xe9100230)"; done
     echo "driver sent $(cat /sys/class/net/eth0/statistics/tx_packets) irq $(awk '/eth tx/ {print $2}' /proc/interrupts)"
     h=$(($(devmem 0xe83000f0 32) & 0xffff8000)); for i in 0 1 2 3 4 5; do a=$((h + i * 64)); echo -n " d$i $(devmem $a 32)/$(devmem $((a + 4)) 32)"; done; echo
 }

@@ -279,6 +279,7 @@ module tz100_soc_platform (
     output          scope_rlast,
     // the Ethernet frames to send, in io_tseClk's domain: from the DMA out to the transmit path, from it to the MAC
     output          eth_tx_reset,
+    input  [127:0]  eth_tx_status,
     output          dma_tx_tvalid,
     input           dma_tx_tready,
     output [7:0]    dma_tx_tdata,
@@ -776,6 +777,7 @@ eth_mac_soc u_eth_mac (
     .s_eth_tx_tready         ( s_eth_tx_tready ),
     .s_eth_tx_tdata          ( s_eth_tx_tdata ),
     .s_eth_tx_tlast          ( s_eth_tx_tlast ),
+    .eth_tx_status           ( eth_tx_status ),
     .m_eth_rx_tvalid         ( m_eth_rx_tvalid ),
     .m_eth_rx_tready         ( m_eth_rx_tready ),
     .m_eth_rx_tdata          ( m_eth_rx_tdata ),

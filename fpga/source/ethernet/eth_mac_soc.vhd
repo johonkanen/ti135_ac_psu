@@ -15,6 +15,8 @@ library ieee;
 --   0x200        RW  bit 0 resets the MAC's registers
 --   0x204        RW  bit 0 resets the PHY
 --   0x208, 0x20c RW  bit 0 resets the DMA's receive and transmit streams, and what of theirs is in the MAC
+--   0x220..0x22c R   eth_tx_path's status, 0x230 R the MAC's side of it: 0 tx_reset, 1 the MAC's reset, 2 the
+--                line's enable, 3 its clock runs (toggles each 1.05 ms); read when the transmit side stands
 --   0x210, 0x214 RW  bit 0, kept: Efinix's checksum engines, not here (eth_tx_path has the card's)
 -- Any other address reads 0; none answers with an error, where Efinix's MAC does (a kernel panic: issues.md 31).
 --
@@ -75,6 +77,7 @@ entity eth_mac_soc is
         s_eth_tx_tready    : out std_logic;
         s_eth_tx_tdata     : in std_logic_vector(7 downto 0);
         s_eth_tx_tlast     : in std_logic;
+        eth_tx_status      : in std_logic_vector(127 downto 0) := (others => '0');
         -- the frames received, in rgmii_rxc
         m_eth_rx_tvalid    : out std_logic;
         m_eth_rx_tready    : in std_logic;
@@ -99,6 +102,10 @@ architecture rtl of eth_mac_soc is
     constant c_phy : natural := 1;
     constant c_rx  : natural := 2;
     constant c_tx  : natural := 3;
+
+    signal path_status, path_status_r : std_logic_vector(127 downto 0) := (others => '0');
+    signal own_status, own_status_r   : std_logic_vector(3 downto 0) := (others => '0');
+    signal alive : unsigned(17 downto 0) := (others => '0');
 
     signal bus_in, mac_bus_in   : apb_in_record;
     signal bus_out, mac_bus_out : apb_out_record;
@@ -138,6 +145,11 @@ begin
         variable number : natural range 0 to 7;
     begin
         if rising_edge(io_peripheralClk) then
+            path_status   <= eth_tx_status;
+            path_status_r <= path_status;
+            own_status    <= alive(17) & rgmii_tx.hi(4) & mac_reset_sync(1) & tx_reset;
+            own_status_r  <= own_status;
+
             awready_r <= '0';
             wready_r  <= '0';
             arready_r <= '0';
@@ -171,6 +183,15 @@ begin
                             controls(number) <= data(0);
                         end if;
                         read_data(0) <= controls(number);
+                    elsif address(15 downto 4) = x"022" then
+                        CASE address(3 downto 2) is
+                            WHEN "00"   => read_data <= path_status_r(31 downto 0);
+                            WHEN "01"   => read_data <= path_status_r(63 downto 32);
+                            WHEN "10"   => read_data <= path_status_r(95 downto 64);
+                            WHEN others => read_data <= path_status_r(127 downto 96);
+                        end CASE;
+                    elsif address = x"0230" then
+                        read_data(3 downto 0) <= own_status_r;
                     end if;
 
                 WHEN apb_setup =>
@@ -226,6 +247,13 @@ begin
         ,m_out   => mac_bus_in
         ,m_in    => mac_bus_out
     );
+
+    process(io_tseClk)
+    begin
+        if rising_edge(io_tseClk) then
+            alive <= alive + 1;
+        end if;
+    end process;
 
     process(io_tseClk, mac_reset_request)
     begin

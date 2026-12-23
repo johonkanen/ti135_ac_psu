@@ -563,6 +563,7 @@ architecture rtl of tz100_soc_top is
             scope_rlast                        : out std_logic;
             -- the Ethernet frames to send, in io_tseClk's domain: from the DMA, to the MAC
             eth_tx_reset                       : out std_logic;
+            eth_tx_status                      : in  std_logic_vector(127 downto 0);
             dma_tx_tvalid                      : out std_logic;
             dma_tx_tready                      : in  std_logic;
             dma_tx_tdata                       : out std_logic_vector(7 downto 0);
@@ -657,6 +658,7 @@ architecture rtl of tz100_soc_top is
     -- the Ethernet frames to send (eth_stream_pkg): from the platform's DMA, to its MAC
     signal dma_tx, mac_tx : eth_stream_record;
     signal dma_tx_tready, mac_tx_tready, eth_tx_reset : std_logic;
+    signal eth_tx_status : std_logic_vector(127 downto 0);
 
     -- the PSU logic's memory accesses (axi_master_pkg): in its clock's domain, in the memory port's, and the AXI
     -- master's port
@@ -921,6 +923,7 @@ begin
             scope_rresp     => scope_axi_in.rresp,
             scope_rlast     => scope_axi_in.rlast,
             eth_tx_reset    => eth_tx_reset,
+            eth_tx_status   => eth_tx_status,
             dma_tx_tvalid   => dma_tx.tvalid,
             dma_tx_tready   => dma_tx_tready,
             dma_tx_tdata    => dma_tx.tdata,
@@ -1020,6 +1023,7 @@ begin
             ,dma_tready => dma_tx_tready
             ,mac        => mac_tx
             ,mac_tready => mac_tx_tready
+            ,status     => eth_tx_status
         );
     eth_rst_n <= eth_reset_n;
 
