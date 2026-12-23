@@ -710,7 +710,7 @@ axi4_id_seq #(
 wire        phy_sw_rst;
 wire        mac_ext_rst;
 wire        dma_rx_rst;
-wire        dma_tx_rst;
+wire        tx_stream_reset;     // in io_tseClk
 wire        dma_tx_descriptorUpdate;
 wire [1:0]  dma_interrupts;
 // the transmit DMA's stream, before the checksum inserter
@@ -740,7 +740,7 @@ eth_mac_soc u_eth_mac (
     .phy_sw_rst              ( phy_sw_rst ),
     .mac_ext_rst             ( mac_ext_rst ),
     .dma_rx_rst              ( dma_rx_rst ),
-    .dma_tx_rst              ( dma_tx_rst ),
+    .tx_stream_reset         ( tx_stream_reset ),
     .rgmii_txd_HI            ( rgmii_txd_HI ),
     .rgmii_txd_LO            ( rgmii_txd_LO ),
     .rgmii_tx_ctl_HI         ( rgmii_tx_ctl_HI ),
@@ -835,7 +835,7 @@ gDMA u_gDMA (
     .write_bready          ( gAXIM_s_bready[MTSE] ),
     .write_bresp           ( gAXIM_s_bresp[MTSE*2 +: 2] ),
     .dat1_o_clk            ( io_tseClk ),
-    .dat1_o_reset          ( mac_ext_rst | dma_tx_rst ),
+    .dat1_o_reset          ( tx_stream_reset ),
     .dat1_o_tvalid         ( dma_tx_tvalid ),
     .dat1_o_tready         ( dma_tx_tready ),
     .dat1_o_tdata          ( dma_tx_tdata ),
@@ -859,7 +859,7 @@ gDMA u_gDMA (
 // (NETIF_F_IP_CSUM, the efinix_tse patch).
 // The transmit path between the DMA and the MAC (TCP segmentation, the checksums, the pause after each frame) is the
 // top level's (fpga/source/ethernet/eth_tx_path.vhd): the DMA's frames go out to it, the MAC's come back.
-assign eth_tx_reset = mac_ext_rst | dma_tx_rst;
+assign eth_tx_reset = tx_stream_reset;
 
 // ---------------------------------------------------------------------------------------------- the logic's AXI master
 // The top level's master (fpga/source/axi_master) as the DDR interconnect's fourth.

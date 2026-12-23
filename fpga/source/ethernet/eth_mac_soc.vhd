@@ -36,7 +36,9 @@ entity eth_mac_soc is
         phy_sw_rst         : out std_logic;
         mac_ext_rst        : out std_logic;
         dma_rx_rst         : out std_logic;
-        dma_tx_rst         : out std_logic;
+        -- the transmit stream's reset (0x20c, or no PLL lock) in io_tseClk, for all that runs there: the DMA's stream
+        -- side, eth_tx_path and the MAC's transmitter leave it together
+        tx_stream_reset    : out std_logic;
 
         rgmii_txd_HI       : out std_logic_vector(3 downto 0);
         rgmii_txd_LO       : out std_logic_vector(3 downto 0);
@@ -115,6 +117,9 @@ architecture rtl of eth_mac_soc is
     signal mac_reset_sync : std_logic_vector(1 downto 0) := (others => '1');
     attribute async_reg : boolean;
     attribute async_reg of mac_reset_sync : signal is true;
+    signal tx_reset_sync   : std_logic_vector(1 downto 0) := (others => '1');
+    attribute async_reg of tx_reset_sync : signal is true;
+    signal tx_reset_stream : std_logic := '1';
 
     -- the MAC's outputs as signals of this architecture: an out port as an instance's actual is what Efinity's
     -- synthesis has got wrong (PLAN.md)
@@ -147,7 +152,7 @@ begin
         if rising_edge(io_peripheralClk) then
             path_status   <= eth_tx_status;
             path_status_r <= path_status;
-            own_status    <= alive(17) & rgmii_tx.hi(4) & mac_reset_sync(1) & tx_reset;
+            own_status    <= alive(17) & rgmii_tx.hi(4) & mac_reset_sync(1) & tx_reset_stream;
             own_status_r  <= own_status;
 
             awready_r <= '0';
@@ -234,7 +239,6 @@ begin
 
     phy_sw_rst  <= controls(c_phy);
     dma_rx_rst  <= controls(c_rx);
-    dma_tx_rst  <= controls(c_tx);
     mac_ext_rst <= not pll_locked;
 
     u_bus_crossing : entity work.apb_cdc
@@ -251,9 +255,13 @@ begin
     process(io_tseClk)
     begin
         if rising_edge(io_tseClk) then
+            tx_reset_sync   <= tx_reset_sync(0) & tx_reset;
+            tx_reset_stream <= tx_reset_sync(1);
             alive <= alive + 1;
         end if;
     end process;
+
+    tx_stream_reset <= tx_reset_stream;
 
     process(io_tseClk, mac_reset_request)
     begin
@@ -276,7 +284,7 @@ begin
     port map(
         clock         => io_tseClk
         ,reset        => mac_reset_sync(1)
-        ,tx_reset     => tx_reset
+        ,tx_reset     => tx_reset_stream
         ,paddr        => mac_bus_in.paddr(8 downto 0)
         ,psel         => mac_bus_in.psel
         ,penable      => mac_bus_in.penable

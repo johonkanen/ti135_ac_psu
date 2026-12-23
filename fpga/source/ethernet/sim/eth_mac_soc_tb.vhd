@@ -29,7 +29,8 @@ architecture sim of eth_mac_soc_tb is
     signal bresp, rresp : std_logic_vector(1 downto 0);
 
     signal path_status : std_logic_vector(127 downto 0);
-    signal phy_rst, ext_rst, dma_rx_rst, dma_tx_rst, tx_path_reset : std_logic;
+    signal phy_rst, ext_rst, dma_rx_rst, tx_path_reset : std_logic;
+    signal tx_resets : natural := 0;
     signal txd_hi, txd_lo, rxd_hi, rxd_lo : std_logic_vector(3 downto 0);
     signal ctl_hi, ctl_lo, rctl_hi, rctl_lo, txc_hi, txc_lo : std_logic;
     signal tx_pins, rx_hi, rx_lo : std_logic_vector(4 downto 0) := (others => '0');
@@ -105,7 +106,14 @@ begin
     clock     <= not clock after 4 ns;
     axi_clock <= not axi_clock after 2.503 ns;
     rx_clock  <= transport clock after 4 ns;       -- the PHY's: 2 ns of loop and a quarter period
-    tx_path_reset <= ext_rst or dma_tx_rst;
+    -- the transmit stream's reset belongs to the MAC's clock: it changes with its edge only (issues.md 13)
+    process(tx_path_reset)
+    begin
+        if tx_path_reset'event and now > 0 ns then
+            check(clock = '1' and clock'last_event = 0 ns, "the transmit stream's reset in the MAC's clock");
+            tx_resets <= tx_resets + 1;
+        end if;
+    end process;
 
     u_path : entity work.eth_tx_path
     generic map(g_gap_clocks => 0)
@@ -116,7 +124,7 @@ begin
     generic map(g_clocks_per_half_mdc => 4)
     port map(
         io_peripheralClk => axi_clock, io_peripheralReset => axi_reset, io_tseClk => clock, pll_locked => pll_locked,
-        phy_sw_rst => phy_rst, mac_ext_rst => ext_rst, dma_rx_rst => dma_rx_rst, dma_tx_rst => dma_tx_rst,
+        phy_sw_rst => phy_rst, mac_ext_rst => ext_rst, dma_rx_rst => dma_rx_rst, tx_stream_reset => tx_path_reset,
         rgmii_txd_HI => txd_hi, rgmii_txd_LO => txd_lo, rgmii_tx_ctl_HI => ctl_hi, rgmii_tx_ctl_LO => ctl_lo,
         rgmii_txc_HI => txc_hi, rgmii_txc_LO => txc_lo,
         rgmii_rxd_HI => rxd_hi, rgmii_rxd_LO => rxd_lo, rgmii_rx_ctl_HI => rctl_hi, rgmii_rx_ctl_LO => rctl_lo,
@@ -351,6 +359,7 @@ begin
                     abort_source <= false;
                 end loop;
                 check_reads(16#08c#, x"00000000", "frames cut short");
+                check(tx_resets >= 2*12, "the resets seen");
 
             elsif run("registers_and_the_phy") then
                 check_reads(16#000#, x"48564D31", "the MAC's name");

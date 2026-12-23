@@ -208,7 +208,14 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    matters is not known. Again on the same FPGA image with ea66560's Linux, after the
    whole transfer (528283 packets sent, 346 s after the start): not in 5 rounds either (down_up_after_load.card).
    So the traffic before it is not enough to bring it; the FPGA's build is the first suspect (8f06908 stood), the
-   Linux differs too, and chance is not ruled out. Next: 8f06908's image with ea66560's Linux. Known: the driver's reset of the DMA's transmit stream resets one side only of
+   Linux differs too, and chance is not ruled out. Then 8f06908's image with
+   ea66560's Linux: it stood at the first down and up, 30 s after the start with some 140 packets sent
+   (down_up_8f06908_again.card), and this time another reset of the transmit stream (0x20c) brought it back. So it
+   goes with the FPGA's build: 8f06908 stood in both runs, 3ec10b9 in none of 10 rounds. Suspected, not proven: the
+   transmit stream's reset (dma_tx_rst) comes from io_peripheralClk and goes unsynchronised to the registers of
+   eth_tx_path and of gDMA's stream side in io_tseClk; the timing constraints leave out the paths between the two
+   clocks, so the registers may leave the reset at different clocks, otherwise in each build. Next: that reset
+   synchronised to io_tseClk, one for the path, gDMA's stream side and the MAC's transmitter. Known: the driver's reset of the DMA's transmit stream resets one side only of
    gDMA's crossing FIFO, so old words go out again as junk; in simulation that jammed nothing. **Do not take eth0
    down and up on the card** until this is found.
    ethtool -d on this MAC has no bus error to run into (issue 31).
