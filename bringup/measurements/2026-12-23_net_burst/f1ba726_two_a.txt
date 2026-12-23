@@ -1,0 +1,4 @@
+15:27:01 run 1: no last capture, status 2.0 s old
+15:27:01 run 1: 8.9 s
+15:30:57 102 connections, 3344 MB, the network stayed
+15:31:00 sequencer 0x0000 off  links [113.49, 8.97]  boost duty 0.000  dhb status 0x0 command +0.0000 phase 0  trips 1

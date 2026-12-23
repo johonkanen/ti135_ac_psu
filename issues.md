@@ -218,9 +218,11 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    is synchronised to io_tseClk, one for the path, gDMA's stream side and the MAC's transmitter. On the card, built
    with three placer seeds: 20 downs and ups with each, none stood (down_up_299b7b4_seed1..3.card). Since 3ec10b9
    did not stand without it either, this is good evidence, not proof: the code before it was not built with other
-   seeds to see how often it stands. Known: the driver's reset of the DMA's transmit stream resets one side only of
-   gDMA's crossing FIFO, so old words go out again as junk; in simulation that jammed nothing. **Do not take eth0
-   down and up on the card** until this is found.
+   seeds to see how often it stands. On the card since bundle f1ba726 (patch 0023 and seed 1's image): 6.7 GB over
+   203 connections, 2 TCP retransmissions, the receive DMA not once found stopped, and after it 20 downs and ups,
+   none stood (f1ba726_two_*.txt, down_up_f1ba726.card). Known: the driver's reset of the DMA's transmit stream resets one side only of
+   gDMA's crossing FIFO, so old words go out again as junk; in simulation that jammed nothing. With an FPGA image
+   before 299b7b4 do not take eth0 down and up on the card.
    ethtool -d on this MAC has no bus error to run into (issue 31).
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
