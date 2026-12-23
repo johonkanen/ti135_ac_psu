@@ -16,7 +16,17 @@ start)
 	;;
 stop)
 	printf "Stopping psud: "
-	start-stop-daemon -K -q -p "$PIDFILE" && rm -f "$PIDFILE" && echo "OK" || echo "FAIL"
+	# until it has ended: it stops the FPGA's writing into its memory first (daemon/src/main.rs, FpgaWriters)
+	pid=$(cat "$PIDFILE" 2>/dev/null)
+	if start-stop-daemon -K -q -p "$PIDFILE"; then
+		for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+			[ -d "/proc/$pid" ] || break
+			sleep 0.2
+		done
+		[ -d "/proc/$pid" ] && echo "FAIL (still running)" || { rm -f "$PIDFILE"; echo "OK"; }
+	else
+		echo "FAIL"
+	fi
 	;;
 restart)
 	"$0" stop

@@ -68,6 +68,11 @@ pub trait Capture: Send {
     fn stream_ring_view(&self) -> Option<RingView> {
         None
     }
+    /// Nothing writes the ring any more, for psud's end: its memory goes back to Linux then, and the FPGA would go
+    /// on writing it. Whoever calls it keeps the capture's lock until psud has ended, so nothing arms it again.
+    fn end(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 /// Where the stream ring is mapped: valid as long as the process runs (the card's ring is never unmapped). Memory
@@ -116,6 +121,7 @@ const COMMAND_ARM: u32 = 1;
 const COMMAND_FORCE: u32 = 2;
 const COMMAND_STOP: u32 = 4;
 const STATE_MASK: u32 = 7;
+const STATE_IDLE: u32 = 0;
 const STATE_DONE: u32 = 4;
 const STATUS_FORCED: u32 = 1 << 8;
 const TRIGGER_ENABLE: u32 = 1 << 8;
@@ -166,6 +172,42 @@ pub const STREAM_SEGMENTS: u64 = 720;
 const STREAM_MESSAGE_RECORDS: u64 = STREAM_SEGMENTS * STREAM_SEGMENT_RECORDS;
 /// the simulated capture's stream ring
 const SIM_STREAM_RING_RECORDS: u64 = 61 * STREAM_MESSAGE_RECORDS;
+
+/// how long a writer of the FPGA's may take to stand still
+const STOP_WITHIN: Duration = Duration::from_millis(500);
+
+/// The scope stopped, and what it still had on the way in the memory: its state idle and its count of records in the
+/// memory the same a millisecond later. The stop is given again until the state says so: the scope drops one that
+/// comes on the very clock its state changes.
+pub fn stop_scope(registers: &dyn RegisterBus) -> std::io::Result<()> {
+    let until = Instant::now() + STOP_WITHIN;
+    loop {
+        registers.write(SCOPE_BASE + REG_COMMAND, COMMAND_STOP);
+        let before = registers.read(SCOPE_BASE + REG_WRITTEN);
+        sleep(Duration::from_millis(1));
+        if registers.read(SCOPE_BASE + REG_COMMAND) & STATE_MASK == STATE_IDLE
+            && registers.read(SCOPE_BASE + REG_WRITTEN) == before
+        {
+            return Ok(());
+        }
+        if Instant::now() >= until {
+            return Err(std::io::Error::other("the scope does not stop"));
+        }
+    }
+}
+
+/// The scope's DMA of the older images stopped.
+fn stop_dma(dma: &dyn RegisterBus) -> std::io::Result<()> {
+    dma.write(DMA_STATUS, DMA_STATUS_STOP);
+    let until = Instant::now() + STOP_WITHIN;
+    while dma.read(DMA_STATUS) & DMA_STATUS_BUSY != 0 {
+        if Instant::now() >= until {
+            return Err(std::io::Error::other("the scope's DMA does not stop"));
+        }
+        sleep(Duration::from_millis(1));
+    }
+    Ok(())
+}
 
 /// The DMA's descriptors: a circular list over the ring, in memory of their own. The DMA stops at a descriptor it
 /// has completed before, so a thread clears the completed marks behind it (a lap of the ring is seconds, the
@@ -247,6 +289,12 @@ impl HwCapture {
         let list = capabilities & CAPABILITY_SCOPE_LIST != 0 && !writes_itself;
         if ring_bytes > TRANSFER_BYTES && !list && !writes_itself {
             return Err(std::io::Error::other("a ring longer than one transfer, and a scope DMA without linked lists"));
+        }
+        // a psud that was killed has left the scope writing into memory that is Linux's again
+        let left = stop_scope(registers.as_ref());
+        let left = if writes_itself { left } else { left.and(stop_dma(dma.as_ref())) };
+        if let Err(e) = left {
+            eprintln!("psud: before the start: {e}");
         }
         let ring = Ring::allocate(ring_bytes as usize)?;
         eprintln!(
@@ -483,6 +531,12 @@ impl Capture for HwCapture {
     fn stream_ring_view(&self) -> Option<RingView> {
         Some(RingView { base: self.ring.as_ptr(), records: self.stream_ring_records })
     }
+
+    fn end(&mut self) -> std::io::Result<()> {
+        self.armed = None;
+        stop_scope(self.registers.as_ref())?;
+        if self.writes_itself { Ok(()) } else { stop_dma(self.dma.as_ref()) }
+    }
 }
 
 // ------------------------------------------------------------------------------------------------- simulation
@@ -648,6 +702,55 @@ impl Capture for SimCapture {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// the scope's command and count as the FPGA has them: records come until it stops, `late` more after that, one a
+    /// read; the first `deaf` stops are dropped
+    struct ScopeModel {
+        state: std::sync::Mutex<(u32, u32, u32, u32)>, // state, written, deaf, late
+    }
+
+    impl ScopeModel {
+        fn new(deaf: u32, late: u32) -> ScopeModel {
+            ScopeModel { state: std::sync::Mutex::new((2, 100, deaf, late)) }
+        }
+    }
+
+    impl RegisterBus for ScopeModel {
+        fn read(&self, register: u32) -> u32 {
+            let mut s = self.state.lock().unwrap();
+            if s.0 != STATE_IDLE || s.3 > 0 {
+                s.1 += 1;
+                if s.0 == STATE_IDLE {
+                    s.3 -= 1;
+                }
+            }
+            match register - SCOPE_BASE {
+                REG_COMMAND => s.0,
+                REG_WRITTEN => s.1,
+                r => panic!("register {r} read"),
+            }
+        }
+        fn write(&self, register: u32, value: u32) {
+            assert_eq!((register, value), (SCOPE_BASE + REG_COMMAND, COMMAND_STOP));
+            let mut s = self.state.lock().unwrap();
+            if s.2 > 0 { s.2 -= 1 } else { s.0 = STATE_IDLE }
+        }
+    }
+
+    #[test]
+    fn the_scope_stands_when_its_stop_returns() {
+        for (deaf, late) in [(0, 0), (1, 0), (3, 0), (0, 7), (2, 5)] {
+            let scope = ScopeModel::new(deaf, late);
+            stop_scope(&scope).unwrap();
+            let s = scope.state.lock().unwrap();
+            assert_eq!((s.0, s.2, s.3), (STATE_IDLE, 0, 0), "deaf {deaf}, late {late}");
+        }
+    }
+
+    #[test]
+    fn a_scope_that_does_not_stop_is_an_error() {
+        assert!(stop_scope(&ScopeModel::new(u32::MAX, 0)).is_err());
+    }
 
     #[test]
     fn a_rising_trigger_lands_at_pre() {

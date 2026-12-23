@@ -83,6 +83,34 @@ pub struct MeasurementLog {
     records: u64,
 }
 
+/// The log stopped for good: given a ring of nothing at address 0, which the FPGA refuses, dropping every record from
+/// then on. It says so when the burst under way is in the memory.
+pub fn stop(registers: &dyn RegisterBus) -> io::Result<()> {
+    if registers.read(CAPABILITY_REGISTER) & CAPABILITY_MEASUREMENT_LOG == 0 {
+        return Ok(());
+    }
+    registers.write(BASE + RING_ADDRESS, 0);
+    registers.write(BASE + RING_LENGTH, 0);
+    registers.write(BASE + COMMAND_STATUS, RESTART);
+    let started = Instant::now();
+    while registers.read(BASE + COMMAND_STATUS) & (STATUS_READY | STATUS_REFUSED) != STATUS_REFUSED {
+        if started.elapsed() > Duration::from_millis(500) {
+            return Err(io::Error::other("the measurement log does not stop"));
+        }
+        sleep(Duration::from_millis(1));
+    }
+    Ok(())
+}
+
+impl Drop for MeasurementLog {
+    /// the FPGA must not write the ring's memory once it is Linux's again
+    fn drop(&mut self) {
+        if let Err(e) = stop(self.registers.as_ref()) {
+            eprintln!("psud: {e}");
+        }
+    }
+}
+
 impl MeasurementLog {
     /// The log started at its first record, in a ring of its own; None with an image without it (capability bit 6:
     /// the golden image fda392d and older).
@@ -90,6 +118,8 @@ impl MeasurementLog {
         if registers.read(CAPABILITY_REGISTER) & CAPABILITY_MEASUREMENT_LOG == 0 {
             return Ok(None);
         }
+        // a psud that was killed has left the log writing into memory that is Linux's again
+        stop(registers.as_ref())?;
         let ring = Ring::allocate(RING_RECORDS as usize * RECORD_BYTES)?;
         registers.write(BASE + RING_ADDRESS, ring.physical() as u32);
         registers.write(BASE + RING_LENGTH, RING_RECORDS as u32);
@@ -184,6 +214,75 @@ impl MeasurementLog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// the log's registers as the FPGA has them: a restart takes the ring's place after `busy` looks at the status (the
+    /// burst under way), and refuses one outside the memory it may write
+    struct LogModel {
+        capable: bool,
+        state: std::sync::Mutex<(u32, u32, u32, u32)>, // address, records, status, looks left
+        busy: u32,
+    }
+
+    impl LogModel {
+        fn new(capable: bool, busy: u32) -> LogModel {
+            LogModel { capable, state: std::sync::Mutex::new((0x3f30_0000, 1 << 18, STATUS_READY, 0)), busy }
+        }
+    }
+
+    impl RegisterBus for LogModel {
+        fn read(&self, register: u32) -> u32 {
+            let mut s = self.state.lock().unwrap();
+            match register {
+                CAPABILITY_REGISTER => if self.capable { CAPABILITY_MEASUREMENT_LOG } else { 0 },
+                r if r == BASE + COMMAND_STATUS => {
+                    if s.2 == 0 {
+                        if s.3 == 0 {
+                            s.2 = if s.0 < 0x1f00_0000 || s.1 == 0 { STATUS_REFUSED } else { STATUS_READY };
+                        } else {
+                            s.3 -= 1;
+                        }
+                    }
+                    s.2
+                }
+                r => panic!("register {r} read"),
+            }
+        }
+        fn write(&self, register: u32, value: u32) {
+            let mut s = self.state.lock().unwrap();
+            match register - BASE {
+                RING_ADDRESS => s.0 = value,
+                RING_LENGTH => s.1 = value,
+                COMMAND_STATUS => {
+                    assert_eq!(value, RESTART);
+                    (s.2, s.3) = (0, self.busy);
+                }
+                r => panic!("register {r} written"),
+            }
+        }
+    }
+
+    #[test]
+    fn the_log_is_refused_its_ring_when_its_stop_returns() {
+        for busy in [0, 1, 20] {
+            let log = LogModel::new(true, busy);
+            stop(&log).unwrap();
+            assert_eq!(log.state.lock().unwrap().2, STATUS_REFUSED);
+            stop(&log).unwrap(); // and once more, as main and the log's own end do
+            assert_eq!(log.state.lock().unwrap().2, STATUS_REFUSED);
+        }
+    }
+
+    #[test]
+    fn a_log_that_does_not_stop_is_an_error() {
+        assert!(stop(&LogModel::new(true, u32::MAX)).is_err());
+    }
+
+    #[test]
+    fn an_image_without_the_log_is_left_alone() {
+        let log = LogModel::new(false, 0);
+        stop(&log).unwrap();
+        assert_eq!(log.state.lock().unwrap().0, 0x3f30_0000);
+    }
 
     #[test]
     fn a_record_s_fields() {

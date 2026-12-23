@@ -38,6 +38,7 @@ use std::sync::Arc;
 use bus::{RegisterBus, SimBus, UioMap};
 use capture::{Capture, HwCapture, SimCapture};
 use fpga::Fpga;
+use tokio::signal::unix::{Signal, SignalKind, signal};
 
 struct Options {
     sim: bool,
@@ -174,8 +175,62 @@ fn build_id(web_dir: &std::path::Path, fpga_version: u32) -> String {
     format!("{hash:016x}-{fpga_version:08x}")
 }
 
+/// The FPGA writes the scope's ring and the measurement log's into memory of psud's by itself. When psud ends the memory
+/// is Linux's again, so both are stopped first, whichever way main ends.
+struct FpgaWriters {
+    bus: Arc<dyn RegisterBus>,
+    scope: Arc<scope::Scope>,
+}
+
+impl Drop for FpgaWriters {
+    fn drop(&mut self) {
+        // the lock is never given back: nothing arms the scope between here and the process's end
+        let mut capture = std::mem::ManuallyDrop::new(self.scope.capture.lock().unwrap_or_else(|e| e.into_inner()));
+        let scope = capture.end();
+        let log = measurement_log::stop(self.bus.as_ref());
+        for r in [&scope, &log] {
+            if let Err(e) = r {
+                eprintln!("psud: ends with the FPGA still writing its memory: {e}");
+            }
+        }
+        if scope.is_ok() && log.is_ok() {
+            eprintln!("psud: the scope and the measurement log stopped");
+        }
+    }
+}
+
+/// The signals that end psud (S01psud's stop and the shutdown send TERM), instead of ending it at once.
+struct EndSignals {
+    terminate: Signal,
+    interrupt: Signal,
+    hangup: Signal,
+}
+
+impl EndSignals {
+    fn new() -> std::io::Result<EndSignals> {
+        Ok(EndSignals {
+            terminate: signal(SignalKind::terminate())?,
+            interrupt: signal(SignalKind::interrupt())?,
+            hangup: signal(SignalKind::hangup())?,
+        })
+    }
+
+    async fn any(&mut self) -> &'static str {
+        tokio::select! {
+            _ = self.terminate.recv() => "TERM",
+            _ = self.interrupt.recv() => "INT",
+            _ = self.hangup.recv() => "HUP",
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() {
+    exit(run().await)
+}
+
+/// psud until its end: the exit code. What must be put right before the process ends is dropped here.
+async fn run() -> i32 {
     let o = options();
     if let Some(s) = seconds_since_reset() {
         eprintln!("psud: started {s:.2} s after the SoC's reset");
@@ -228,6 +283,14 @@ async fn main() {
         });
     }
 
+    // from here on the FPGA writes psud's memory: a signal ends psud through the select below
+    let mut end = match EndSignals::new() {
+        Ok(end) => end,
+        Err(e) => {
+            eprintln!("psud: signals: {e}");
+            return 1;
+        }
+    };
     // the measurement log after the scope's ring, which comes first in the memory the FPGA may write
     let log = if o.sim {
         None
@@ -240,7 +303,8 @@ async fn main() {
             }
         }
     };
-    let scope = scope::Scope::new(Fpga::new(bus), capture, o.files_dir.join(".scope_settings.json"));
+    let scope = scope::Scope::new(Fpga::new(bus.clone()), capture, o.files_dir.join(".scope_settings.json"));
+    let _writers = FpgaWriters { bus, scope: scope.clone() };
     // the control programs: the uploaded ones or those of this Linux, before anything runs them
     let programs = Arc::new(programs::Loaded::new(&o.files_dir, &o.web_dir));
     programs.start(&|p| scope.load_programs(p));
@@ -253,14 +317,20 @@ async fn main() {
         scope: scope.clone(), update, rauc, web_dir: o.web_dir.clone(), files_dir: o.files_dir, programs,
         log: log.clone(),
     });
-    let http = tokio::net::TcpListener::bind(&o.http).await.unwrap_or_else(|e| {
-        eprintln!("psud: {}: {e}", o.http);
-        exit(1)
-    });
-    let stream = tokio::net::TcpListener::bind(&o.stream).await.unwrap_or_else(|e| {
-        eprintln!("psud: {}: {e}", o.stream);
-        exit(1)
-    });
+    let http = match tokio::net::TcpListener::bind(&o.http).await {
+        Ok(listener) => listener,
+        Err(e) => {
+            eprintln!("psud: {}: {e}", o.http);
+            return 1;
+        }
+    };
+    let stream = match tokio::net::TcpListener::bind(&o.stream).await {
+        Ok(listener) => listener,
+        Err(e) => {
+            eprintln!("psud: {}: {e}", o.stream);
+            return 1;
+        }
+    };
     eprintln!("psud: {} on http://{}/, the stream on {}, pages from {}", if o.sim { "simulated card" } else { "card" },
               o.http, o.stream, o.web_dir.display());
     if let Some(s) = seconds_since_reset() {
@@ -269,5 +339,10 @@ async fn main() {
     tokio::select! {
         r = axum::serve(http, web) => eprintln!("psud: the web server ended: {r:?}"),
         r = stream::serve(stream, scope, log) => eprintln!("psud: the stream server ended: {r:?}"),
+        by = end.any() => {
+            eprintln!("psud: ends (signal {by})");
+            return 0;
+        }
     }
+    1
 }

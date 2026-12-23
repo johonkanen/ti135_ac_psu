@@ -252,10 +252,13 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    both times with no trap of the firmware's open, so not in OpenSBI (nor halted there by a trap it could not handle);
    the others then waited for its answer to a TLB flush (tlb_sync). Left: Linux, or the CPU itself (a bus access that
    does not end). To bring a hang on: the old psud, from a fresh start.
-   **psud's memory after psud** (2026-12-23, not fixed): the FPGA writes the scope's ring and the measurement log (516 MB)
-   on when psud ends, by `S01psud stop` or `restart` and at each shutdown, into memory Linux has taken back. psud must
-   stop both as it ends. Until then by hand, psud frozen (kill -STOP): the scope's register 600 = 4, the log's 1400 = 0
-   and 1402 = 1 (refused, status 2), then kill -KILL. No sign that it has to do with the hangs.
+   **psud's memory after psud** (found 2026-12-23, corrected 2026-12-24): the FPGA wrote the scope's ring and the
+   measurement log (516 MB) on when psud ended, by `S01psud stop` or `restart` and at each shutdown, into memory Linux
+   had taken back. psud now stops both as it ends (a signal, or its servers' end) and looks that they stand, the stop
+   given again while the scope's state is not idle (it drops one that comes as its state changes); at its start it stops
+   what a killed psud left. `S01psud stop` waits until psud has ended. On the card (from RAM, 3ec10b9's image): 5 stops,
+   after each the scope idle, the log refused and both counts still for a second; the restart too. Not covered: psud
+   killed (kill -KILL) or crashed, until it starts again. No sign that it had to do with the hangs.
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
    from dhb_test's old default. Not inverted, a run's first period at phase 0 drew -50 A (the current reading's
