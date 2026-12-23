@@ -1,0 +1,45 @@
+efinix_tse: the register dump reads only the MAC's registers
+
+ethtool -d eth0 was a kernel panic and a restart of the card (2026-12-23, "Oops - load access fault" in
+tsemac_ethtools_get_regs): the driver read every address from 0 on, and the MAC answers the ones without a
+register, 0x4 the first, with a bus error. It would also have gone to four times the last register's address and
+written each word at four times its place, far past the end of ethtool's buffer.
+
+Now the 19 registers efinix_tse.h names, each at its own offset, zeros between. All of them answer (read by devmem
+on the card).
+
+--- a/drivers/net/ethernet/efinix/efinix_tse.c
++++ b/drivers/net/ethernet/efinix/efinix_tse.c
+@@ -516,18 +516,28 @@
+ 
+ static void tsemac_ethtools_get_regs(struct net_device *ndev, struct ethtool_regs *regs, void *ret)
+ {
++	/*
++	 * Only the registers there are: the MAC answers any other address with a bus error, which is an oops
++	 * here. Each at its own offset in the dump, zeros between.
++	 */
++	static const u16 offsets[] = {
++		TSEMAC_VERSION, TSEMAC_COMMAND_CONFIG, TSEMAC_MAC_ADDR_LO, TSEMAC_MAC_ADDR_HI,
++		TSEMAC_FRM_LENGHT, TSEMAC_PAUSE_QUANT, TSEMAC_TX_IPG_LEN,
++		TSEMAC_A_FRAMES_TRANSMITTED_OK, TSEMAC_A_FRAMES_RECEIVED_OK, TSEMAC_CRC_ERRORS,
++		TSEMAC_IF_IN_ERRORS, TSEMAC_IF_OUT_ERRORS, TSEMAC_ETHER_STATS_UNDER_SIZE_PKTS,
++		TSEMAC_BOARD_FILTER_EN, TSEMAC_MAC_ADDR_MAKE_LO, TSEMAC_MAC_ADDR_MAKE_HI,
++		TSEMAC_TX_DST_ADDR_INS, TSEMAC_DST_MAC_ADDR_LO, TSEMAC_DST_MAC_ADDR_HI,
++	};
+ 	int i;
+ 	u32 *data = (u32 *) ret;
+-	size_t len = sizeof(u32) * LAST_REGISTER_ADDR;
+ 	struct efx_tsemac_local *lp = netdev_priv(ndev);
+ 
+ 	regs->version = 0;
+ 	regs->len = tsemac_ethtools_get_regs_len(ndev);
+ 
+ 	memset(data, 0, regs->len);
+-	for(i=0 ; i<len ; i+=4) {
+-		data[i] = tsemac_in32(lp, i);
+-	}
++	for (i = 0; i < ARRAY_SIZE(offsets); i++)
++		data[offsets[i] / sizeof(u32)] = tsemac_in32(lp, offsets[i]);
+ }
+ 
+ 

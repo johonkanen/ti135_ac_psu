@@ -155,8 +155,13 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    seen by the PC, so the transmit side is what stood, though the driver's count of sent packets went on. The
    receive side counts errors all the time (1295 of 12881 packets, 5 more in 10 s of quiet afterwards), not
    explained. psud stopped the supply after 3 s by itself, as its log says; the gate supplies stay on then.
-   The same sweep to its end the same day on 3a9597a, no page open: the network stayed up. The errors go on: 102 in
-   the first 3 minutes after the restart.
+   The same sweep to its end the same day on 3a9597a, no page open: the network stayed up.
+   **The receive errors are not part of it** (2026-12-23): they are the spanning tree messages (BPDUs) something on
+   the network sends every 2 s. Listened to on the card for 21 s: 11 of them, rx_errors 11 more, one with each; the
+   MAC's CRC errors 0 since the start. They carry 38 bytes padded to the shortest frame, and the MAC most likely
+   counts the length field that is not the frame's; they reach Linux whole. rx_dropped is the same frames, which
+   nothing on the card takes (it stood still while they were listened to). 30 a minute, as on 2026-12-07.
+   Left of the dropout: the transmit side, under a heavy burst from the card.
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
    from dhb_test's old default. Not inverted, a run's first period at phase 0 drew -50 A (the current reading's
@@ -320,6 +325,12 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    (Efinix's controller): HS400, the strobe's edge at -3.5, 64 MiB written and read back the same, 8000 MiB read
    at 245 MiB/s, no error; psud, held back for the test, then switched to the application image by itself.
    The golden image was asked for by hand (`EMMC_HOST_PLAN.md`), not reached by an application image that fails.
+31. (fixed in the source 2026-12-23, not on the card yet) **`ethtool -d eth0` restarts the card**: a kernel panic in
+   the driver's register dump (tsemac_ethtools_get_regs), run by hand on 3a9597a with the supply off. It read
+   every address from 0, and the MAC answers those without a register (0x4 the first) with a bus error; it would
+   also have written past its buffer. Patch 0021 reads the 19 registers there are; it compiles for 7.3.8, and was
+   run against a stand-in for the MAC, not on the card. **Not to be run on a bundle without it** (3a9597a and
+   all before). The registers one by one: `devmem` at 0xe9100000 (0x70 the CRC errors, 0x88 the in-errors).
 
 ## Bench setup (differs from the board repo's notes)
 
