@@ -169,8 +169,18 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    (fpga/source/ethernet/eth_mac_soc.vhd, build 8f06908): 6.6 GB over 200 connections, no dropout, no CRC error,
    receive error or cut frame, and the spanning tree messages no longer counted as errors. Since the fault did not
    come with Efinix's MAC either, this does not show it cured. With both MACs the receive DMA stopped now and then
-   under this load and patch 0006's watchdog armed it again (8 times with Efinix's, 6 with ours): not the MAC's
-   doing, the cause not looked for yet. ethtool -d on this MAC has no bus error to run into (issue 31).
+   under this load and patch 0006's watchdog armed it again (8 times with Efinix's, 6 with ours).
+   **A cause found the same day, in the Linux driver:** the receive poll stepped one descriptor on when it found
+   the one at its place empty. A poll starts so after one that took exactly its budget of 64 packets and emptied the
+   ring; from then on it is ahead of the DMA and sees nothing until the ring's 512 descriptors have gone round:
+   minutes on a quiet network, no message, the link up; under load a short stall and "the receive DMA had
+   stopped". On the card (8f06908 with 3a9597a's Linux, the supply off) 64 small UDP packets did it at the first
+   try: no ping answered, and only more packets, 23 s of them, brought it back, nothing in the kernel's log
+   (bringup/bench/net_deaf.py). Patch 0022 corrects it, and a packet that waited for the next one when it came just
+   as a poll ended; compiled and run against a model of the DMA (gDMA.v), **not on the card yet**. It fits the
+   dropouts above but does not prove each of them: 2026-12-15 (15 minutes, a power cycle) and 2026-12-23 (SYN_RECV,
+   the answers not seen by the PC) may have had something else in them.
+   ethtool -d on this MAC has no bus error to run into (issue 31).
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
    from dhb_test's old default. Not inverted, a run's first period at phase 0 drew -50 A (the current reading's

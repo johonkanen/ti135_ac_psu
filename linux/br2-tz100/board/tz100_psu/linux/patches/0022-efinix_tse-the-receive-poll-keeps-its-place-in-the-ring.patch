@@ -1,0 +1,74 @@
+efinix_tse: the receive poll keeps its place in the ring
+
+A poll that found the descriptor at its place empty went one on. That was for a DMA started again after a full
+ring: it stops having read the descriptor it stopped at, and goes on with the one after. But a poll also starts on
+an empty descriptor when the one before took exactly its budget, 64 packets, and emptied the ring: then the poll
+was one ahead of the DMA, went one further with each packet's interrupt and saw none of them. The card heard
+nothing until the ring's 512 descriptors had been gone round, with the DMA running and no message: minutes on a
+quiet network. On the Tz100 card a burst of 64 small packets did it at the first try. Under load it was over
+sooner, as "the receive DMA had stopped".
+
+Now the poll stays where it is, and a stopped DMA is told to start there.
+
+Also: the DMA does not keep an interrupt that comes while it is masked, so a packet received between the poll's
+last look and its unmasking waited for the next packet. The poll looks once more after unmasking.
+
+--- a/drivers/net/ethernet/efinix/efinix_tse.c	2026-12-23 13:14:17.396682077 +0200
++++ b/drivers/net/ethernet/efinix/efinix_tse.c	2026-12-23 13:14:17.406279583 +0200
+@@ -748,15 +748,6 @@
+ 	dma_rmb();
+ 	cur_p = &lp->rx_bd_v[lp->rx_bd_ci];
+ 
+-	length = READ_ONCE(cur_p->status) & DMASG_DESCRIPTOR_STATUS_BYTES;
+-
+-	/* Increase the lp->rx_bd_ci if current length is 0 */
+-	if (length == 0) {
+-		if (++lp->rx_bd_ci >= lp->rx_bd_num)
+-			lp->rx_bd_ci = 0;
+-		cur_p = &lp->rx_bd_v[lp->rx_bd_ci];
+-	}
+-
+ 	while (packets < budget && (READ_ONCE(cur_p->status) & DMASG_DESCRIPTOR_STATUS_COMPLETED)) {
+ 		dma_addr_t phys;
+ 
+@@ -850,16 +841,35 @@
+ 	if (READ_ONCE(lp->rx_bd_v[lp->rx_bd_ci].status) & DMASG_DESCRIPTOR_STATUS_COMPLETED)
+ 		return budget;
+ 
+-	if (napi_complete_done(napi, packets)) {
++	/*
++	 * The ring is drained and armed. A DMA that had found it full has stopped, and has already gone on to the
++	 * descriptor after the one it stopped at: started again as it is, it leaves that one out, and the poll waits
++	 * there. So it is told where to start: where the poll looks next. Before the poll is given back, as the next
++	 * one moves rx_bd_ci.
++	 */
++	if (!(tsemac_dma_in32(lp, DMA_CH_STATUS, DMASG_RX_BASE) & DMA_CH_STATUS_BUSY)) {
+ 		dma_wmb();
++		tsemac_dma_out32(lp, DMA_CH_LINKED_LIST_HEAD, DMASG_RX_BASE,
++				 lower_32_bits(lp->rx_bd_p + sizeof(*lp->rx_bd_v) * lp->rx_bd_ci));
++		tsemac_dma_out32(lp, DMA_CH_STATUS, DMASG_RX_BASE, DMA_CH_STATUS_LINKED_LIST_START);
++	}
++
++	cur_p = &lp->rx_bd_v[lp->rx_bd_ci];
++	if (napi_complete_done(napi, packets)) {
+ 		tsemac_dma_out32(lp, DMA_CH_INTERRUPT_ENABLE, DMASG_RX_BASE, lp->rx_dma_cr);
+ 
+-		/* Restart linked list */
+-		if (!(tsemac_dma_in32(lp, DMA_CH_STATUS, DMASG_RX_BASE) & DMA_CH_STATUS_BUSY)) {
+-			tsemac_dma_out32(lp, DMA_CH_STATUS, DMASG_RX_BASE, DMA_CH_STATUS_LINKED_LIST_START);
++		/*
++		 * The DMA does not keep an interrupt that comes while it is masked: a packet received since the ring
++		 * was last looked at would wait for the next one's.
++		 */
++		tsemac_dma_in32(lp, DMA_CH_INTERRUPT_ENABLE, DMASG_RX_BASE);	/* the write has arrived */
++		data_cache_invalidate_address(&(cur_p->status));
++		if ((READ_ONCE(cur_p->status) & DMASG_DESCRIPTOR_STATUS_COMPLETED) && napi_schedule_prep(napi)) {
++			tsemac_dma_out32(lp, DMA_CH_INTERRUPT_ENABLE, DMASG_RX_BASE, 0);
++			__napi_schedule(napi);
+ 		}
+ 	}
+-	
++
+ 	return packets;
+ }
+ 
