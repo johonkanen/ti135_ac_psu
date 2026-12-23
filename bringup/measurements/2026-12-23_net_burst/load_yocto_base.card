@@ -1,0 +1,110 @@
+/data/log/starts/start-000460
+[    2.650372] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[    2.650790] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[    2.686747] net eth0: Promiscuous mode disabled.
+[    2.687323] net eth0: Promiscuous mode enabled.
+[    2.688742] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[    2.695213] net eth0: Promiscuous mode enabled.
+[    2.961981] net eth0: Promiscuous mode enabled.
+[    3.209942] net eth0: Promiscuous mode enabled.
+[    4.518034] random: crng init done
+[    4.643647] net eth0: Promiscuous mode enabled.
+[    6.919464] net eth0: Promiscuous mode enabled.
+[    6.919984] net eth0: Promiscuous mode enabled.
+[   31.697114] sh (296): drop_caches: 3
+[   64.222677] sh (324): drop_caches: 3
+[   82.128019] tz_mod: loading out-of-tree module taints kernel.
+[   82.132312] tz_mod: CPU 0 register 0 enable 0 unmask 0
+[   82.132600] tz_mod: CPU 1 register 0 enable 0 unmask 0
+[   82.132611] tz_mod: CPU 2 register 0 enable 0 unmask 0
+[   82.132625] tz_mod: CPU 3 register 0 enable 0 unmask 0
+[   83.632724] tz_mod: round 1 by CPU 0, late: 2, last beats ms ago 0 392 100 100
+[   83.632942] tz_mod: ask 2->0: answers (inject 0), its beats 15 then 15, last 0 ms ago, pc c03cefc4 ra c03c7c96 spinal_lib_uart_console_putc+0x1c/0x5c
+[   83.642631] tz_mod: ask 2->1: answers (inject 0), its beats 11 then 11, last 400 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[   83.654334] tz_mod: ask 2->3: answers (inject 0), its beats 17 then 17, last 0 ms ago, pc 95596b4e ra 692789ae 0x95596b4e
+[   83.672842] tz_mod: ask 0->1: answers (inject 0), its beats 11 then 11, last 432 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[   83.677000] tz_mod: ask 0->2: answers (inject 0), its beats 15 then 15, last 44 ms ago, pc 69231c50 ra 69231c44 0x69231c50
+[   83.688011] tz_mod: ask 0->3: answers (inject 0), its beats 20 then 20, last 4 ms ago, pc 69231c50 ra 69231c44 0x69231c50
+[   83.702961] tz_mod: ask 3->0: answers (inject 0), its beats 19 then 19, last 28 ms ago, pc 692789cc ra 692789ba 0x692789cc
+[   83.709885] tz_mod: ask 3->1: answers (inject 0), its beats 11 then 11, last 460 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[   83.721688] tz_mod: ask 3->2: answers (inject 0), its beats 15 then 15, last 88 ms ago, pc c064ea7c ra 692789ae handle_exception+0x0/0xde
+[   84.053521] tz_mod: ask 1->0: answers (inject 0), its beats 22 then 22, last 80 ms ago, pc c064ea7c ra 692789ae handle_exception+0x0/0xde
+[   84.055322] tz_mod: ask 1->2: answers (inject 0), its beats 19 then 19, last 20 ms ago, pc c064eb44 ra c064eb22 handle_exception+0xc8/0xde
+[   84.067643] tz_mod: ask 1->3: answers (inject 0), its beats 25 then 25, last 64 ms ago, pc 69278978 ra 69231c44 0x69278978
+[  203.473588] tz_mod: round 2 by CPU 0, late: 2, last beats ms ago 0 332 40 72
+[  203.503907] tz_mod: ask 0->1: NO ANSWER (inject 0), its beats 1203 then 1203, last 360 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[  203.505503] tz_mod: ask 0->2: answers (inject 0), its beats 1213 then 1213, last 72 ms ago, pc c0643c6e ra c064eb4e do_trap_ecall_u+0x16/0x316
+[  203.518263] tz_mod: ask 0->3: answers (inject 0), its beats 1221 then 1221, last 4 ms ago, pc 6922286a ra 6922286a 0x6922286a
+[  203.533833] tz_mod: ask 3->0: answers (inject 0), its beats 1217 then 1217, last 60 ms ago, pc c00a0f14 ra c00afd60 set_normalized_timespec64+0x7a/0x8e
+[  203.573103] tz_mod: ask 3->1: NO ANSWER (inject 0), its beats 1203 then 1203, last 412 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[  203.604629] tz_mod: ask 3->2: NO ANSWER (inject 0), its beats 1214 then 1214, last 60 ms ago, pc c0643c6e ra c064eb4e do_trap_ecall_u+0x16/0x316
+[  204.033699] tz_mod: round 3 by CPU 3, late: 6, last beats ms ago 60 892 500 0
+[  204.034174] tz_mod: ask 3->0: answers (inject 0), its beats 1222 then 1222, last 60 ms ago, pc 690d91b8 ra 69247d08 0x690d91b8
+[  204.071421] tz_mod: ask 3->1: NO ANSWER (inject -1), its beats 1203 then 1203, last 916 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[  204.103028] tz_mod: ask 3->2: NO ANSWER (inject 0), its beats 1214 then 1214, last 564 ms ago, pc c0643c6e ra c064eb4e do_trap_ecall_u+0x16/0x316
+[  204.143615] tz_mod: ask 0->1: NO ANSWER (inject -1), its beats 1203 then 1203, last 1000 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[  204.175335] tz_mod: ask 0->2: NO ANSWER (inject -1), its beats 1214 then 1214, last 640 ms ago, pc c0643c6e ra c064eb4e do_trap_ecall_u+0x16/0x316
+[  204.177783] tz_mod: ask 0->3: answers (inject 0), its beats 1229 then 1229, last 44 ms ago, pc 692789c6 ra 692789ba 0x692789c6
+[  204.613574] tz_mod: round 4 by CPU 0, late: 6, last beats ms ago 0 1472 1080 80
+[  204.643953] tz_mod: ask 0->1: NO ANSWER (inject -1), its beats 1203 then 1203, last 1500 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[  204.675633] tz_mod: ask 0->2: NO ANSWER (inject -1), its beats 1214 then 1214, last 1140 ms ago, pc c0643c6e ra c064eb4e do_trap_ecall_u+0x16/0x316
+[  204.678159] tz_mod: ask 0->3: answers (inject 0), its beats 1238 then 1238, last 4 ms ago, pc 692789c6 ra 692789ba 0x692789c6
+[  204.693805] tz_mod: ask 3->0: answers (inject 0), its beats 1232 then 1232, last 80 ms ago, pc c000f860 ra c0643d8a __riscv_sys_ni_syscall+0x8/0x14
+[  204.732562] tz_mod: ask 3->1: NO ANSWER (inject -1), its beats 1203 then 1203, last 1576 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[  204.764236] tz_mod: ask 3->2: NO ANSWER (inject -1), its beats 1214 then 1214, last 1224 ms ago, pc c0643c6e ra c064eb4e do_trap_ecall_u+0x16/0x316
+[  205.193656] tz_mod: round 5 by CPU 3, late: 6, last beats ms ago 80 2052 1660 0
+[  205.194049] tz_mod: ask 3->0: answers (inject 0), its beats 1237 then 1237, last 80 ms ago, pc 69278978 ra 69231c44 0x69278978
+[  205.231549] tz_mod: ask 3->1: NO ANSWER (inject -1), its beats 1203 then 1203, last 2072 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[  205.263226] tz_mod: ask 3->2: NO ANSWER (inject -1), its beats 1214 then 1214, last 1720 ms ago, pc c0643c6e ra c064eb4e do_trap_ecall_u+0x16/0x316
+[  205.303588] tz_mod: ask 0->1: NO ANSWER (inject -1), its beats 1203 then 1203, last 2160 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[  205.335303] tz_mod: ask 0->2: NO ANSWER (inject -1), its beats 1214 then 1214, last 1800 ms ago, pc c0643c6e ra c064eb4e do_trap_ecall_u+0x16/0x316
+[  205.337830] tz_mod: ask 0->3: answers (inject 0), its beats 1246 then 1246, last 44 ms ago, pc c064ebca ra 69247d08 ret_from_exception+0x70/0x7e
+[  205.773542] tz_mod: round 6 by CPU 0, late: 6, last beats ms ago 0 2632 2240 80
+[  205.773871] tz_mod: dump by CPU 0, not beating: 6
+[  205.774617] tz_mod: CPU 1 last beat 1203, 2632 ms ago, in task 136 psud, it interrupted 954ff69a 0x954ff69a ra 692789ba 0x692789ba status 00004020
+[  205.787817] tz_mod: CPU 1 hart state 0 (error 0)
+[  205.793777] tz_mod: ask 3->0: answers (inject 0), its beats 1249 then 1249, last 20 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[  205.834444] tz_mod: ask 3->1: NO ANSWER (inject -1), its beats 1203 then 1203, last 2652 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[  205.866107] tz_mod: ask 3->2: NO ANSWER (inject -1), its beats 1214 then 1214, last 2260 ms ago, pc c0643c6e ra c064eb4e do_trap_ecall_u+0x16/0x316
+[  205.992599] tz_mod: CPU 1: NO ANSWER to the firmware's event in 200 ms (inject -1)
+[  205.992896] tz_mod: CPU 2 last beat 1214, 2456 ms ago, in task 165 watchdog, it interrupted c0642ac0 __memset+0x44/0xf6 ra c000dc8a arch_dup_task_struct+0x74/0xd6 status 00000120
+[  206.005213] tz_mod: CPU 2 hart state 0 (error 0)
+[  206.209907] tz_mod: CPU 2: NO ANSWER to the firmware's event in 200 ms (inject -1)
+[  206.210192] tz_mod: CPU 3 last beat 1255, 16 ms ago, in task 136 psud, it interrupted c000f86a __riscv_sys_ni_syscall+0x12/0x14 ra c0643d8a do_trap_ecall_u+0x132/0x316 status 00000120
+[  206.223016] tz_mod: CPU 3 hart state 0 (error 0)
+[  206.227571] tz_mod: CPU 3: pc c0643d9c do_trap_ecall_u+0x144/0x316 ra c0643d8a do_trap_ecall_u+0x132/0x316 status 00000120 cause 00000008 tval 00000073
+[  206.241896] tz_mod: CPU 3: pc 692788fa 0x692788fa ra 692788ee 0x692788ee status 00004020 cause 00000008 tval 00000073
+[  206.252487] tz_mod: CPU 3: pc c0643c58 do_trap_ecall_u+0x0/0x316 ra c064eb4e handle_exception+0xd2/0xde status 00000100 cause 00000008 tval 00000073
+[  206.265774] tz_mod: CPU 3: pc 69278978 0x69278978 ra 6922286a 0x6922286a status 00004020 cause 00000008 tval 00000073
+[  206.276228] tz_mod: CPU 3 x0  00000000 6922286a 9d27d0b0 69366800 9571c780 692789ae 690d932c 00000000
+[  206.284724] tz_mod: CPU 3 x8  0000001d 69371b84 00000001 00000002 00000000 00000000 00000000 fffff000
+[  206.293917] tz_mod: CPU 3 x16 00000000 00000000 69371b78 69371b80 693667ec 69371b84 00000001 693667f9
+[  206.303121] tz_mod: CPU 3 x24 9571c858 00000001 693667f8 00000100 954ff696 00000040 00000000 00000000
+[  206.312320] tz_mod: end
+[  206.344719] tz_mod: ask 0->1: NO ANSWER (inject -1), its beats 1203 then 1203, last 3200 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[  206.376385] tz_mod: ask 0->2: NO ANSWER (inject -1), its beats 1214 then 1214, last 2840 ms ago, pc c0643c6e ra c064eb4e do_trap_ecall_u+0x16/0x316
+[  206.378908] tz_mod: ask 0->3: answers (inject 0), its beats 1256 then 1256, last 84 ms ago, pc 69278978 ra 6922286a 0x69278978
+[  208.793585] tz_mod: round 7 by CPU 3, late: 7, last beats ms ago 1120 5652 5260 0
+[  208.823986] tz_mod: ask 3->0: NO ANSWER (inject 0), its beats 1262 then 1262, last 1120 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[  208.855581] tz_mod: ask 3->1: NO ANSWER (inject -1), its beats 1203 then 1203, last 5652 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[  208.887240] tz_mod: ask 3->2: NO ANSWER (inject -1), its beats 1214 then 1214, last 5260 ms ago, pc c0643c6e ra c064eb4e do_trap_ecall_u+0x16/0x316
+[  211.893506] tz_mod: round 8 by CPU 3, late: 7, last beats ms ago 4220 8752 8360 0
+[  211.923900] tz_mod: ask 3->0: NO ANSWER (inject 0), its beats 1262 then 1262, last 4220 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[  211.955502] tz_mod: ask 3->1: NO ANSWER (inject -1), its beats 1203 then 1203, last 8752 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[  211.987162] tz_mod: ask 3->2: NO ANSWER (inject -1), its beats 1214 then 1214, last 8360 ms ago, pc c0643c6e ra c064eb4e do_trap_ecall_u+0x16/0x316
+[  214.993415] tz_mod: round 9 by CPU 3, late: 7, last beats ms ago 7320 11852 11460 0
+[  215.023802] tz_mod: ask 3->0: NO ANSWER (inject -1), its beats 1262 then 1262, last 7320 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[  215.055489] tz_mod: ask 3->1: NO ANSWER (inject -1), its beats 1203 then 1203, last 11852 ms ago, pc c06426c4 ra c0642740 __delay+0x1e/0x30
+[  215.087233] tz_mod: ask 3->2: NO ANSWER (inject -1), its beats 1214 then 1214, last 11460 ms ago, pc c0643c6e ra c064eb4e do_trap_ecall_u+0x16/0x316
+[  224.868785] rcu: INFO: rcu_sched detected stalls on CPUs/tasks:
+[  224.869111] rcu: 	1-...0: (68 ticks this GP) idle=294c/1/0x40000000 softirq=10597/10599 fqs=2391
+[  224.872623] rcu: 	2-...0: (165 ticks this GP) idle=1f04/1/0x40000000 softirq=7925/7927 fqs=2391
+[  224.881223] rcu: 	(detected by 3, t=5252 jiffies, g=18205, q=26 ncpus=4)
+[  224.887985] Sending NMI from CPU 3 to CPUs 1:
+[  234.889304] After 10 seconds, these CPUS still haven't responded to the NMI: 1
+[  234.889345] Sending NMI from CPU 3 to CPUs 2:
+[  244.890644] After 10 seconds, these CPUS still haven't responded to the NMI: 2
+
+ECC: No errors detected
+==== guard
+==== down_up

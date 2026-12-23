@@ -252,6 +252,30 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    both times with no trap of the firmware's open, so not in OpenSBI (nor halted there by a trap it could not handle);
    the others then waited for its answer to a TLB flush (tlb_sync). Left: Linux, or the CPU itself (a bus access that
    does not end). To bring a hang on: the old psud, from a fresh start.
+   **The corrected psud hung too** (2026-12-24, psud of aebc8ee, 3ec10b9's image, the load with the downs and ups): 2
+   cycles without a hang with the default interrupts (load_yocto_fixed.txt), then with the transmit interrupt on CPU 1 3
+   cycles and a hang in the fourth, about 4088 s after the start (load_yocto_fixed_txirq.*, the same reading module). CPU 3
+   stopped first: idle, no trap of the firmware's open, signals pending that it did not take. CPU 2 then stood in the
+   firmware (tlb_sync) waiting for it, in a fork's TLB flush; CPUs 0 and 1 still ran in the last report, 5 s after.
+   Before it, on Buildroot with the transmit interrupt on CPU 1 (2026-12-23, 3ec10b9's image; load_*.txt):
+
+   | Kernel | Started from | Whole cycles | Hung |
+   |---|---|---|---|
+   | installed (load_ctl_emmc) | eMMC | 3 | in the fourth |
+   | installed (load_ctl_net) | network | 6 | no |
+   | with a step log (load_diag_txirq) | network | 6 | no |
+   | with a readout by the firmware's events (load_sse_txirq, load_sse_emmc) | network, eMMC | 11, 6 | no |
+   | installed, a reading module (load_mod_emmc, then _long) | eMMC | 6, then 2 | in the third of _long |
+   | installed, that module changed (load_mod2_emmc) | eMMC | 16 | no |
+
+   So a clean run of 6 cycles or so says little. Two of these hangs and Yocto's under load with the old psud were caught
+   by that module, which asks each CPU through the firmware (SSE events, taken also with the kernel's interrupts off): the
+   stopped CPU does not answer those either. Not so, by load_yocto_base.card: that the CPU that goes on is the one at
+   fault, deaf to the others; the others still answered each other after the first had stopped.
+   To try next: the same load with `nohlt` on the kernel's command line (idle without wfi), as CPU 3 stopped idle. Only a
+   guess: in load_yocto_base.card and load_mod_emmc_long.card a CPU that stopped early was last seen in a running task.
+   The logs yocto_second_restart.card (a hang on an idle card, the old psud) and yocto_third_restart.card (a restart with
+   no report in it, not explained) are from the same evening.
    **psud's memory after psud** (found 2026-12-23, corrected 2026-12-24): the FPGA wrote the scope's ring and the
    measurement log (516 MB) on when psud ended, by `S01psud stop` or `restart` and at each shutdown, into memory Linux
    had taken back. psud now stops both as it ends (a signal, or its servers' end) and looks that they stand, the stop
@@ -259,6 +283,13 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    what a killed psud left. `S01psud stop` waits until psud has ended. On the card (from RAM, 3ec10b9's image): 5 stops,
    after each the scope idle, the log refused and both counts still for a second; the restart too. Not covered: psud
    killed (kill -KILL) or crashed, until it starts again. No sign that it had to do with the hangs.
+   **psud got no memory for its ring** (2026-12-24, seen once): at the start after that hang's forced restart the kernel
+   refused the 512 MB ("cma: alloc failed, req-size: 131072 pages, ret: -16") with some 516 of the area's 528 MB free,
+   and psud ended. Two starts by hand failed the same way, the second after the file cache was dropped; an ordinary
+   restart of the card cured it (yocto_psud_no_cma.card). Which page was held is not known; the ring leaves the area only
+   16 MB of room, so one such page can be enough. Nothing starts psud again when it ends: the card stood without its page
+   and the supply's control, its slot not marked good. To do: find what holds the page; psud to try again, or be started
+   again.
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
    from dhb_test's old default. Not inverted, a run's first period at phase 0 drew -50 A (the current reading's

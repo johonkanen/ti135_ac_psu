@@ -1,0 +1,39 @@
+[    3.044538] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[    3.044955] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[    3.076091] net eth0: Promiscuous mode disabled.
+[    3.076664] net eth0: Promiscuous mode enabled.
+[    3.078084] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[    3.084682] net eth0: Promiscuous mode enabled.
+[    3.322288] net eth0: Promiscuous mode enabled.
+[    3.345060] random: crng init done
+[    3.429771] net eth0: Promiscuous mode enabled.
+[    3.683552] cma: __cma_alloc_frozen: linux,cma: alloc failed, req-size: 131072 pages, ret: -16
+[    3.683889] cma: number of available pages: 
+[    3.683914] cma: range 0: +135136@32
+[    3.685607] cma: 
+[    3.690953] => 135136 free of 135168 total pages
+[    3.953383] net eth0: Promiscuous mode enabled.
+[    6.967948] net eth0: Promiscuous mode enabled.
+[    6.968270] net eth0: Promiscuous mode enabled.
+[   81.408450] cma: __cma_alloc_frozen: linux,cma: alloc failed, req-size: 131072 pages, ret: -16
+[   81.408782] cma: number of available pages: 
+[   81.408806] cma: range 0: +135136@32
+[   81.410597] cma: 
+[   81.415849] => 135136 free of 135168 total pages
+[  100.362747] sh (344): drop_caches: 3
+[  100.861604] cma: __cma_alloc_frozen: linux,cma: alloc failed, req-size: 131072 pages, ret: -16
+[  100.861938] cma: number of available pages: 
+[  100.861961] cma: range 0: +135136@32
+[  100.863663] cma: 
+[  100.869008] => 135136 free of 135168 total pages
+[  108.020718] net eth0: Promiscuous mode enabled.
+[  108.022887] net eth0: Promiscuous mode enabled.
+[  108.853156] net eth0: Promiscuous mode enabled.
+[  108.945979] net eth0: Promiscuous mode enabled.
+[  108.973442] net eth0: Promiscuous mode enabled.
+[  108.974413] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  109.130715] EXT4-fs (mmcblk0p3): unmounting filesystem 18a8a852-1dd2-11b2-a95e-0bab5b8f2d65.
+[  109.207217] EXT4-fs (mmcblk0p2): re-mounted a427fe85-f016-4534-8f91-7e708c55c891 ro.
+[  111.241452] reboot: Restarting system
+
+ECC: No errors detected

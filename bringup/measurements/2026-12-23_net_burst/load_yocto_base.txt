@@ -1,0 +1,3 @@
+21:09:48 start: start-000459 up 108 s, "version":"03ec10b9, transmit irq f
+21:11:40 ENDED in cycle 1: no answer after the transfer
+21:12:31 card: start-000460 11

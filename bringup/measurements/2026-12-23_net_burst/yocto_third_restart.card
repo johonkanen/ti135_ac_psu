@@ -1,0 +1,13 @@
+[    1.550043] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[    1.581790] net eth0: Promiscuous mode disabled.
+[    1.582371] net eth0: Promiscuous mode enabled.
+[    1.583801] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[    1.590544] net eth0: Promiscuous mode enabled.
+[    1.839381] net eth0: Promiscuous mode enabled.
+[    1.956538] net eth0: Promiscuous mode enabled.
+[    3.329224] random: crng init done
+[    3.421984] net eth0: Promiscuous mode enabled.
+[    6.594464] net eth0: Promiscuous mode enabled.
+[    6.596660] net eth0: Promiscuous mode enabled.
+
+ECC: No errors detected

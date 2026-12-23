@@ -1,0 +1,315 @@
+/data/log/starts/start-000460:
+drwxr-xr-x    2 root     root          4096 Jan  1  1970 .
+drwxr-xr-x   12 root     root          4096 Jan  1  1970 ..
+-r--r--r--    1 root     root             0 Jan  1  1970 console-ramoops-0
+
+/data/log/starts/start-000461:
+drwxr-xr-x    2 root     root          4096 Jan  1  1970 .
+drwxr-xr-x   12 root     root          4096 Jan  1  1970 ..
+-r--r--r--    1 root     root          4237 Jan  1  1970 console-ramoops-0
+-r--r--r--    1 root     root         16307 Jan  1  1970 dmesg-ramoops-0
+#### /data/log/starts/start-000461/console-ramoops-0
+[    1.624142] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[    1.624562] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[    1.654478] net eth0: Promiscuous mode disabled.
+[    1.655176] net eth0: Promiscuous mode enabled.
+[    1.656799] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[    1.662572] net eth0: Promiscuous mode enabled.
+[    1.905081] net eth0: Promiscuous mode enabled.
+[    2.103391] net eth0: Promiscuous mode enabled.
+[    3.421756] random: crng init done
+[    3.553028] net eth0: Promiscuous mode enabled.
+[    6.811971] net eth0: Promiscuous mode enabled.
+[    6.812317] net eth0: Promiscuous mode enabled.
+[   49.553535] rcu: INFO: rcu_sched detected stalls on CPUs/tasks:
+[   49.553857] rcu: 	1-...!: (212 ticks this GP) idle=157c/1/0x40000000 softirq=765/768 fqs=477
+[   49.557029] rcu: 	(detected by 0, t=5252 jiffies, g=977, q=50 ncpus=4)
+[   49.563456] Sending NMI from CPU 0 to CPUs 1:
+[   59.564769] After 10 seconds, these CPUS still haven't responded to the NMI: 1
+[   59.564812] rcu: rcu_sched kthread timer wakeup didn't happen for 4290 jiffies! g977 f0x0 RCU_GP_WAIT_FQS(5) ->state=I
+[   59.576172] rcu: 	Possible timer handling issue on cpu=3 timer-softirq=505
+[   59.583034] rcu: rcu_sched kthread starved for 4291 jiffies! g977 f0x0 RCU_GP_WAIT_FQS(5) ->state=I ->cpu=3
+[   59.592750] rcu: 	Unless rcu_sched kthread gets sufficient CPU time, OOM is now expected behavior.
+[   59.601693] rcu: RCU grace-period kthread stack dump:
+[   59.606649] task:rcu_sched       state:I stack:0     pid:15    tgid:15    ppid:2      task_flags:0x208040 flags:0x00000000
+[   59.617758] Call Trace:
+[   59.620102] [<c0646d62>] __schedule+0x342/0xcd4
+[   59.624701] [<c0647716>] schedule+0x22/0xb0
+[   59.628786] [<c064cd70>] schedule_timeout+0x78/0xee
+[   59.633649] [<c00916fc>] rcu_gp_fqs_loop+0xbe/0x304
+[   59.638586] [<c0093fce>] rcu_gp_kthread+0xc6/0xe0
+[   59.643193] [<c003e166>] kthread+0xca/0xe8
+[   59.647354] [<c000dd04>] ret_from_fork_kernel+0x18/0x114
+[   59.652571] [<c064ebee>] ret_from_exception_end+0x16/0x18
+[   59.658033] rcu: Stack dump where RCU GP kthread last ran:
+[   59.663419] Sending NMI from CPU 0 to CPUs 3:
+[   69.669040] After 10 seconds, these CPUS still haven't responded to the NMI: 3
+[   69.669703] Kernel panic - not syncing: watchdog pretimeout event
+[   69.671498] CPU: 0 UID: 0 PID: 136 Comm: psud Not tainted 7.3.8 #1 PREEMPTLAZY 
+[   69.678688] Hardware name: Tz100 AC PSU card (DT)
+[   69.683449] Call Trace:
+[   69.685795] [<c001150c>] dump_backtrace+0x1a/0x22
+[   69.690493] [<c00012e8>] show_stack+0x2a/0x34
+[   69.694903] [<c000b888>] dump_stack_lvl+0x4a/0x68
+[   69.699514] [<c000b8b8>] dump_stack+0x12/0x1a
+[   69.703856] [<c0001738>] vpanic+0xfa/0x29a
+[   69.708008] [<c0001908>] abort+0x0/0xa
+[   69.711665] [<c000a008>] store_io_and_region_in_bio.part.0+0x0/0x18
+[   69.717996] [<c04655b6>] watchdog_notify_pretimeout+0x30/0x4c
+[   69.723645] [<c0465b60>] efx_wdt_isr+0x40/0x4a
+[   69.728151] [<c007ea6c>] __handle_irq_event_percpu+0x42/0x1ea
+[   69.733799] [<c007ec90>] handle_irq_event+0x32/0x7e
+[   69.738739] [<c0082fe8>] handle_fasteoi_irq+0xc4/0x192
+[   69.743783] [<c007e30c>] handle_irq_desc+0x26/0x3a
+[   69.748557] [<c007e386>] generic_handle_domain_irq+0x10/0x18
+[   69.754274] [<c039225e>] plic_handle_irq+0x76/0xf2
+[   69.758973] [<c007e30c>] handle_irq_desc+0x26/0x3a
+[   69.763824] [<c007e386>] generic_handle_domain_irq+0x10/0x18
+[   69.769383] [<c038f652>] riscv_intc_irq+0x26/0x60
+[   69.774145] [<c06430ea>] handle_riscv_irq+0x4a/0x72
+[   69.778938] [<c064409a>] do_irq+0x46/0x5e
+[   69.782924] [<c064eb2c>] handle_exception+0xb0/0xde
+[   69.787866] [<c0022ec2>] handle_softirqs+0xf8/0x232
+[   69.792648] [<c0023118>] __irq_exit_rcu+0xda/0x124
+[   69.797504] [<c00234d0>] irq_exit_rcu+0xa/0x12
+[   69.801850] [<c0643104>] handle_riscv_irq+0x64/0x72
+[   69.806789] [<c064ec36>] call_on_irq_stack+0x32/0x40
+[   69.811662] SMP: stopping secondary CPUs
+[   70.915607] SMP: failed to stop secondary CPUs 0-3
+[   70.934830] ---[ end Kernel panic - not syncing: watchdog pretimeout event ]---
+
+ECC: No errors detected
+#### /data/log/starts/start-000461/dmesg-ramoops-0
+Panic#1 Part1
+<6>[    0.000000] Booting Linux on hartid 0
+<5>[    0.000000] Linux version 7.3.8 (oe-user@oe-host) (riscv32-tz100-linux-gcc (GCC) 15.3.0, GNU ld (GNU Binutils) 2.46.1.20260718) #1 SMP PREEMPT Sun Dec  6 00:19:17 UTC 2026
+<4>[    0.000000] OF: fdt: Ignoring memory range 0x400000 - 0x800000
+<6>[    0.000000] Machine model: Tz100 AC PSU card
+<6>[    0.000000] SBI specification v3.0 detected
+<6>[    0.000000] SBI implementation ID=0x1 Version=0x10007
+<6>[    0.000000] SBI TIME extension detected
+<6>[    0.000000] SBI IPI extension detected
+<6>[    0.000000] SBI RFENCE extension detected
+<6>[    0.000000] SBI DBCN extension detected
+<6>[    0.000000] SBI FWFT extension detected
+<6>[    0.000000] earlycon: sluart0 MMIO:0xe8010000 (options '115200n8')
+<6>[    0.000000] printk: legacy bootconsole [sluart0] enabled
+<6>[    0.000000] OF: reserved mem: 0x02000000..0x0207ffff (512 KiB) nomap non-reusable opensbi@2000000
+<6>[    0.000000] OF: reserved mem: 0x1edff000..0x1edfffff (4 KiB) nomap non-reusable boot_info@1edff000
+<6>[    0.000000] OF: reserved mem: 0x1ee00000..0x1eefffff (1024 KiB) map non-reusable ramoops@1ee00000
+<6>[    0.000000] Reserved memory: created CMA memory pool at 0x1f000000, size 528 MiB
+<6>[    0.000000] OF: reserved mem: initialized node linux,cma, compatible id shared-dma-pool
+<6>[    0.000000] OF: reserved mem: 0x1f000000..0x3fffffff (540672 KiB) map reusable linux,cma
+<6>[    0.000000] SBI HSM extension detected
+<6>[    0.000000] Falling back to deprecated "riscv,isa"
+<6>[    0.000000] riscv: base ISA extensions acdfim
+<6>[    0.000000] riscv: ELF capabilities acdfim
+<6>[    0.000000] Ticket spinlock: enabled
+<6>[    0.000000] Zone ranges:
+<6>[    0.000000]   Normal   [mem 0x0000000000800000-0x000000003fffffff]
+<6>[    0.000000] Movable zone start for each node
+<6>[    0.000000] Early memory node ranges
+<6>[    0.000000]   node   0: [mem 0x0000000000800000-0x0000000001ffffff]
+<6>[    0.000000]   node   0: [mem 0x0000000002000000-0x000000000207ffff]
+<6>[    0.000000]   node   0: [mem 0x0000000002080000-0x000000001edfefff]
+<6>[    0.000000]   node   0: [mem 0x000000001edff000-0x000000001edfffff]
+<6>[    0.000000]   node   0: [mem 0x000000001ee00000-0x000000003fffffff]
+<6>[    0.000000] Initmem setup node 0 [mem 0x0000000000800000-0x000000003fffffff]
+<6>[    0.000000] percpu: Embedded 17 pages/cpu s36876 r8192 d24564 u69632
+<7>[    0.000000] pcpu-alloc: s36876 r8192 d24564 u69632 alloc=17*4096
+<7>[    0.000000] pcpu-alloc: [0] 0 [0] 1 [0] 2 [0] 3 
+<5>[    0.000000] Kernel command line: rootwait console=ttySL0,115200 earlycon root=/dev/mmcblk0p2 rauc.slot=B init=/sbin/init uio_pdrv_genirq.of_id=generic-uio
+<6>[    0.000000] printk: log buffer data + meta data: 131072 + 409600 = 540672 bytes
+<6>[    0.000000] Dentry cache hash table entries: 65536 (order: 6, 262144 bytes, linear)
+<6>[    0.000000] Inode-cache hash table entries: 32768 (order: 5, 131072 bytes, linear)
+<6>[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 260096
+<6>[    0.000000] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+<6>[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+<6>[    0.000000] rcu: Hierarchical RCU implementation.
+<6>[    0.000000] rcu: 	RCU event tracing is enabled.
+<6>[    0.000000] rcu: 	RCU debug extended QS entry/exit.
+<6>[    0.000000] 	Trampoline variant of Tasks RCU enabled.
+<6>[    0.000000] 	Tracing variant of Tasks RCU enabled.
+<6>[    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+<6>[    0.000000] RCU Tasks: Setting shift to 2 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=4.
+<6>[    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+<6>[    0.000000] riscv-intc: 32 local interrupts mapped
+<6>[    0.000000] riscv: providing IPIs using SBI IPI extension
+<6>[    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+<6>[    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+<6>[    0.000000] clocksource: riscv_clocksource: mask: 0xffffffffffffffff max_cycles: 0x2e2049d3e8, max_idle_ns: 440795210634 ns
+<6>[    0.000005] sched_clock: 64 bits at 200MHz, resolution 5ns, wraps every 4398046511102ns
+<6>[    0.000759] Console: colour dummy device 80x25
+<6>[    0.000936] Calibrating delay loop (skipped), value calculated using timer frequency.. 400.00 BogoMIPS (lpj=800000)
+<6>[    0.001028] pid_max: default: 32768 minimum: 301
+<6>[    0.002191] Mount-cache hash table entries: 1024 (order: 0, 4096 bytes, linear)
+<6>[    0.002280] Mountpoint-cache hash table entries: 1024 (order: 0, 4096 bytes, linear)
+<6>[    0.003507] VFS: Finished mounting rootfs on nullfs
+<6>[    0.013944] ASID allocator using 9 bits (512 entries)
+<6>[    0.014915] rcu: Hierarchical SRCU implementation.
+<6>[    0.014967] rcu: 	Max phase no-delay instances is 1000.
+<6>[    0.017000] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+<6>[    0.019533] smp: Bringing up secondary CPUs ...
+<6>[    0.033952] smp: Brought up 1 node, 4 CPUs
+<6>[    0.038937] Memory: 477136K/1040384K available (6455K kernel code, 629K rwdata, 1615K rodata, 319K init, 230K bss, 20636K reserved, 540672K cma-reserved)
+<6>[    0.041862] devtmpfs: initialized
+<6>[    0.054387] posixtimers hash table entries: 2048 (order: 2, 16384 bytes, linear)
+<6>[    0.054883] futex hash table entries: 1024 (65536 bytes on 1 NUMA nodes, total 64 KiB, linear).
+<6>[    0.089677] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+<6>[    0.092620] DMA: preallocated 128 KiB GFP_KERNEL pool for atomic allocations
+<6>[    0.094158] cpuidle: using governor menu
+<6>[    0.105109] pstore: Using crash dump compression: deflate
+<6>[    0.105182] printk: legacy console [ramoops-1] enabled
+<6>[    0.117422] pstore: Registered ramoops as persistent store backend
+<6>[    0.117654] ramoops: using 0x100000@0x1ee00000, ecc: 16
+<6>[    0.140006] pps_core: LinuxPPS API ver. 1 registered
+<6>[    0.140195] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+<6>[    0.140514] PTP clock support registered
+<6>[    0.145542] clocksource: Switched to clocksource riscv_clocksource
+<6>[    0.216984] NET: Registered PF_INET protocol family
+<6>[    0.218175] IP idents hash table entries: 8192 (order: 4, 65536 bytes, linear)
+<6>[    0.221345] tcp_listen_portaddr_hash hash table entries: 512 (order: 0, 4096 bytes, linear)
+<6>[    0.222206] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+<6>[    0.222518] TCP established hash table entries: 4096 (order: 2, 16384 bytes, linear)
+<6>[    0.222785] TCP bind hash table entries: 4096 (order: 4, 65536 bytes, linear)
+<6>[    0.223164] TCP: Hash tables configured (established 4096 bind 4096)
+<6>[    0.223680] UDP hash table entries: 256 (order: 2, 14336 bytes, linear)
+<6>[    0.224556] NET: Registered PF_UNIX/PF_LOCAL protocol family
+<6>[    0.247070] cpu0: scalar unaligned word access speed is 0.00x byte access speed (slow)
+<6>[    0.247077] cpu3: scalar unaligned word access speed is 0.00x byte access speed (slow)
+<6>[    0.247079] cpu2: scalar unaligned word access speed is 0.00x byte access speed (slow)
+<6>[    0.247094] cpu1: scalar unaligned word access speed is 0.00x byte access speed (slow)
+<6>[    0.253760] workingset: timestamp_bits=30 (anon: 25) max_order=18 bucket_order=0 (anon: 0)
+<6>[    0.255454] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+<6>[    0.256660] io scheduler mq-deadline registered
+<6>[    0.256860] io scheduler kyber registered
+<6>[    0.257142] io scheduler bfq registered
+<6>[    0.261908] riscv-plic: interrupt-controller@f8c00000: mapped 33 interrupts with 4 handlers for 8 contexts.
+<6>[    0.267239] spinal_lib_gpio e8040000.gpio: Spinal lib GPIO chip registered 4 GPIOs with 2 parents
+<6>[    0.275417] ledtrig-cpu: registered to indicate activity on CPUs
+<6>[    0.280703] e8010000.serial: ttySL0 MMIO:0xe8010000 (irq = 14, base_baud = 12500000) is a Spinal lib UART
+<6>[    0.281109] printk: legacy console [ttySL0] enabled
+<6>[    0.281300] printk: legacy bootconsole [sluart0] disabled
+<6>[    0.312350] loop: module loaded
+<3>[    0.317311] spinal-lib,spi-1.1 e8030000.spi: error -ENXIO: IRQ index 0 not found
+<5>[    0.323450] 8 fixed-partitions partitions found on MTD device spi0.0
+<5>[    0.323675] Creating 8 MTD partitions on "spi0.0":
+<5>[    0.324008] 0x000000000000-0x000000600000 : "fpga_golden"
+<5>[    0.332851] 0x000000600000-0x000000680000 : "opensbi"
+<5>[    0.339492] 0x000000680000-0x000000780000 : "u-boot"
+<5>[    0.346090] 0x000000780000-0x000000790000 : "u-boot-env"
+<5>[    0.352377] 0x000000790000-0x0000007a0000 : "u-boot-env-redund"
+<5>[    0.359202] 0x000000800000-0x000000e00000 : "fpga_application"
+<5>[    0.365756] 0x000000e00000-0x000000e10000 : "fpga_state"
+<5>[    0.371973] 0x000000e10000-0x000001000000 : "boot_b"
+<6>[    0.379177] spinal-lib,spi-1.1 e8030000.spi: base (ptrval), irq -6
+<6>[    0.406100] efinix_tsemac e9100000.ethernet (unnamed net_device) (uninitialized): Setting MDIO clock divisor to 200000000/39 Hz host clock.
+<6>[    0.419515] efx-watchdog e8050000.watchdog: Successfully register watchdog driver
+<6>[    0.421743] device-mapper: ioctl: 4.50.0-ioctl (2025-04-28) initialised: dm-devel@lists.linux.dev
+<6>[    0.427299] riscv-pmu-sbi: SBI PMU extension is available
+<6>[    0.427569] riscv-pmu-sbi: 16 firmware and 2 hardware counters
+<6>[    0.427821] riscv-pmu-sbi: Perf sampling/filtering is not supported as sscof extension is not available
+<6>[    0.433393] NET: Registered PF_INET6 protocol family
+<6>[    0.439561] Segment Routing with IPv6
+<6>[    0.440000] In-situ OAM (IOAM) with IPv6
+<6>[    0.440759] NET: Registered PF_PACKET protocol family
+<6>[    0.468837] mmc0: SDHCI controller on e9500000.mmc [e9500000.mmc] using ADMA
+<6>[    0.514516] clk: Disabling unused clocks
+<6>[    0.515575] Waiting for root device /dev/mmcblk0p2...
+<6>[    0.543664] sdhci-tz100 e9500000.mmc: tuning: points 1110001111111111, point 12 (11 steps from one that fails), latency 4
+<6>[    0.581041] sdhci-tz100 e9500000.mmc: HS400 tuning: the strobe HHHHLLLLLLL---- (steps -7 to 7), its falling edge at -3.5: clock shift 5, point 15 (step 14), the probe at 1
+<6>[    0.591270] sdhci-tz100 e9500000.mmc: HS400 tuning: latency 4
+<6>[    0.592489] mmc0: new HS400 MMC card at address 0001
+<6>[    0.595180] mmcblk0: mmc0:0001 016G01 14.5 GiB
+<6>[    0.603226]  mmcblk0: p1 p2 p3
+<6>[    0.607606] mmcblk0boot0: mmc0:0001 016G01 8.00 MiB
+<6>[    0.614305] mmcblk0boot1: mmc0:0001 016G01 8.00 MiB
+<6>[    0.620764] mmcblk0rpmb: mmc0:0001 016G01 4.00 MiB, chardev (247:0)
+<6>[    0.637013] EXT4-fs (mmcblk0p2): INFO: recovery required on readonly filesystem
+<6>[    0.637214] EXT4-fs (mmcblk0p2): write access will be enabled during recovery
+<6>[    0.689042] EXT4-fs (mmcblk0p2): recovery complete
+<6>[    0.692166] EXT4-fs (mmcblk0p2): mounted filesystem a427fe85-f016-4534-8f91-7e708c55c891 ro with ordered data mode. Quota mode: disabled.
+<6>[    0.692629] VFS: Mounted root (ext4 filesystem) readonly on device 179:2.
+<6>[    0.694364] devtmpfs: mounted
+<6>[    0.695016] VFS: Pivoted into new rootfs
+<6>[    0.695659] Freeing unused kernel image (initmem) memory: 316K
+<4>[    0.695832] Kernel memory protection not selected by kernel config.
+<6>[    0.696170] Run /sbin/init as init process
+<7>[    0.696327]   with arguments:
+<7>[    0.696463]     /sbin/init
+<7>[    0.696683]   with environment:
+<7>[    0.696818]     HOME=/
+<7>[    0.696956]     TERM=linux
+<6>[    0.828027] EXT4-fs (mmcblk0p2): re-mounted a427fe85-f016-4534-8f91-7e708c55c891 r/w.
+<6>[    1.367597] EXT4-fs (mmcblk0p3): recovery complete
+<6>[    1.369887] EXT4-fs (mmcblk0p3): mounted filesystem 18a8a852-1dd2-11b2-a95e-0bab5b8f2d65 r/w with ordered data mode. Quota mode: disabled.
+<6>[    1.597430] net eth0: Promiscuous mode disabled.
+<6>[    1.624142] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+<6>[    1.624562] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+<6>[    1.654478] net eth0: Promiscuous mode disabled.
+<6>[    1.655176] net eth0: Promiscuous mode enabled.
+<6>[    1.656799] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+<6>[    1.662572] net eth0: Promiscuous mode enabled.
+<6>[    1.905081] net eth0: Promiscuous mode enabled.
+<6>[    2.103391] net eth0: Promiscuous mode enabled.
+<5>[    3.421756] random: crng init done
+<6>[    3.553028] net eth0: Promiscuous mode enabled.
+<6>[    6.811971] net eth0: Promiscuous mode enabled.
+<6>[    6.812317] net eth0: Promiscuous mode enabled.
+<3>[   49.553535] rcu: INFO: rcu_sched detected stalls on CPUs/tasks:
+<3>[   49.553857] rcu: 	1-...!: (212 ticks this GP) idle=157c/1/0x40000000 softirq=765/768 fqs=477
+<3>[   49.557029] rcu: 	(detected by 0, t=5252 jiffies, g=977, q=50 ncpus=4)
+<6>[   49.563456] Sending NMI from CPU 0 to CPUs 1:
+<4>[   59.564769] After 10 seconds, these CPUS still haven't responded to the NMI: 1
+<3>[   59.564812] rcu: rcu_sched kthread timer wakeup didn't happen for 4290 jiffies! g977 f0x0 RCU_GP_WAIT_FQS(5) ->state=I
+<3>[   59.576172] rcu: 	Possible timer handling issue on cpu=3 timer-softirq=505
+<3>[   59.583034] rcu: rcu_sched kthread starved for 4291 jiffies! g977 f0x0 RCU_GP_WAIT_FQS(5) ->state=I ->cpu=3
+<3>[   59.592750] rcu: 	Unless rcu_sched kthread gets sufficient CPU time, OOM is now expected behavior.
+<3>[   59.601693] rcu: RCU grace-period kthread stack dump:
+<6>[   59.606649] task:rcu_sched       state:I stack:0     pid:15    tgid:15    ppid:2      task_flags:0x208040 flags:0x00000000
+<6>[   59.617758] Call Trace:
+<6>[   59.620102] [<c0646d62>] __schedule+0x342/0xcd4
+<6>[   59.624701] [<c0647716>] schedule+0x22/0xb0
+<6>[   59.628786] [<c064cd70>] schedule_timeout+0x78/0xee
+<6>[   59.633649] [<c00916fc>] rcu_gp_fqs_loop+0xbe/0x304
+<6>[   59.638586] [<c0093fce>] rcu_gp_kthread+0xc6/0xe0
+<6>[   59.643193] [<c003e166>] kthread+0xca/0xe8
+<6>[   59.647354] [<c000dd04>] ret_from_fork_kernel+0x18/0x114
+<6>[   59.652571] [<c064ebee>] ret_from_exception_end+0x16/0x18
+<3>[   59.658033] rcu: Stack dump where RCU GP kthread last ran:
+<6>[   59.663419] Sending NMI from CPU 0 to CPUs 3:
+<4>[   69.669040] After 10 seconds, these CPUS still haven't responded to the NMI: 3
+<0>[   69.669703] Kernel panic - not syncing: watchdog pretimeout event
+<4>[   69.671498] CPU: 0 UID: 0 PID: 136 Comm: psud Not tainted 7.3.8 #1 PREEMPTLAZY 
+<4>[   69.678688] Hardware name: Tz100 AC PSU card (DT)
+<4>[   69.683449] Call Trace:
+<4>[   69.685795] [<c001150c>] dump_backtrace+0x1a/0x22
+<4>[   69.690493] [<c00012e8>] show_stack+0x2a/0x34
+<4>[   69.694903] [<c000b888>] dump_stack_lvl+0x4a/0x68
+<4>[   69.699514] [<c000b8b8>] dump_stack+0x12/0x1a
+<4>[   69.703856] [<c0001738>] vpanic+0xfa/0x29a
+<4>[   69.708008] [<c0001908>] abort+0x0/0xa
+<4>[   69.711665] [<c000a008>] store_io_and_region_in_bio.part.0+0x0/0x18
+<4>[   69.717996] [<c04655b6>] watchdog_notify_pretimeout+0x30/0x4c
+<4>[   69.723645] [<c0465b60>] efx_wdt_isr+0x40/0x4a
+<4>[   69.728151] [<c007ea6c>] __handle_irq_event_percpu+0x42/0x1ea
+<4>[   69.733799] [<c007ec90>] handle_irq_event+0x32/0x7e
+<4>[   69.738739] [<c0082fe8>] handle_fasteoi_irq+0xc4/0x192
+<4>[   69.743783] [<c007e30c>] handle_irq_desc+0x26/0x3a
+<4>[   69.748557] [<c007e386>] generic_handle_domain_irq+0x10/0x18
+<4>[   69.754274] [<c039225e>] plic_handle_irq+0x76/0xf2
+<4>[   69.758973] [<c007e30c>] handle_irq_desc+0x26/0x3a
+<4>[   69.763824] [<c007e386>] generic_handle_domain_irq+0x10/0x18
+<4>[   69.769383] [<c038f652>] riscv_intc_irq+0x26/0x60
+<4>[   69.774145] [<c06430ea>] handle_riscv_irq+0x4a/0x72
+<4>[   69.778938] [<c064409a>] do_irq+0x46/0x5e
+<4>[   69.782924] [<c064eb2c>] handle_exception+0xb0/0xde
+<4>[   69.787866] [<c0022ec2>] handle_softirqs+0xf8/0x232
+<4>[   69.792648] [<c0023118>] __irq_exit_rcu+0xda/0x124
+<4>[   69.797504] [<c00234d0>] irq_exit_rcu+0xa/0x12
+<4>[   69.801850] [<c0643104>] handle_riscv_irq+0x64/0x72
+<4>[   69.806789] [<c064ec36>] call_on_irq_stack+0x32/0x40
+<2>[   69.811662] SMP: stopping secondary CPUs
+<4>[   70.915607] SMP: failed to stop secondary CPUs 0-3
+
+ECC: No errors detected

@@ -1,0 +1,4 @@
+00:30:01 start: start-000470 up 3479 s, "version":"03ec10b9, transmit irq f
+00:31:54 cycle 1: 1440 MB, stops 0  0-63 64- 128- .. 448- 512: 123711 726 343 153 164 20 25 0 0  down/up: 5 never stood in 5 rounds  up 3594
+00:33:47 cycle 2: 1696 MB, stops 0  0-63 64- 128- .. 448- 512: 121676 1506 545 217 230 134 28 0 0  down/up: 5 never stood in 5 rounds  up 3707
+00:33:47 no restart in 2 cycles
