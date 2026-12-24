@@ -1,0 +1,7 @@
+10:21:42 start: start-000488 up 144 s, "version":"03ec10b9, transmit irq 1
+10:23:49 cycle 1: 336 MB, stops not watched down/up: 5 never stood in 5 rounds  up 274
+10:25:56 cycle 2: 320 MB, stops not watched down/up: 5 never stood in 5 rounds  up 401
+10:28:06 cycle 3: 352 MB, stops not watched down/up: 5 never stood in 5 rounds  up 532
+10:30:14 cycle 4: 320 MB, stops not watched down/up: 5 never stood in 5 rounds  up 659
+10:32:22 cycle 5: 336 MB, stops not watched down/up: 5 never stood in 5 rounds  up 788
+10:32:22 no restart in 5 cycles

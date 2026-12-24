@@ -284,13 +284,17 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    | nopsud | the same; psud stopped, the scope and the log not writing, a stand-in serving the load | 0 | in the first, CPU 1 |
    | ms2 | the module also reads each CPU's hrtimer_bases | 0 | in the first, CPU 0, CPU 2 some 4 s later |
    | nofence | ms2; the two `fence w,w` of __hrtimer_run_queues made nop | 1 | in the second, CPU 2 |
+   | onecpu | ms2; one CPU only (`maxcpus=1`), default interrupts; 1664 MB in all | 5 | no |
+   | fourcpu_slow | as onecpu with four CPUs, the transfers slowed to its pace | 0 | in the first, CPU 1, 46 s in |
 
    So not needed for it: wfi, the driver's cache flushes (360 MB were right without them), psud, the FPGA's writing of
-   the scope's ring and the log. With the module (1000 timer interrupts a second more on each CPU) 5 of 5 runs hung
-   within 4 minutes: a quick way to bring it on. It makes the place in the timer interrupt likelier to be the one caught.
-   The CPU that stops first was idle in all five and had just entered its timer interrupt. In ms2 it had written the first
+   the scope's ring and the log, a heavy load, the transmit interrupt on CPU 1 (fourcpu_slow: neither). With the module
+   (1000 timer interrupts a second more on each CPU) 6 of 6 runs with four CPUs hung, 46 to 200 s after the load's
+   start: a quick way to bring it on. It makes the place in the timer interrupt likelier to be the one caught.
+   The CPU that stops first was idle in all six and had just entered its timer interrupt. In ms2 it had written the first
    half of raw_write_seqcount_barrier (seq + 1), not the second: between them stand `fence w,w` and a few instructions
-   without a loop. CPU 2 stood later in its tick with such a half-done count too. With the two fences away (nofence) the
+   without a loop. CPU 2 stood later in its tick with such a half-done count too, and
+   CPU 1 in fourcpu_slow just as CPU 0. With the two fences away (nofence) the
    CPU came further, all its stores up to the timer taken out of the queue arrived, and it stood at the release of the
    lock: the next fence that waits for writes (`fence rw,w`), then a store. Other CPUs then stood waiting
    for the first (in the firmware's tlb_sync, or for a lock); CPU 2 in ms2 not, it stood by itself.
@@ -306,8 +310,12 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    lists only: GitHub's search limit). The clocks are within the data sheet's (800 and 200 MHz of 1000 and 250 for a C4).
    Taking single fences away is no cure. Why the kernels built with tracing, a step log or the firmware's readout (41
    cycles in all, without the 1 ms module) have not hung is not known.
-   To try next: one CPU only (`maxcpus=1`: no other cache to acknowledge), and the SoC at a lower clock (an FPGA build),
-   which tells a marginal supply or timing from a fault of the logic. Then a report to Efinix.
+   One CPU went 640 s without a hang, and the lighter load is not why (fourcpu_slow). Not settled by it: one CPU is a
+   quarter of the CPUs at risk, and it was seldom idle. If each CPU could hang by itself as often as with four, some 1.6
+   hangs were to be expected, and none comes about 1 time in 5.
+   To try next: one CPU for 30 minutes with a light load, so that it idles much (by the same estimate no hang then is
+   1 in 500 by chance). Then the SoC at a lower clock (an FPGA build), which tells a marginal supply or timing from a
+   fault of the logic, and a report to Efinix.
    The logs yocto_second_restart.card (a hang on an idle card, the old psud) and yocto_third_restart.card (a restart with
    no report in it, not explained) are from the same evening.
    **psud's memory after psud** (found 2026-12-23, corrected 2026-12-24): the FPGA wrote the scope's ring and the
