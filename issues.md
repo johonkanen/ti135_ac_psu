@@ -272,8 +272,42 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    by that module, which asks each CPU through the firmware (SSE events, taken also with the kernel's interrupts off): the
    stopped CPU does not answer those either. Not so, by load_yocto_base.card: that the CPU that goes on is the one at
    fault, deaf to the others; the others still answered each other after the first had stopped.
-   To try next: the same load with `nohlt` on the kernel's command line (idle without wfi), as CPU 3 stopped idle. Only a
-   guess: in load_yocto_base.card and load_mod_emmc_long.card a CPU that stopped early was last seen in a running task.
+   **Where the CPU stands** (2026-12-24; the load as before, the transmit interrupt on CPU 1, 3ec10b9's image, Yocto's
+   installed kernel or a copy of it with single instructions replaced, all else at its address; load_yocto_*_txirq.*):
+
+   | Run | What was different | Whole cycles | Hung |
+   |---|---|---|---|
+   | nohlt | idle without wfi | 3 | in the fourth, CPU 2 first |
+   | trace, trace2, trace0 | a kernel built with tracing: all events, few, none | 6, 6, 6 | no |
+   | ms | a module that samples each CPU every ms | 0 | in the first, CPU 0 first |
+   | noflush | the same; the Ethernet driver's 16 cache flushes (0x500F) made nop | 0 | in the first, CPU 0 |
+   | nopsud | the same; psud stopped, the scope and the log not writing, a stand-in serving the load | 0 | in the first, CPU 1 |
+   | ms2 | the module also reads each CPU's hrtimer_bases | 0 | in the first, CPU 0, CPU 2 some 4 s later |
+   | nofence | ms2; the two `fence w,w` of __hrtimer_run_queues made nop | 1 | in the second, CPU 2 |
+
+   So not needed for it: wfi, the driver's cache flushes (360 MB were right without them), psud, the FPGA's writing of
+   the scope's ring and the log. With the module (1000 timer interrupts a second more on each CPU) 5 of 5 runs hung
+   within 4 minutes: a quick way to bring it on. It makes the place in the timer interrupt likelier to be the one caught.
+   The CPU that stops first was idle in all five and had just entered its timer interrupt. In ms2 it had written the first
+   half of raw_write_seqcount_barrier (seq + 1), not the second: between them stand `fence w,w` and a few instructions
+   without a loop. CPU 2 stood later in its tick with such a half-done count too. With the two fences away (nofence) the
+   CPU came further, all its stores up to the timer taken out of the queue arrived, and it stood at the release of the
+   lock: the next fence that waits for writes (`fence rw,w`), then a store. Other CPUs then stood waiting
+   for the first (in the firmware's tlb_sync, or for a lock); CPU 2 in ms2 not, it stood by itself.
+   Read from the memory, so what a stopped core still held is not seen; not proven, but it fits all of them: **the first
+   store after a fence that waits for the earlier writes never goes**, though these writes have arrived.
+   The hard SoC's cores are VexRiscv (Efinix's data sheet DS-SAPPHIREHPB 3.1). Its public source does just this
+   (SpinalHDL/VexRiscv, ip/DataCache.scala, `sync`): it counts the writes not yet confirmed; a confirmation comes when the
+   other cores' caches have acknowledged the line's invalidation (SpinalHDL, BmbInvalidateMonitor); after `fence w,w` a
+   store is held back, tried again and again, until the count is 0. One confirmation lost or miscounted, and every store
+   after the next such fence stands for good, the first ones of the firmware's trap entry too: so the core takes no
+   signal of the firmware either. Which version Efinix hardened, and whether it is this fault, is not known. Nothing on
+   it found in Efinix's data sheets and user guide, in the titles of the core's fixes since 2020 or of its issues (part of the
+   lists only: GitHub's search limit). The clocks are within the data sheet's (800 and 200 MHz of 1000 and 250 for a C4).
+   Taking single fences away is no cure. Why the kernels built with tracing, a step log or the firmware's readout (41
+   cycles in all, without the 1 ms module) have not hung is not known.
+   To try next: one CPU only (`maxcpus=1`: no other cache to acknowledge), and the SoC at a lower clock (an FPGA build),
+   which tells a marginal supply or timing from a fault of the logic. Then a report to Efinix.
    The logs yocto_second_restart.card (a hang on an idle card, the old psud) and yocto_third_restart.card (a restart with
    no report in it, not explained) are from the same evening.
    **psud's memory after psud** (found 2026-12-23, corrected 2026-12-24): the FPGA wrote the scope's ring and the
@@ -283,13 +317,15 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    what a killed psud left. `S01psud stop` waits until psud has ended. On the card (from RAM, 3ec10b9's image): 5 stops,
    after each the scope idle, the log refused and both counts still for a second; the restart too. Not covered: psud
    killed (kill -KILL) or crashed, until it starts again. No sign that it had to do with the hangs.
-   **psud got no memory for its ring** (2026-12-24, seen once): at the start after that hang's forced restart the kernel
+   **psud got no memory for its ring** (2026-12-24, seen twice): at the start after that hang's forced restart the kernel
    refused the 512 MB ("cma: alloc failed, req-size: 131072 pages, ret: -16") with some 516 of the area's 528 MB free,
    and psud ended. Two starts by hand failed the same way, the second after the file cache was dropped; an ordinary
-   restart of the card cured it (yocto_psud_no_cma.card). Which page was held is not known; the ring leaves the area only
+   restart of the card cured it (yocto_psud_no_cma.card). The second time it came after an ordinary restart, and another
+   one cured it. After the file cache was dropped 14 pages of the filesystem's buffers were left in the area, three of
+   them (0x3ed1e, 0x3ee5e, 0x3ee5f) in every place the ring can take: suspects, not proven. The ring leaves the area only
    16 MB of room, so one such page can be enough. Nothing starts psud again when it ends: the card stood without its page
-   and the supply's control, its slot not marked good. To do: find what holds the page; psud to try again, or be started
-   again.
+   and the supply's control, its slot not marked good. To do: psud to try again, or be started again; its
+   memory taken before the filesystems are mounted.
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
    from dhb_test's old default. Not inverted, a run's first period at phase 0 drew -50 A (the current reading's

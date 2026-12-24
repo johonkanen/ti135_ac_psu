@@ -1,0 +1,275 @@
+/data/log/starts/start-000485
+[    1.663866] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[    1.695649] net eth0: Promiscuous mode disabled.
+[    1.696220] net eth0: Promiscuous mode enabled.
+[    1.697673] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[    1.703156] net eth0: Promiscuous mode enabled.
+[    1.954263] net eth0: Promiscuous mode enabled.
+[    1.968785] random: crng init done
+[    2.095913] net eth0: Promiscuous mode enabled.
+[    2.649832] net eth0: Promiscuous mode enabled.
+[    6.627294] net eth0: Promiscuous mode enabled.
+[    6.628221] net eth0: Promiscuous mode enabled.
+[  357.140900] tz_ms: loading out-of-tree module taints kernel.
+[  357.145717] tz_fw: watching, the firmware's memory is readable
+[  450.345956] tz_fw: seen by CPU 1, not beating: 1
+[  450.346194] ms: CPU 0: 92608 samples, the last 592211 us ago, LATE
+[  450.346399] ms: CPU 1: 93199 samples, the last 1440 us ago
+[  450.351356] ms: CPU 2: 93200 samples, the last 5377 us ago
+[  450.356747] ms: CPU 3: 93200 samples, the last 10759 us ago
+[  450.362379] ms: the first to stop: CPU 0; us from its last sample
+[  450.368376] ms: -38996 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.377228] ms: -37993 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.385999] ms: -36996 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.394760] ms: -35995 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.403531] ms: -34995 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.412223] ms: -33971 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +2 sched1
+[  450.421672] ms: -32987 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.430435] ms: -31991 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.439205] ms: -30993 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.447973] ms: -29994 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.456660] ms: -28994 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.465500] ms: -27994 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.474273] ms: -26994 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.483033] ms: -25995 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.491727] ms: -24994 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.500569] ms: -23972 c0 pid 675 _raw_spin_unlock_irq+0x44/0x80 < sched_mm_cid_exit+0x120/0x17a st 120 irqs +2
+[  450.510639] ms: -22967 c0 pid 675 free_pages_and_swap_cache+0x88/0x14a < free_pages_and_swap_cache+0x96/0x14a st 120 irqs +1
+[  450.521840] ms: -21962 c0 pid 457 _raw_spin_unlock_irqrestore+0x46/0x82 < cputime_adjust+0xc4/0x15a st 120 irqs +2 rcu1
+[  450.532600] ms: -20970 c0 pid 457 anon_rmap_tree_insert+0x42/0x92 < anon_vma_clone+0xb2/0x172 st 120 irqs +1
+[  450.542411] ms: -19971 c0 pid 457 ptep_clear_flush+0x8/0x40 < do_wp_page+0x3f6/0xd6a st 120 irqs +1
+[  450.551437] ms: -18971 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.560212] ms: -17974 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +2 sched1 rcu1
+[  450.569932] ms: -16995 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.578774] ms: -15999 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.587540] ms: -15000 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.596308] ms: -13995 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +2
+[  450.605080] ms: -12997 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.613765] ms: -11998 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.622609] ms: -11000 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.631389] ms:  -9974 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +2 timer1 sched1
+[  450.641364] ms:  -8974 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +2 netrx1
+[  450.650734] ms:  -7989 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.659424] ms:  -6969 c0 pid 457 folio_batch_move_lru+0x17e/0x1e2 < folio_batch_move_lru+0x36/0x1e2 st 120 irqs +2
+[  450.669915] ms:  -5965 c0 pid 457 get_page_from_freelist+0x2fc/0x1014 < get_page_from_freelist+0x546/0x1014 st 120 irqs +3
+[  450.680940] ms:  -4977 c0 pid 457 folio_add_lru_vma+0x0/0xa2 < do_wp_page+0x40e/0xd6a st 120 irqs +2
+[  450.690058] ms:  -3968 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.698822] ms:  -2991 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.707598] ms:  -1976 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +2 sched1 rcu1
+[  450.717399] ms:   -993 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.726089] ms:      0 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.735282] ms:  -2989 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +2
+[  450.743710] ms:  -1983 c1 pid 0 finish_task_switch.isra.0+0xa2/0x2b4 < finish_task_switch.isra.0+0x98/0x2b4 st 120 irqs +3 timer1 sched1
+[  450.755940] ms:  -1011 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.764704] ms:     10 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.773470] ms:   1008 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +2
+[  450.782156] ms:   2005 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +3
+[  450.791490] ms:  -2948 c2 pid 677 __zap_vma_range+0x59a/0xc9a < __zap_vma_range+0x6b4/0xc9a st 120 irqs +1
+[  450.800654] ms:  -1952 c2 pid 677 _raw_spin_unlock_irqrestore+0x46/0x82 < __percpu_counter_sum+0x8c/0xde st 120 irqs +2 timer1 rcu1
+[  450.812453] ms:   -950 c2 pid 677 mas_wr_store_type+0x16/0x34a < mas_preallocate+0xc4/0x306 st 120 irqs +1
+[  450.822079] ms:     48 c2 pid 677 do_mmap+0x160/0x544 < do_mmap+0x124/0x544 st 120 irqs +1
+[  450.830326] ms:   1047 c2 pid 677 do_mmap+0x0/0x544 < vm_mmap_pgoff+0x82/0xf6 st 120 irqs +1
+[  450.838675] ms:   2045 c2 pid 677 mas_wr_node_store+0x16e/0x39e < mas_wr_node_store+0x27a/0x39e st 120 irqs +2 sched1 rcu1
+[  450.850261] ms:  -2985 c3 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.858546] ms:  -1968 c3 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +2 sched1 rcu1
+[  450.868348] ms:   -982 c3 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.877111] ms:     13 c3 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.885878] ms:   1008 c3 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  450.894566] ms:   2013 c3 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +2
+[  450.903558] ms: c0 now: in an interrupt YES, irqs since its last sample 1, softirqs 0, softirqs pending 0
+[  450.912963] ms: c0 the interrupted: default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 sp c0837e30 status 120 cause 80000005 tval 73
+[  450.924765] ms: c0 its idle task: on_cpu 257 preempt_count 1000002 flags 0 kernel_sp c0837e30
+[  450.933270] ms: c0 idle stack -0094 0xc00001a6
+[  450.937615] ms: c0 idle stack -010c kernel_init+0x0/0x112
+[  450.943075] ms: c0 idle stack -0154 kernel_init+0x0/0x112
+[  450.948379] ms: c0 idle stack -0174 cpu_startup_entry+0x24/0x26
+[  450.954358] ms: c0 idle stack -01c4 do_idle+0x20c/0x2b8
+[  450.959484] ms: c0 idle stack -01d4 default_idle_call+0x18/0x2a
+[  450.965474] ms: c0 idle stack -025c do_idle+0x20c/0x2b8
+[  450.970593] ms: c0 idle stack -0260 default_idle_call+0x20/0x2a
+[  450.976576] ms: c0 idle stack -0264 handle_exception+0xb0/0xde
+[  450.982318] ms: c0 idle stack -0270 default_idle_call+0x20/0x2a
+[  450.988296] ms: c0 idle stack -0274 do_irq+0x2e/0x5e
+[  450.993164] ms: c0 idle stack -0284 irqentry_enter+0x2c/0x36
+[  450.998884] ms: c0 idle stack -02a4 set_next_task_fair+0x168/0x49a
+[  451.004974] ms: c0 idle stack -02e4 __dequeue_entity+0x63e/0x6ae
+[  451.011040] ms: c0 idle stack -02f4 update_load_avg+0x80/0x5b2
+[  451.016779] ms: c0 idle stack -0304 hrtimer_start_range_ns+0x62/0xf2
+[  451.023198] ms: c0 idle stack -0314 irqentry_exit+0xf8/0xbae
+[  451.028753] ms: c0 idle stack -0324 __hrtimer_rearm_deferred+0x5e/0xdc
+[  451.035348] ms: c0 idle stack -0334 _raw_spin_lock+0x1a/0x22
+[  451.040906] ms: c0 idle stack -0344 tick_program_event+0x44/0xa2
+[  451.046975] ms: c0 idle stack -0364 clockevents_program_event+0xa6/0x1a8
+[  451.053578] ms: c0 idle stack -0374 riscv_clock_next_event+0x3e/0x48
+[  451.059995] ms: c0 idle stack -0384 sbi_set_timer+0x12/0x1a
+[  451.065551] ms: c0 idle stack -0394 __sbi_set_timer_v02+0x1c/0x24
+[  451.071547] ms: c0 idle stack -03b4 timerqueue_linked_add+0x66/0xa2
+[  451.077874] ms: c0 idle stack -03c4 irqentry_exit+0xf8/0xbae
+[  451.083439] ms: c0 idle stack -03d4 __hrtimer_rearm_deferred+0x5e/0xdc
+[  451.090030] ms: c0 idle stack -03e4 _raw_spin_lock+0x1a/0x22
+[  451.095595] ms: c0 irq stack -0004 call_on_irq_stack+0x32/0x40
+[  451.101489] ms: c0 irq stack -0034 handle_riscv_irq+0x4a/0x72
+[  451.107137] ms: c0 irq stack -0044 riscv_intc_irq+0x26/0x60
+[  451.112765] ms: c0 irq stack -0054 generic_handle_domain_irq+0x10/0x18
+[  451.119204] ms: c0 irq stack -0064 handle_irq_desc+0x26/0x3a
+[  451.124918] ms: c0 irq stack -0084 radix_tree_lookup+0xe/0x16
+[  451.130572] ms: c0 irq stack -0094 handle_percpu_devid_irq+0xa2/0x134
+[  451.137068] ms: c0 irq stack -00b4 riscv_timer_interrupt+0x32/0x3c
+[  451.143157] ms: c0 irq stack -00d4 sbi_set_timer+0x12/0x1a
+[  451.148697] ms: c0 irq stack -0104 hrtimer_interrupt+0xfa/0x1fc
+[  451.154532] ms: c0 irq stack -0154 __hrtimer_run_queues+0x10e/0x1b6
+[  451.160851] ms: c0 irq stack -0174 enqueue_hrtimer.isra.0+0x38/0x54
+[  451.167108] ms: c0 irq stack -0194 timerqueue_linked_add+0x66/0xa2
+[  451.173190] ms: c0 irq stack -01b4 ktime_get+0x40/0x150
+[  451.178480] ms: c0 irq stack -0214 sched_balance_rq+0x352/0xf6a
+[  451.184300] ms: c0 irq stack -0234 __update_load_avg_se+0x280/0x3e6
+[  451.190630] ms: c0 irq stack -02e4 sched_balance_find_src_group+0x38/0x42e
+[  451.197411] ms: c0 irq stack -0394 update_sd_lb_stats.constprop.0+0x4a6/0x9fc
+[  451.204602] ms: c0 irq stack -03b4 update_group_capacity+0x22/0x19e
+[  451.210771] ms: c0 irq stack -03c4 kfree_skbmem+0x84/0x98
+[  451.216232] ms: c0 irq stack -03e4 skb_checksum+0x23e/0x274
+[  451.221711] ms: c0 irq stack -0404 csum_partial+0x14/0x28
+[  451.227178] ms: c0 irq stack -041c update_sd_lb_stats.constprop.0+0x15a/0x9fc
+[  451.234288] ms: c0 irq stack -0420 __memset+0x6/0xf6
+[  451.239155] ms: c0 irq stack -0424 sock_def_readable+0x3a/0x7c
+[  451.244977] ms: c0 irq stack -0444 __wake_up_sync_key+0x34/0x4e
+[  451.250953] ms: c0 irq stack -0474 __wake_up_common+0x58/0x8e
+[  451.256606] ms: c0 irq stack -0484 receiver_wake_function+0x1a/0x26
+[  451.262855] ms: c0 irq stack -0494 autoremove_wake_function+0x10/0x30
+[  451.269357] ms: c0 irq stack -04a4 default_wake_function+0x12/0x28
+[  451.275445] ms: c0 timers: lock fca9fca8 cpu 0 active 1 ev +1 rearm 1 hang 0 next 9223372036854775807 own timer a00a1208 queued 1
+[  451.287151] ms: c0 base 0: seq 680749 (+3 since the sample) running a00a1208 next 449755863748
+[  451.295738] ms: c0 irq stack -0e0: 000003e8 0000000a dddcb740 c001643c c0839080 c083b800 80000005 0000000a
+[  451.305372] ms: c0 irq stack -100: 00000000 dddcb700 b78a0d5e 00000120 00000002 00000101 dddcb730 00000000
+[  451.315011] ms: c0 irq stack -120: c08d0000 00000068 00000001 7fffffff ffffffff 00000003 dddcb750 c00a5f06
+[  451.324644] ms: c0 irq stack -140: 00000006 7fffffff dddcb700 b78a0d5e dddc6240 00000000 c08d0000 00000000
+[  451.334197] ms: c0 irq stack -160: c07ef030 00000068 dddcb700 c00a567c 00000002 c083dd40 00000068 b78a0d5e
+[  451.343909] ms: c0 irq stack -180: dddc6240 dddc6290 dddcb6b0 c00a437e dddc6240 dddc6290 dddcb6b0 a00a1208
+[  451.353545] ms: c0 irq stack -1a0: dddc6240 a00a1208 dddcb690 c0639f4e c14e0000 de701260 dddcb690 a00a1208
+[  451.363180] ms: c0 irq stack -1c0: c08bcd00 dddcf3c0 dddcb670 c00a9eea dddcbf80 dde37d40 00000000 a007e318
+[  451.372824] ms: c1 now: in an interrupt YES, irqs since its last sample 1, softirqs 0, softirqs pending 0
+[  451.382367] ms: c1 the interrupted: default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 sp c0ccbee0 status 120 cause 80000005 tval 73
+[  451.394182] ms: c1 its idle task: on_cpu 257 preempt_count 1000001 flags 0 kernel_sp c0ccbee0
+[  451.402686] ms: c1 timers: lock 1b4b1b4b cpu 1 active 1 ev +1 rearm 1 hang 0 next 9223372036854775807 own timer a00a1288 queued 1
+[  451.414308] ms: c1 base 0: seq 947470 (+4 since the sample) running a00a1080 next 450346847397
+[  451.422843] ms: c2 now: in an interrupt no, irqs since its last sample 1357, softirqs timer21 sched58, softirqs pending 0
+[  451.433847] ms: c2 its idle task: on_cpu 256 preempt_count 2 flags 0 kernel_sp c0ccdee0
+[  451.441832] ms: c2 timers: lock 76a276a2 cpu 2 active 1 ev +1381 rearm 0 hang 0 next 451442880998 own timer a00a1308 queued 1
+[  451.453107] ms: c2 base 0: seq 771700 (+5542 since the sample) running 00000000 next 451442880998
+[  451.461986] ms: c3 now: in an interrupt YES, irqs since its last sample 1926, softirqs timer2 sched141, softirqs pending 0
+[  451.472990] ms: c3 the interrupted: default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 sp c0ccfee0 status 120 cause 80000005 tval 73
+[  451.484798] ms: c3 its idle task: on_cpu 257 preempt_count 1 flags 0 kernel_sp c0ccfee0
+[  451.492783] ms: c3 timers: lock 6de36de3 cpu 3 active 1 ev +1981 rearm 0 hang 0 next 451493826410 own timer a00a1388 queued 1
+[  451.504065] ms: c3 base 0: seq 1264668 (+8458 since the sample) running 00000000 next 451493826410
+[  451.512923] ms: end of the samples
+[  451.516388] tz_fw: CPU 0 hart 0 last beat 926, 1772 ms ago: trap 00000000, tlb waits for 0, signals 00000000, tlb queue lock 25802580 size/num 00040020 avail/tail 00000000
+[  451.531778] tz_fw: CPU 0 runs no task: idle
+[  451.535752] tz_fw: CPU 0 at its last beat: 0 swapper/0 epc c0645732 default_idle_call+0x20/0x2a ra c0062216 status 00000120
+[  451.546954] tz_fw: CPU 1 hart 1 last beat 932, 1200 ms ago: trap 00000000, tlb waits for 0, signals 00000000, tlb queue lock 25932593 size/num 00040020 avail/tail 00000000
+[  451.562303] tz_fw: CPU 2 hart 2 last beat 944, 16 ms ago: trap 00000000, tlb waits for 0, signals 00000000, tlb queue lock 20052005 size/num 00040020 avail/tail 00000000
+[  451.577322] tz_fw: CPU 3 hart 3 last beat 944, 32 ms ago: trap 00000000, tlb waits for 0, signals 00000000, tlb queue lock 26f126f1 size/num 00040020 avail/tail 00010000
+[  451.592423] tz_fw: end
+[  453.645914] tz_fw: seen by CPU 1, not beating: 1
+[  453.646166] ms: c0 now: in an interrupt YES, irqs since its last sample 1, softirqs 0, softirqs pending 0
+[  453.649246] ms: c0 the interrupted: default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 sp c0837e30 status 120 cause 80000005 tval 73
+[  453.661052] ms: c0 its idle task: on_cpu 257 preempt_count 1000002 flags 0 kernel_sp c0837e30
+[  453.669554] ms: c0 timers: lock fca9fca8 cpu 0 active 1 ev +1 rearm 1 hang 0 next 9223372036854775807 own timer a00a1208 queued 1
+[  453.681180] ms: c0 base 0: seq 680749 (+3 since the sample) running a00a1208 next 449755863748
+[  453.689773] ms: end of the samples
+[  453.693084] tz_fw: CPU 0 hart 0 last beat 926, 3948 ms ago: trap 00000000, tlb waits for 0, signals 00000000, tlb queue lock 25802580 size/num 00040020 avail/tail 00000000
+[  453.708547] tz_fw: CPU 0 runs no task: idle
+[  453.712601] tz_fw: CPU 0 at its last beat: 0 swapper/0 epc c0645732 default_idle_call+0x20/0x2a ra c0062216 status 00000120
+[  453.723724] tz_fw: CPU 1 hart 1 last beat 953, 80 ms ago: trap 00000000, tlb waits for 0, signals 00000000, tlb queue lock 25932593 size/num 00040020 avail/tail 00000000
+[  453.738821] tz_fw: CPU 2 hart 2 last beat 965, 92 ms ago: trap 00000000, tlb waits for 0, signals 00000000, tlb queue lock 20052005 size/num 00040020 avail/tail 00000000
+[  453.753921] tz_fw: CPU 3 hart 3 last beat 966, 8 ms ago: trap 00000000, tlb waits for 0, signals 00000000, tlb queue lock 26f126f1 size/num 00040020 avail/tail 00010000
+[  453.769007] tz_fw: end
+[  455.845892] tz_fw: seen by CPU 1, not beating: 5
+[  455.846139] ms: c0 now: in an interrupt YES, irqs since its last sample 1, softirqs 0, softirqs pending 0
+[  455.849213] ms: c0 the interrupted: default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 sp c0837e30 status 120 cause 80000005 tval 73
+[  455.861020] ms: c0 its idle task: on_cpu 257 preempt_count 1000002 flags 0 kernel_sp c0837e30
+[  455.869530] ms: c0 timers: lock fca9fca8 cpu 0 active 1 ev +1 rearm 1 hang 0 next 9223372036854775807 own timer a00a1208 queued 1
+[  455.881155] ms: c0 base 0: seq 680749 (+3 since the sample) running a00a1208 next 449755863748
+[  455.889760] ms: c2 now: in an interrupt YES, irqs since its last sample 4562, softirqs timer66 sched79, softirqs pending 0
+[  455.900773] ms: c2 the interrupted: hrtimer_active+0x3a/0x62 < hrtimer_cancel+0x16/0x46 sp c14dfdf0 status 120 cause 80000005 tval 73
+[  455.912754] ms: c2 its idle task: on_cpu 256 preempt_count 2 flags 0 kernel_sp c0ccdee0
+[  455.920659] ms: c2 timers: lock 9c4d9c4c cpu 2 active 1 ev +4562 rearm 1 hang 0 next 9223372036854775807 own timer a00a1308 queued 1
+[  455.932700] ms: c2 base 0: seq 784469 (+18311 since the sample) running ddde8640 next 453968000000
+[  455.941488] ms: end of the samples
+[  455.944955] tz_fw: CPU 0 hart 0 last beat 926, 6200 ms ago: trap 00000000, tlb waits for 0, signals 00000000, tlb queue lock 25802580 size/num 00040020 avail/tail 00000000
+[  455.960335] tz_fw: CPU 0 runs no task: idle
+[  455.964314] tz_fw: CPU 0 at its last beat: 0 swapper/0 epc c0645732 default_idle_call+0x20/0x2a ra c0062216 status 00000120
+[  455.975510] tz_fw: CPU 2 hart 2 last beat 968, 2020 ms ago: trap 00000000, tlb waits for 0, signals 00000000, tlb queue lock 20052005 size/num 00040020 avail/tail 00000000
+[  455.990951] tz_fw: CPU 2 runs 165 watchdog state 0, last entry epc 95622888 ra 9562289c sp 9d4e3910 status 00004020 cause 00000008 tval 00000073 a0 ffffffda a1 6904b4bc a7 00000040
+[  456.006839] tz_fw: CPU 2 user t0-2 00000008 6904298c 00000001 s0-1 95732e54 00000000 a2-6 00000001 00000000 00000000 00000000 00000040 s2-6 6904e14c 6904e0d8 0000002d 6904e118 6904eab0 t3-6 00000000 00000003 00000000 00000001
+[  456.026884] tz_fw: CPU 2 stack -0274 c00b5a3a clockevents_program_event+0xa6/0x1a8
+[  456.034356] tz_fw: CPU 2 stack -0254 c00b84ba tick_program_event+0x44/0xa2
+[  456.041140] tz_fw: CPU 2 stack -0244 c064d976 _raw_spin_lock+0x1a/0x22
+[  456.047721] tz_fw: CPU 2 stack -0234 c00a5d8e __hrtimer_rearm_deferred+0x5e/0xdc
+[  456.055025] tz_fw: CPU 2 stack -0224 c0644082 do_irq+0x2e/0x5e
+[  456.060912] tz_fw: CPU 2 stack -0220 c00a43e6 hrtimer_active+0x3a/0x62
+[  456.067428] tz_fw: CPU 2 stack -0214 c064eb2c handle_exception+0xb0/0xde
+[  456.074034] tz_fw: CPU 2 stack -0210 c00a43e6 hrtimer_active+0x3a/0x62
+[  456.080620] tz_fw: CPU 2 stack -020c c00a5054 hrtimer_cancel+0x16/0x46
+[  456.087057] tz_fw: CPU 2 stack -0184 c00a9eea ktime_get+0x40/0x150
+[  456.093292] tz_fw: CPU 2 stack -0174 c00a5054 hrtimer_cancel+0x16/0x46
+[  456.099723] tz_fw: CPU 2 stack -0164 c04645da __watchdog_ping+0x8a/0xfc
+[  456.106401] tz_fw: CPU 2 stack -0144 c046468e watchdog_ping+0x42/0x4a
+[  456.112823] tz_fw: CPU 2 stack -0124 c0464732 watchdog_write+0x9c/0xda
+[  456.119248] tz_fw: CPU 2 stack -0104 c01e88ba vfs_write+0x84/0x43c
+[  456.125494] tz_fw: CPU 2 stack -00d4 c00aa364 ktime_get_ts64+0x46/0x1c4
+[  456.132017] tz_fw: CPU 2 stack -00b4 c00a117a put_timespec64+0x40/0x6a
+[  456.138603] tz_fw: CPU 2 stack -0094 c01e8e44 ksys_write+0xb8/0xe0
+[  456.144683] tz_fw: CPU 2 stack -0064 c01e8e76 __se_sys_write+0xa/0x12
+[  456.151187] tz_fw: CPU 2 stack -0054 c01e8e9a __riscv_sys_write+0x1c/0x24
+[  456.157954] tz_fw: CPU 2 stack -0044 c0643d8a do_trap_ecall_u+0x132/0x316
+[  456.164648] tz_fw: CPU 2 stack -0024 c064404a do_page_fault+0x28/0x32
+[  456.171152] tz_fw: CPU 2 stack -0004 c064eb4e handle_exception+0xd2/0xde
+[  456.177775] tz_fw: CPU 2 at its last beat: 165 watchdog epc c00a43ea hrtimer_active+0x3e/0x62 ra c00a5054 status 00000120
+[  456.188782] tz_fw: CPU 1 hart 1 last beat 974, 340 ms ago: trap 00000000, tlb waits for 0, signals 00000000, tlb queue lock 25932593 size/num 00040020 avail/tail 00000000
+[  456.204041] tz_fw: CPU 3 hart 3 last beat 990, 60 ms ago: trap 00000000, tlb waits for 0, signals 00000000, tlb queue lock 26f126f1 size/num 00040020 avail/tail 00010000
+[  456.219061] tz_fw: end
+[  470.762912] rcu: INFO: rcu_sched detected stalls on CPUs/tasks:
+[  470.763242] rcu: 	0-...0: (0 ticks this GP) idle=c374/1/0x40000002 softirq=7940/7940 fqs=1209
+[  470.766499] rcu: 	(detected by 3, t=5254 jiffies, g=17633, q=70 ncpus=4)
+[  470.773103] Sending NMI from CPU 3 to CPUs 0:
+[  480.774414] After 10 seconds, these CPUS still haven't responded to the NMI: 0
+[  480.774456] rcu: rcu_sched kthread timer wakeup didn't happen for 2504 jiffies! g17633 f0x0 RCU_GP_WAIT_FQS(5) ->state=I
+[  480.785998] rcu: 	Possible timer handling issue on cpu=3 timer-softirq=12259
+[  480.793034] rcu: rcu_sched kthread starved for 2510 jiffies! g17633 f0x0 RCU_GP_WAIT_FQS(5) ->state=I ->cpu=3
+[  480.802928] rcu: 	Unless rcu_sched kthread gets sufficient CPU time, OOM is now expected behavior.
+[  480.811786] rcu: RCU grace-period kthread stack dump:
+[  480.816902] task:rcu_sched       state:I stack:0     pid:15    tgid:15    ppid:2      task_flags:0x208040 flags:0x00000000
+[  480.827933] Call Trace:
+[  480.830280] [<c0646d62>] __schedule+0x342/0xcd4
+[  480.834796] [<c0647716>] schedule+0x22/0xb0
+[  480.839039] [<c064cd70>] schedule_timeout+0x78/0xee
+[  480.843825] [<c00916fc>] rcu_gp_fqs_loop+0xbe/0x304
+[  480.848761] [<c0093fce>] rcu_gp_kthread+0xc6/0xe0
+[  480.853372] [<c003e166>] kthread+0xca/0xe8
+[  480.857452] [<c000dd04>] ret_from_fork_kernel+0x18/0x114
+[  480.862826] [<c064ebee>] ret_from_exception_end+0x16/0x18
+[  480.868132] rcu: Stack dump where RCU GP kthread last ran:
+[  480.873686] CPU: 3 UID: 0 PID: 0 Comm: swapper/3 Tainted: G           O        7.3.8 #1 PREEMPTLAZY 
+[  480.882794] Tainted: [O]=OOT_MODULE
+[  480.886177] Hardware name: Tz100 AC PSU card (DT)
+[  480.890868] epc : default_idle_call+0x20/0x2a
+[  480.895289]  ra : do_idle+0x20c/0x2b8
+[  480.898855] epc : c0645732 ra : c0062216 sp : c0ccfee0
+[  480.904049]  gp : c08cf728 tp : c0cdb180 t0 : 00000001
+[  480.909092]  t1 : 00006000 t2 : 00000000 s0 : c0ccff40
+[  480.914208]  s1 : 00000000 a0 : c08fa000 a1 : 1d76d000
+[  480.919411]  a2 : 001c1f64 a3 : 00000001 a4 : 1d76d000
+[  480.924452]  a5 : 00000000 a6 : c08fa628 a7 : dddfae48
+[  480.929653]  s2 : c08d0000 s3 : c08fa628 s4 : c068f040
+[  480.934698]  s5 : 00000001 s6 : c08d0000 s7 : 00000000
+[  480.939891]  s8 : 00002000 s9 : 00000000 s10: 00000000
+[  480.944936]  s11: 00000000 t3 : 0001d800 t4 : 00000000
+[  480.950139]  t5 : 00000001 t6 : 0048551e ssp : 00000000
+[  480.955268] status: 00000120 badaddr: 00000073 cause: 80000005
+[  480.961160] [<c0645732>] default_idle_call+0x20/0x2a
+[  480.966040] [<c0062464>] cpu_startup_entry+0x24/0x26
+[  480.970989] [<c0014692>] smp_callin+0x5a/0x6e
+
+ECC: No errors detected
+==== guard
+==== down_up

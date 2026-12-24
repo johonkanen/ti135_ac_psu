@@ -1,0 +1,3 @@
+09:46:35 start: start-000483 up 226 s, , transmit irq 2
+09:48:45 ENDED in cycle 1: no answer after the downs and ups
+09:49:21 card: start-000484 11

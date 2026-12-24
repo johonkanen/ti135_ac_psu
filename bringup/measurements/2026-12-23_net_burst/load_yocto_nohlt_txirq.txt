@@ -1,0 +1,6 @@
+08:09:39 start: start-000474 up 46 s, "version":"03ec10b9, transmit irq 2
+08:11:30 cycle 1: 1552 MB, stops 0  0-63 64- 128- .. 448- 512: 124466 427 49 28 0 0 0 0 0  down/up: 5 never stood in 5 rounds  up 160
+08:13:23 cycle 2: 1632 MB, stops 0  0-63 64- 128- .. 448- 512: 124561 412 69 28 0 0 0 0 0  down/up: 5 never stood in 5 rounds  up 273
+08:15:14 cycle 3: 1680 MB, stops 0  0-63 64- 128- .. 448- 512: 124057 478 85 44 23 0 0 0 0  down/up: 5 never stood in 5 rounds  up 385
+08:17:29 ENDED in cycle 4: no answer after the downs and ups
+08:18:15 card: start-000475 10

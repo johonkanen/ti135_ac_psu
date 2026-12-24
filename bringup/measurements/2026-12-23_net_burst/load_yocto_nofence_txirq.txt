@@ -1,0 +1,4 @@
+10:05:56 start: start-000486 up 36 s, "version":"03ec10b9, transmit irq 2
+10:07:46 cycle 1: 1456 MB, stops 0  0-63 64- 128- .. 448- 512: 121850 308 134 8 0 0 0 0 0  down/up: 5 never stood in 5 rounds  up 150
+10:09:40 ENDED in cycle 2: no answer after the transfer
+10:10:29 card: start-000487 8
