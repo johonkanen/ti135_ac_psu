@@ -339,8 +339,27 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    a ms at a time, CPU 0 watching. 32 stores, `fence w,w`, a store: 60 s without a stop, 8.4 million rounds a CPU; the
    same to lines shared by all, and under a lock, too. With the timer set through the firmware (an ecall, in it a store
    to the timer's register) between the 32 stores and the fence, all three CPUs stopped within 0.1 s, after 667, 1070 and
-   5748 rounds: the 32 stores had arrived, the one after the fence not. Not known yet: whether they stand at the fence or
-   in the firmware, and whether one CPU does it alone. Then the same without Linux, and the report to Efinix.
+   5748 rounds: the 32 stores had arrived, the one after the fence not.
+
+   The variants, 20 s each on CPUs 1 to 3 (`mark`: a store between the ecall and the fence):
+
+   | Between the 32 stores and the fence | Stopped |
+   |---|---|
+   | the timer set through the firmware (pat 4); also with `fence rw,rw` and `fence rw,w` | at once, 65 to 27376 rounds |
+   | the same on CPU 1 alone, the others at Linux' own work | at once, 385 rounds |
+   | the same without the 32 stores | at once, 90 to 5178 rounds |
+   | the same without a fence of the module's | the card stood before a report, so where is not known |
+   | an ecall that writes no device (pat 5) | no, 2.7 million rounds a CPU |
+   | an ecall that sends the CPU an interrupt of its own, one store to the CLINT (pat 7) | no, 1.8 million |
+   | 3 stores to a PLIC register from the module, no ecall (pat 6), and with `mark` | no, 3.0 and 2.6 million |
+
+   With `mark` the store after the ecall had arrived in every CPU that stood, the one after the fence not: **the CPU is
+   back from the firmware and stands at the fence.** Common to all that stopped: the firmware's three stores right after
+   each other to the timer's compare register (OpenSBI, aclint_mtimer.c, mtimer_time_wr32: the low word, the high, the low
+   again). Linux does this in nearly every timer interrupt. One CPU doing it is enough; that Linux with one CPU went
+   41 minutes without a hang is not explained by this.
+   To try next: the same three stores without the firmware, spaced apart, or with a fence or a read between them; what
+   helps would be the way around it in OpenSBI. Then the same without Linux, and the report to Efinix.
    The logs yocto_second_restart.card (a hang on an idle card, the old psud) and yocto_third_restart.card (a restart with
    no report in it, not explained) are from the same evening (2026-12-23).
    **psud's memory after psud** (found 2026-12-23, corrected 2026-12-24): the FPGA wrote the scope's ring and the

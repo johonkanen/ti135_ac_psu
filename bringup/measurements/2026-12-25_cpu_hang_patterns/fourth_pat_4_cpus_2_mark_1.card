@@ -1,0 +1,43 @@
+[    1.530552] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[    1.566445] net eth0: Promiscuous mode disabled.
+[    1.567025] net eth0: Promiscuous mode enabled.
+[    1.568470] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[    1.574780] net eth0: Promiscuous mode enabled.
+[    1.820000] net eth0: Promiscuous mode enabled.
+[    1.841916] random: crng init done
+[    1.939260] net eth0: Promiscuous mode enabled.
+[    2.459203] net eth0: Promiscuous mode enabled.
+[    6.493022] net eth0: Promiscuous mode enabled.
+[    6.493346] net eth0: Promiscuous mode enabled.
+[   95.935977] tz_pat: loading out-of-tree module taints kernel.
+[   95.940512] tz_pat: pat 4 fence 0 cpus 2 quiet 4000 noise 4, 20 s
+[   96.241006] tz_pat: CPU 1 has not moved for 0.2 s, look 3
+[   97.040985] tz_pat: STOPPED pat 4 fence 0 mark 1 stores 1 cpus 2 after 1.1 s: CPUs 2
+[   97.041314] tz_pat: CPU 1 start 385 mark 385 after 384 burst first 385 last 385 (32 the same) lock 00000000, still 10 looks
+[   97.048998] tz_pat: shared burst first 0 last 0, lock 00000000
+[   97.054724] tz_pat: END of the report
+[  100.040951] Kernel panic - not syncing: tz_pat: a CPU stands
+[  100.041201] CPU: 0 UID: 0 PID: 0 Comm: swapper/0 Tainted: G           O        7.3.8 #1 PREEMPTLAZY 
+[  100.044875] Tainted: [O]=OOT_MODULE
+[  100.048262] Hardware name: Tz100 AC PSU card (DT)
+[  100.053023] Call Trace:
+[  100.055375] [<c001150c>] dump_backtrace+0x1a/0x22
+[  100.060068] [<c00012e8>] show_stack+0x2a/0x34
+[  100.064484] [<c000b888>] dump_stack_lvl+0x4a/0x68
+[  100.069094] [<c000b8b8>] dump_stack+0x12/0x1a
+[  100.073432] [<c0001738>] vpanic+0xfa/0x29a
+[  100.077593] [<c0001908>] abort+0x0/0xa
+[  100.081252] [<a003e83e>] looking+0x1e6/0x320 [tz_pat]
+[  100.086284] [<c00a565e>] __hrtimer_run_queues+0xf0/0x1b6
+[  100.091577] [<c00a5f06>] hrtimer_interrupt+0xfa/0x1fc
+[  100.096613] [<c049f56e>] riscv_timer_interrupt+0x32/0x3c
+[  100.101983] [<c0083710>] handle_percpu_devid_irq+0xa2/0x134
+[  100.107460] [<c007e30c>] handle_irq_desc+0x26/0x3a
+[  100.112312] [<c007e386>] generic_handle_domain_irq+0x10/0x18
+[  100.117877] [<c038f652>] riscv_intc_irq+0x26/0x60
+[  100.122640] [<c06430ea>] handle_riscv_irq+0x4a/0x72
+[  100.127423] [<c064ec36>] call_on_irq_stack+0x32/0x40
+[  100.132453] SMP: stopping secondary CPUs
+[  101.236317] SMP: failed to stop secondary CPUs 0-1
+
+ECC: No errors detected

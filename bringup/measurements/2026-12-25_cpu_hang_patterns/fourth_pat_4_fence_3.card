@@ -1,0 +1,40 @@
+[    1.505008] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[    1.505439] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[    1.541181] net eth0: Promiscuous mode disabled.
+[    1.541759] net eth0: Promiscuous mode enabled.
+[    1.543152] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[    1.545180] net eth0: Promiscuous mode enabled.
+[    1.798814] net eth0: Promiscuous mode enabled.
+[    1.811542] random: crng init done
+[    1.930765] net eth0: Promiscuous mode enabled.
+[    2.470487] net eth0: Promiscuous mode enabled.
+[    6.428005] net eth0: Promiscuous mode enabled.
+[    6.428584] net eth0: Promiscuous mode enabled.
+[   27.413664] tz_pat: loading out-of-tree module taints kernel.
+[   27.420690] tz_pat: pat 4 fence 3 cpus e quiet 4000 noise 4, 20 s
+[   48.424319] rcu: INFO: rcu_sched detected stalls on CPUs/tasks:
+[   48.424567] rcu: 	1-...!: (0 ticks this GP) idle=f13c/1/0x40000000 softirq=541/541 fqs=0
+[   48.427472] rcu: 	(detected by 3, t=5252 jiffies, g=681, q=1 ncpus=4)
+[   48.433810] Sending NMI from CPU 3 to CPUs 1:
+[   58.435123] After 10 seconds, these CPUS still haven't responded to the NMI: 1
+[   58.435164] rcu: rcu_sched kthread timer wakeup didn't happen for 5251 jiffies! g681 f0x0 RCU_GP_WAIT_FQS(5) ->state=I
+[   58.446527] rcu: 	Possible timer handling issue on cpu=2 timer-softirq=523
+[   58.453386] rcu: rcu_sched kthread starved for 5252 jiffies! g681 f0x0 RCU_GP_WAIT_FQS(5) ->state=I ->cpu=2
+[   58.463106] rcu: 	Unless rcu_sched kthread gets sufficient CPU time, OOM is now expected behavior.
+[   58.472046] rcu: RCU grace-period kthread stack dump:
+[   58.477005] task:rcu_sched       state:I stack:0     pid:15    tgid:15    ppid:2      task_flags:0x208040 flags:0x00000000
+[   58.488108] Call Trace:
+[   58.490456] [<c0646d62>] __schedule+0x342/0xcd4
+[   58.495052] [<c0647716>] schedule+0x22/0xb0
+[   58.499140] [<c064cd70>] schedule_timeout+0x78/0xee
+[   58.504002] [<c00916fc>] rcu_gp_fqs_loop+0xbe/0x304
+[   58.508943] [<c0093fce>] rcu_gp_kthread+0xc6/0xe0
+[   58.513548] [<c003e166>] kthread+0xca/0xe8
+[   58.517705] [<c000dd04>] ret_from_fork_kernel+0x18/0x114
+[   58.522929] [<c064ebee>] ret_from_exception_end+0x16/0x18
+[   58.528387] rcu: Stack dump where RCU GP kthread last ran:
+[   58.533771] Sending NMI from CPU 3 to CPUs 2:
+[   68.539391] After 10 seconds, these CPUS still haven't responded to the NMI: 2
+[   68.539913] sched: DL replenish lagged too much
+
+ECC: No errors detected

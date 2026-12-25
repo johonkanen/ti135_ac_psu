@@ -2,7 +2,8 @@
 /* The search for what brings on the CPU hang (issues.md 13): a core stands for good at the first store after a fence that
  * waits for its writes. One pattern of stores, fences and atomics at a time, over and over on the CPUs of `cpus`, with the
  * interrupts off for a ms at a time; a timer on another CPU (`watch`) looks whether they go on. A stop: a report on the
- * console and a panic, so that the card restarts and keeps the console (ramoops). Without a stop insmod comes back after
+ * console, `hold` s later a panic, so that the card restarts; it keeps the console (ramoops) most times only, so read
+ * /dev/kmsg over the network meanwhile. Without a stop insmod comes back after
  * `secs`, the counts in the kernel's log; then rmmod. (An error at the end instead would make BusyBox' insmod run it twice.)
  *
  *   insmod tz_pat.ko pat=1 secs=60; rmmod tz_pat
@@ -10,7 +11,12 @@
  *   pat 2  the burst to the same lines from all the CPUs
  *   pat 3  as 2, under a lock (half the times one for all, half one of its own), as an interrupt takes the timers' lock
  *   pat 4  as 1, and the timer set through the firmware (an ecall, a device write) between the burst and the fence
- *   fence 0  fence w,w    1  fence rw,rw    2  fence rw,w
+ *   pat 5  as 4, but an ecall that writes no device (the SBI version asked)
+ *   pat 6  as 4, but `dev` device writes from here, no ecall: a PLIC source's priority, unused, its own value written back
+ *   pat 7  as 4, but the firmware sends this CPU an interrupt of its own (another device register written by an ecall)
+ *   fence 0  fence w,w    1  fence rw,rw    2  fence rw,w    3  none
+ *   mark 1   a store between the ecall or device writes and the fence, to see whether the CPU came back from them
+ *   stores 0 without the 32 stores
  */
 #include <linux/module.h>
 #include <linux/kthread.h>
@@ -19,9 +25,11 @@
 #include <linux/slab.h>
 #include <linux/spinlock.h>
 #include <linux/timex.h>
+#include <linux/io.h>
 
-static uint pat = 1, secs = 60, cpus = 0xe, watch, fence, quiet = 4000, noise = 4, fake;
-module_param(pat, uint, 0444); module_param(secs, uint, 0444); module_param(cpus, uint, 0444); module_param(watch, uint, 0444);
+static uint pat = 1, secs = 60, cpus = 0xe, watch, fence, quiet = 4000, noise = 4, fake, mark, stores = 1, dev = 3, hold = 3, plic = 0xf8c00000, source = 31;
+module_param(pat, uint, 0444); module_param(secs, uint, 0444); module_param(mark, uint, 0444); module_param(stores, uint, 0444);
+module_param(dev, uint, 0444); module_param(hold, uint, 0444); module_param(plic, uint, 0444); module_param(source, uint, 0444); module_param(cpus, uint, 0444); module_param(watch, uint, 0444);
 module_param(fence, uint, 0444); module_param(quiet, uint, 0444); /* the longest quiet, turns of an empty loop */
 module_param(noise, uint, 0444); /* in 1 of so many rounds stores and loads over 64 kB instead of the quiet; 0: never */
 module_param(fake, uint, 0444);  /* a check of the watcher: CPU `fake` stops by itself after 20000 rounds */
@@ -30,6 +38,7 @@ module_param(fake, uint, 0444);  /* a check of the watcher: CPU `fake` stops by 
 struct work {
 	u32 start ____cacheline_aligned;	/* the round, stored before the burst */
 	u32 burst[32] ____cacheline_aligned;
+	u32 mark ____cacheline_aligned;		/* the round, stored before the fence (mark=1) */
 	u32 after ____cacheline_aligned;	/* the round, stored after the fence */
 	arch_spinlock_t own ____cacheline_aligned;
 	u32 seen, still; struct task_struct *t; u32 *mem;
@@ -38,10 +47,23 @@ static struct work *w;
 static struct shared { u32 burst[32] ____cacheline_aligned; arch_spinlock_t all ____cacheline_aligned; } ____cacheline_aligned *sh;
 static struct hrtimer look;
 static bool stop, reported;
+static void __iomem *prio; static u32 prio_value;
 
 static __always_inline void set_timer(u64 at)
 {
 	register unsigned long a0 asm("a0") = (u32)at, a1 asm("a1") = at >> 32, a6 asm("a6") = 0, a7 asm("a7") = 0x54494D45;
+
+	asm volatile("ecall" : "+r"(a0), "+r"(a1) : "r"(a6), "r"(a7) : "memory");
+}
+static __always_inline void ask_version(void)
+{
+	register unsigned long a0 asm("a0") = 0, a1 asm("a1") = 0, a6 asm("a6") = 0, a7 asm("a7") = 0x10;
+
+	asm volatile("ecall" : "+r"(a0), "+r"(a1) : "r"(a6), "r"(a7) : "memory");
+}
+static __always_inline void ipi_self(int hart)
+{
+	register unsigned long a0 asm("a0") = 1ul << hart, a1 asm("a1") = 0, a6 asm("a6") = 0, a7 asm("a7") = 0x735049;
 
 	asm volatile("ecall" : "+r"(a0), "+r"(a1) : "r"(a6), "r"(a7) : "memory");
 }
@@ -55,13 +77,15 @@ static __always_inline void fenced_store(u32 *p, u32 v)
 		asm volatile("fence w,w\nsw %1, 0(%0)" : : "r"(p), "r"(v) : "memory");
 	else if (fence == 1)
 		asm volatile("fence rw,rw\nsw %1, 0(%0)" : : "r"(p), "r"(v) : "memory");
+	else if (fence == 3)
+		asm volatile("sw %1, 0(%0)" : : "r"(p), "r"(v) : "memory");
 	else
 		asm volatile("fence rw,w\nsw %1, 0(%0)" : : "r"(p), "r"(v) : "memory");
 }
 
 static int run(void *arg)
 {
-	struct work *me = arg; int cpu = me - w; u32 n = 0, r = 0x9e3779b9u * (cpu + 1);
+	struct work *me = arg; int cpu = me - w, hart = cpuid_to_hartid_map(cpu); u32 n = 0, r = 0x9e3779b9u * (cpu + 1);
 
 	while (!READ_ONCE(stop)) {
 		unsigned long flags; u64 end;
@@ -95,8 +119,14 @@ static int run(void *arg)
 				arch_spin_lock(l);
 				burst(r & 0x20000 ? sh->burst : me->burst, n << 2 | cpu); fenced_store(&me->after, n);
 				arch_spin_unlock(l); break;
-			case 4:
-				burst(me->burst, n); set_timer(get_cycles64() + 400000); fenced_store(&me->after, n); break;
+			case 4: case 5: case 6: case 7:
+				if (stores) burst(me->burst, n);
+				if (pat == 4) set_timer(get_cycles64() + 400000);
+				else if (pat == 5) ask_version();
+				else if (pat == 7) ipi_self(hart);
+				else for (k = 0; k < dev; k++) writel_relaxed(prio_value, prio);
+				if (mark) WRITE_ONCE(me->mark, n);
+				fenced_store(&me->after, n); break;
 			}
 		} while (get_cycles64() < end);
 		if (pat == 4)
@@ -125,19 +155,21 @@ static enum hrtimer_restart looking(struct hrtimer *t)
 	}
 	if (stuck && !reported) {
 		reported = true;
-		pr_emerg("tz_pat: STOPPED pat %u fence %u cpus %x after %u.%u s: CPUs %x\n", pat, fence, cpus, looks / 10, looks % 10, stuck);
+		pr_emerg("tz_pat: STOPPED pat %u fence %u mark %u stores %u cpus %x after %u.%u s: CPUs %x\n", pat, fence, mark, stores, cpus, looks / 10, looks % 10, stuck);
 		for_each_online_cpu(cpu) {
 			struct work *x = &w[cpu]; int k, same = 0;
 
 			if (!(cpus & BIT(cpu))) continue;
 			for (k = 0; k < 32; k++) same += READ_ONCE(x->burst[k]) == READ_ONCE(x->burst[0]);
-			pr_emerg("tz_pat: CPU %d start %u after %u burst first %u last %u (%d the same) lock %08x, still %u looks\n", cpu,
-				 READ_ONCE(x->start), READ_ONCE(x->after), READ_ONCE(x->burst[0]), READ_ONCE(x->burst[31]), same,
+			pr_emerg("tz_pat: CPU %d start %u mark %u after %u burst first %u last %u (%d the same) lock %08x, still %u looks\n", cpu,
+				 READ_ONCE(x->start), READ_ONCE(x->mark), READ_ONCE(x->after), READ_ONCE(x->burst[0]), READ_ONCE(x->burst[31]), same,
 				 *(u32 *)&x->own, x->still);
 		}
 		pr_emerg("tz_pat: shared burst first %x last %x, lock %08x\n", READ_ONCE(sh->burst[0]), READ_ONCE(sh->burst[31]), *(u32 *)&sh->all);
-		panic("tz_pat: a CPU stands");
+		pr_emerg("tz_pat: END of the report\n");
 	}
+	if (reported && !hold--)
+		panic("tz_pat: a CPU stands");
 	hrtimer_forward_now(t, ms_to_ktime(100));
 	return HRTIMER_RESTART;
 }
@@ -147,10 +179,14 @@ static int __init pat_init(void)
 {
 	int cpu, r = 0;
 
-	if (pat < 1 || pat > 4 || (cpus & BIT(watch)) || !cpu_online(watch))
+	if (pat < 1 || pat > 7 || (cpus & BIT(watch)) || !cpu_online(watch))
 		return -EINVAL;
 	w = kcalloc(nr_cpu_ids, sizeof(*w), GFP_KERNEL); sh = kzalloc(sizeof(*sh), GFP_KERNEL);
-	if (!w || !sh) { kfree(w); kfree(sh); return -ENOMEM; }
+	if (pat == 6) {
+		prio = ioremap(plic + 4 * source, 4);
+		if (prio) prio_value = readl(prio);
+	}
+	if (!w || !sh || (pat == 6 && !prio)) { kfree(w); kfree(sh); return -ENOMEM; }
 	if (((unsigned long)w | (unsigned long)sh) & (L1_CACHE_BYTES - 1))
 		pr_warn("tz_pat: not on the cache's lines: %px %px\n", w, sh);
 	for_each_online_cpu(cpu) {
@@ -160,6 +196,8 @@ static int __init pat_init(void)
 		if (IS_ERR(w[cpu].t)) { w[cpu].t = NULL; r = -ENOMEM; goto out; }
 		kthread_bind(w[cpu].t, cpu);
 	}
+	if (pat == 6) pr_info("tz_pat: %u writes of %u to the priority of source %u\n", dev, prio_value, source);
+	hold *= 10;	/* looks */
 	pr_info("tz_pat: pat %u fence %u cpus %x quiet %u noise %u, %u s\n", pat, fence, cpus, quiet, noise, secs);
 	hrtimer_setup(&look, looking, CLOCK_MONOTONIC, HRTIMER_MODE_REL_PINNED_HARD);
 	for_each_online_cpu(cpu) if (w[cpu].t) wake_up_process(w[cpu].t);
@@ -177,6 +215,7 @@ out:
 		kfree(w[cpu].mem);
 	}
 	if (!r) pr_info("tz_pat: pat %u fence %u DONE, no stop in %u s\n", pat, fence, secs);
+	if (prio) iounmap(prio);
 	kfree(w); kfree(sh);
 	return r;
 }

@@ -1,0 +1,27 @@
+23:19:54 pat=4 cpus=2 mark=1: NO ANSWER
+23:19:58 the card started again, 514 -> 515
+[   95.940512] tz_pat: pat 4 fence 0 cpus 2 quiet 4000 noise 4, 20 s
+[   96.241006] tz_pat: CPU 1 has not moved for 0.2 s, look 3
+[   97.040985] tz_pat: STOPPED pat 4 fence 0 mark 1 stores 1 cpus 2 after 1.1 s: CPUs 2
+[   97.041314] tz_pat: CPU 1 start 385 mark 385 after 384 burst first 385 last 385 (32 the same) lock 00000000, still 10 looks
+[   97.048998] tz_pat: shared burst first 0 last 0, lock 00000000
+[   97.054724] tz_pat: END of the report
+23:20:33 pat=4 cpus=6 mark=1: NO ANSWER
+23:20:37 the card started again, 515 -> 516
+[   27.477675] tz_pat: pat 4 fence 0 cpus 6 quiet 4000 noise 4, 20 s
+[   27.778124] tz_pat: CPU 1 has not moved for 0.2 s, look 3
+[   27.878128] tz_pat: CPU 2 has not moved for 0.2 s, look 4
+[   28.578127] tz_pat: STOPPED pat 4 fence 0 mark 1 stores 1 cpus 6 after 1.1 s: CPUs 2
+[   28.578458] tz_pat: CPU 1 start 134 mark 134 after 133 burst first 134 last 134 (32 the same) lock 00000000, still 10 looks
+[   28.586139] tz_pat: CPU 2 start 13213 mark 13213 after 13212 burst first 13213 last 13213 (32 the same) lock 00000000, still 9 looks
+[   28.598024] tz_pat: shared burst first 0 last 0, lock 00000000
+[   28.603835] tz_pat: END of the report
+23:21:11 pat=4 fence=3: NO ANSWER
+23:22:13 the card started again, 516 -> 517
+[   27.420690] tz_pat: pat 4 fence 3 cpus e quiet 4000 noise 4, 20 s
+23:22:37 pat=7 mark=1: no stop in 20 s; rounds 1846746 rounds 1823906 rounds 1831242 rounds 
+23:23:11 pat=4 stores=0 mark=1: STOPPED (corrected by hand: the script had taken pat 7's end for this run's), the card started again, 517 -> 518
+[   53.086639] tz_pat: STOPPED pat 4 fence 0 mark 1 stores 0 cpus e after 1.1 s: CPUs e
+[   53.086971] tz_pat: CPU 1 start 90 mark 90 after 89 burst first 0 last 0 (32 the same) lock 00000000, still 10 looks
+[   53.094044] tz_pat: CPU 2 start 5178 mark 5178 after 5177 burst first 0 last 0 (32 the same) lock 00000000, still 10 looks
+[   53.105061] tz_pat: CPU 3 start 4416 mark 4416 after 4415 burst first 0 last 0 (32 the same) lock 00000000, still 10 looks

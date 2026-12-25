@@ -1,0 +1,50 @@
+# The entries "start-000503 -> start-000503" and fence=2 below: the card did restart, but the console after them is an older one (first_pat_4): the script asked too soon. Done again in third.txt.
+23:01:08 pat=4 cpus=2: no answer
+23:02:50 card: start-000503 -> start-000503
+[  462.951797] tz_pat: CPU 2 has not moved for 0.2 s, look 3
+[  462.952065] tz_pat: CPU 3 has not moved for 0.2 s, look 3
+[  463.751578] tz_pat: STOPPED pat 4 fence 0 cpus e after 1.1 s: CPUs e
+[  463.751903] tz_pat: CPU 1 start 667 after 666 burst first 667 last 667 (32 the same) lock 00000000, still 10 looks
+[  463.757418] tz_pat: CPU 2 start 1070 after 1069 burst first 1070 last 1070 (32 the same) lock 00000000, still 10 looks
+[  463.768018] tz_pat: CPU 3 start 5748 after 5747 burst first 5748 last 5748 (32 the same) lock 00000000, still 10 looks
+[  463.778767] tz_pat: shared burst first 0 last 0, lock 00000000
+23:03:36 pat=4 cpus=6: no answer
+23:05:18 card: start-000503 -> start-000503
+[  462.951797] tz_pat: CPU 2 has not moved for 0.2 s, look 3
+[  462.952065] tz_pat: CPU 3 has not moved for 0.2 s, look 3
+[  463.751578] tz_pat: STOPPED pat 4 fence 0 cpus e after 1.1 s: CPUs e
+[  463.751903] tz_pat: CPU 1 start 667 after 666 burst first 667 last 667 (32 the same) lock 00000000, still 10 looks
+[  463.757418] tz_pat: CPU 2 start 1070 after 1069 burst first 1070 last 1070 (32 the same) lock 00000000, still 10 looks
+[  463.768018] tz_pat: CPU 3 start 5748 after 5747 burst first 5748 last 5748 (32 the same) lock 00000000, still 10 looks
+[  463.778767] tz_pat: shared burst first 0 last 0, lock 00000000
+23:05:52 pat=5: no stop in 20 s; rounds 2670362 rounds 2648041 rounds 2674567 rounds 
+23:06:14 pat=6: no stop in 20 s; rounds 2977306 rounds 2976206 rounds 2963403 rounds 
+23:06:49 pat=4 fence=3: no answer
+23:08:30 card: start-000503 -> start-000503
+[  462.951797] tz_pat: CPU 2 has not moved for 0.2 s, look 3
+[  462.952065] tz_pat: CPU 3 has not moved for 0.2 s, look 3
+[  463.751578] tz_pat: STOPPED pat 4 fence 0 cpus e after 1.1 s: CPUs e
+[  463.751903] tz_pat: CPU 1 start 667 after 666 burst first 667 last 667 (32 the same) lock 00000000, still 10 looks
+[  463.757418] tz_pat: CPU 2 start 1070 after 1069 burst first 1070 last 1070 (32 the same) lock 00000000, still 10 looks
+[  463.768018] tz_pat: CPU 3 start 5748 after 5747 burst first 5748 last 5748 (32 the same) lock 00000000, still 10 looks
+[  463.778767] tz_pat: shared burst first 0 last 0, lock 00000000
+23:09:17 pat=4 fence=1: no answer
+23:09:17 card: start-000503 -> start-000507
+[  140.319463] tz_pat: CPU 2 has not moved for 0.2 s, look 3
+[  140.319651] tz_pat: CPU 3 has not moved for 0.2 s, look 3
+[  141.119136] tz_pat: STOPPED pat 4 fence 1 mark 0 stores 1 cpus e after 1.1 s: CPUs e
+[  141.119384] tz_pat: CPU 1 start 270 mark 0 after 269 burst first 270 last 270 (32 the same) lock 00000000, still 10 looks
+[  141.126967] tz_pat: CPU 2 start 647 mark 0 after 646 burst first 647 last 647 (32 the same) lock 00000000, still 10 looks
+[  141.137903] tz_pat: CPU 3 start 6166 mark 0 after 6165 burst first 6166 last 6166 (32 the same) lock 00000000, still 10 looks
+[  141.149188] tz_pat: shared burst first 0 last 0, lock 00000000
+23:10:04 pat=4 fence=2: no answer
+23:11:45 card: start-000507 -> start-000507
+23:12:32 pat=4 mark=1: no answer
+23:12:33 card: start-000507 -> start-000509
+[  140.236104] tz_pat: CPU 1 has not moved for 0.2 s, look 3
+[  140.236444] tz_pat: CPU 3 has not moved for 0.2 s, look 3
+[  141.036123] tz_pat: STOPPED pat 4 fence 0 mark 1 stores 1 cpus e after 1.1 s: CPUs a
+[  141.036487] tz_pat: CPU 1 start 65 mark 65 after 64 burst first 65 last 65 (32 the same) lock 00000000, still 10 looks
+[  141.043709] tz_pat: CPU 2 start 137082 mark 137082 after 137082 burst first 137083 last 137083 (32 the same) lock 00000000, still 0 looks
+[  141.056030] tz_pat: CPU 3 start 1971 mark 1971 after 1970 burst first 1971 last 1971 (32 the same) lock 00000000, still 10 looks
+[  141.067572] tz_pat: shared burst first 0 last 0, lock 00000000

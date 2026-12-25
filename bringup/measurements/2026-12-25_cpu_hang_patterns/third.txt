@@ -1,0 +1,20 @@
+23:15:00 pat=6 mark=1: no stop in 20 s; rounds 2567591 rounds 2626465 rounds 2614989 rounds 
+23:15:34 pat=4 cpus=2 mark=1: NO ANSWER
+23:15:35 the card started again, 510 -> 511
+23:15:35 no console kept
+23:16:10 pat=4 cpus=6 mark=1: NO ANSWER
+23:16:10 the card started again, 511 -> 512
+23:16:10 no console kept
+23:16:45 pat=4 fence=3: NO ANSWER
+23:17:35 the card started again, 512 -> 513
+23:17:36 no console kept
+23:18:10 pat=4 fence=2 mark=1: NO ANSWER
+23:18:10 the card started again, 513 -> 514
+[   27.483507] tz_pat: CPU 2 has not moved for 0.2 s, look 3
+[   27.483742] tz_pat: CPU 3 has not moved for 0.2 s, look 3
+[   27.683508] tz_pat: CPU 1 has not moved for 0.2 s, look 5
+[   28.283509] tz_pat: STOPPED pat 4 fence 2 mark 1 stores 1 cpus e after 1.1 s: CPUs c
+[   28.283835] tz_pat: CPU 1 start 27376 mark 27376 after 27375 burst first 27376 last 27376 (32 the same) lock 00000000, still 8 looks
+[   28.292301] tz_pat: CPU 2 start 980 mark 980 after 979 burst first 980 last 980 (32 the same) lock 00000000, still 10 looks
+[   28.303407] tz_pat: CPU 3 start 381 mark 381 after 380 burst first 381 last 381 (32 the same) lock 00000000, still 10 looks
+[   28.314522] tz_pat: shared burst first 0 last 0, lock 00000000
