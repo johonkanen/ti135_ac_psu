@@ -1,0 +1,113 @@
+[    1.517809] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[    1.518244] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[    1.550747] net eth0: Promiscuous mode disabled.
+[    1.551438] net eth0: Promiscuous mode enabled.
+[    1.552937] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[    1.561746] net eth0: Promiscuous mode enabled.
+[    1.810204] net eth0: Promiscuous mode enabled.
+[    1.822617] random: crng init done
+[    1.929807] net eth0: Promiscuous mode enabled.
+[    2.461726] net eth0: Promiscuous mode enabled.
+[    6.448550] net eth0: Promiscuous mode enabled.
+[    6.449284] net eth0: Promiscuous mode enabled.
+[   29.300335] tz_pat_run 23458_1798237981
+[   29.323110] tz_pat: loading out-of-tree module taints kernel.
+[   29.327236] tz_pat: how 9 pause 100, hart 1's compare register 0000000000000000, the time 000000017f7c40f3
+[   29.327981] tz_pat: the running firmware changed in the memory, 143 words, the call at 200cd48 is now 6b90b0ef
+[   29.340585] tz_pat: pat 12 fence 0 cpus e quiet 4000 noise 4, 10 s
+[   39.398079] tz_pat: CPU 1 1196615 rounds
+[   39.398628] tz_pat: CPU 2 1197934 rounds
+[   39.399261] tz_pat: CPU 3 1207348 rounds
+[   39.399714] tz_pat: the firmware put back, the call is e89fa0ef
+[   39.406269] tz_pat: pat 12 how 9 fence 0 DONE, no stop in 10 s
+[   41.232390] tz_pat_run 25747_1798237993
+[   41.252808] tz_pat: how 10 pause 100, hart 1's compare register 0000000000000000, the time 000000020da6358b
+[   41.253538] tz_pat: the running firmware changed in the memory, 143 words, the call at 200cd48 is now 6b90b0ef
+[   41.264586] tz_pat: pat 12 fence 0 cpus e quiet 4000 noise 4, 10 s
+[   51.430908] tz_pat: CPU 1 1256481 rounds
+[   51.437694] tz_pat: CPU 2 1251428 rounds
+[   51.438249] tz_pat: CPU 3 1252852 rounds
+[   51.438631] tz_pat: the firmware put back, the call is e89fa0ef
+[   51.440613] tz_pat: pat 12 how 10 fence 0 DONE, no stop in 10 s
+[   53.293023] tz_pat_run 4243_1798238005
+[   53.314586] tz_pat: how 12 pause 100, hart 1's compare register 0000000000000000, the time 000000029d6fd5d0
+[   53.315340] tz_pat: the running firmware changed in the memory, 143 words, the call at 200cd48 is now 6b90b0ef
+[   53.327230] tz_pat: pat 12 fence 0 cpus e quiet 4000 noise 4, 10 s
+[   63.464013] tz_pat: CPU 1 1312178 rounds
+[   63.470567] tz_pat: CPU 2 1311826 rounds
+[   63.478599] tz_pat: CPU 3 1306800 rounds
+[   63.478971] tz_pat: the firmware put back, the call is e89fa0ef
+[   63.479298] tz_pat: pat 12 how 12 fence 0 DONE, no stop in 10 s
+[   65.346206] tz_pat_run 28198_1798238017
+[   65.369916] tz_pat: how 13 pause 100, hart 1's compare register 0000000000000000, the time 000000032d25c7a1
+[   65.370643] tz_pat: the running firmware changed in the memory, 143 words, the call at 200cd48 is now 6b90b0ef
+[   65.381881] tz_pat: pat 12 fence 0 cpus e quiet 4000 noise 4, 10 s
+[   76.537205] tz_pat: CPU 1 1425435 rounds
+[   76.543411] tz_pat: CPU 2 1420942 rounds
+[   76.551631] tz_pat: CPU 3 1428455 rounds
+[   76.552085] tz_pat: the firmware put back, the call is e89fa0ef
+[   76.552339] tz_pat: pat 12 how 13 fence 0 DONE, no stop in 10 s
+[   78.412311] tz_pat_run 1113_1798238030
+[   78.433226] tz_pat: how 1 pause 100, hart 1's compare register 0000000000000000, the time 00000003c8dfd69c
+[   78.433773] tz_pat: the running firmware changed in the memory, 143 words, the call at 200cd48 is now 6b90b0ef
+[   78.445608] tz_pat: pat 12 fence 0 cpus e quiet 4000 noise 4, 10 s
+[   88.818940] tz_pat: CPU 1 1272353 rounds
+[   88.820675] tz_pat: CPU 2 1265895 rounds
+[   88.821945] tz_pat: CPU 3 1272470 rounds
+[   88.822314] tz_pat: the firmware put back, the call is e89fa0ef
+[   88.826943] tz_pat: pat 12 how 1 fence 0 DONE, no stop in 10 s
+[   90.654750] tz_pat_run 9292_1798238042
+[   90.682256] tz_pat: how 2 pause 100, hart 1's compare register 0000000000000000, the time 000000045ae4e93a
+[   90.682982] tz_pat: the running firmware changed in the memory, 143 words, the call at 200cd48 is now 6b90b0ef
+[   90.695304] tz_pat: pat 12 fence 0 cpus e quiet 4000 noise 4, 10 s
+[  100.845300] tz_pat: CPU 1 1262464 rounds
+[  100.852017] tz_pat: CPU 2 1257379 rounds
+[  100.860179] tz_pat: CPU 3 1262970 rounds
+[  100.860561] tz_pat: the firmware put back, the call is e89fa0ef
+[  100.860886] tz_pat: pat 12 how 2 fence 0 DONE, no stop in 10 s
+[  102.698991] tz_pat_run 20436_1798238054
+[  102.724059] tz_pat: how 3 pause 100, hart 1's compare register 0000000000000000, the time 00000004ea71953e
+[  102.724622] tz_pat: the running firmware changed in the memory, 143 words, the call at 200cd48 is now 6b90b0ef
+[  102.736178] tz_pat: pat 12 fence 0 cpus e quiet 4000 noise 4, 10 s
+[  112.873371] tz_pat: CPU 1 1250815 rounds
+[  112.873931] tz_pat: CPU 2 1257920 rounds
+[  112.884118] tz_pat: CPU 3 1258341 rounds
+[  112.884497] tz_pat: the firmware put back, the call is e89fa0ef
+[  112.884741] tz_pat: pat 12 how 3 fence 0 DONE, no stop in 10 s
+[  114.713955] tz_pat_run 19319_1798238066
+[  114.735025] tz_pat: how 0 pause 100, hart 1's compare register 0000000000000000, the time 0000000579a023b2
+[  114.738278] tz_pat: pat 11 fence 0 cpus e quiet 4000 noise 4, 10 s
+[  115.040552] tz_pat: CPU 1 has not moved for 0.2 s, look 3
+[  115.040790] tz_pat: CPU 2 has not moved for 0.2 s, look 3
+[  115.041055] tz_pat: CPU 3 has not moved for 0.2 s, look 3
+[  115.840525] tz_pat: STOPPED pat 11 how 0 fence 0 mark 1 stores 1 cpus e after 1.1 s: CPUs e
+[  115.840862] tz_pat: CPU 1 start 2 mark 2 after 1 burst first 2 last 2 (32 the same) lock 00000000, still 10 looks
+[  115.848280] tz_pat: CPU 2 start 137 mark 137 after 136 burst first 137 last 137 (32 the same) lock 00000000, still 10 looks
+[  115.859389] tz_pat: CPU 3 start 23 mark 23 after 22 burst first 23 last 23 (32 the same) lock 00000000, still 10 looks
+[  115.870061] tz_pat: shared burst first 0 last 0, lock 00000000
+[  115.875794] tz_pat: END of the report
+[  118.840499] Kernel panic - not syncing: tz_pat: a CPU stands
+[  118.840746] CPU: 0 UID: 0 PID: 0 Comm: swapper/0 Tainted: G           O        7.3.8 #1 PREEMPTLAZY 
+[  118.844425] Tainted: [O]=OOT_MODULE
+[  118.847805] Hardware name: Tz100 AC PSU card (DT)
+[  118.852571] Call Trace:
+[  118.854922] [<c001150c>] dump_backtrace+0x1a/0x22
+[  118.859612] [<c00012e8>] show_stack+0x2a/0x34
+[  118.864032] [<c000b888>] dump_stack_lvl+0x4a/0x68
+[  118.868642] [<c000b8b8>] dump_stack+0x12/0x1a
+[  118.872983] [<c0001738>] vpanic+0xfa/0x29a
+[  118.877137] [<c0001908>] abort+0x0/0xa
+[  118.880799] [<a006260a>] looking+0x1e6/0x32c [tz_pat]
+[  118.885838] [<c00a565e>] __hrtimer_run_queues+0xf0/0x1b6
+[  118.891204] [<c00a5f06>] hrtimer_interrupt+0xfa/0x1fc
+[  118.896156] [<c049f56e>] riscv_timer_interrupt+0x32/0x3c
+[  118.901527] [<c0083710>] handle_percpu_devid_irq+0xa2/0x134
+[  118.907008] [<c007e30c>] handle_irq_desc+0x26/0x3a
+[  118.911858] [<c007e386>] generic_handle_domain_irq+0x10/0x18
+[  118.917427] [<c038f652>] riscv_intc_irq+0x26/0x60
+[  118.922186] [<c06430ea>] handle_riscv_irq+0x4a/0x72
+[  118.926973] [<c064ec36>] call_on_irq_stack+0x32/0x40
+[  118.932002] SMP: stopping secondary CPUs
+[  120.035867] SMP: failed to stop secondary CPUs 0-3
+
+ECC: No errors detected

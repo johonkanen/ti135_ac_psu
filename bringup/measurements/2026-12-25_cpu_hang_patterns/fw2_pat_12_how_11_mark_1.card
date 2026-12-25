@@ -1,0 +1,79 @@
+[    1.668155] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[    1.668738] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[    1.700376] net eth0: Promiscuous mode disabled.
+[    1.700952] net eth0: Promiscuous mode enabled.
+[    1.702628] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[    1.704435] net eth0: Promiscuous mode enabled.
+[    1.951046] net eth0: Promiscuous mode enabled.
+[    1.973524] random: crng init done
+[    2.094777] net eth0: Promiscuous mode enabled.
+[    2.540322] net eth0: Promiscuous mode enabled.
+[    6.603853] net eth0: Promiscuous mode enabled.
+[    6.604192] net eth0: Promiscuous mode enabled.
+[   33.946561] tz_pat_run 15368_1798237860
+[   33.964450] tz_pat: loading out-of-tree module taints kernel.
+[   33.967329] tz_pat: how 6 pause 100, hart 1's compare register 0000000000000000, the time 00000001b6bc49d6
+[   33.969305] tz_pat: the running firmware changed in the memory, 143 words, the call at 200cd48 is now 6b90b0ef
+[   33.981879] tz_pat: pat 12 fence 0 cpus e quiet 4000 noise 4, 10 s
+[   44.010238] tz_pat: CPU 1 1213849 rounds
+[   44.019804] tz_pat: CPU 2 1215830 rounds
+[   44.020506] tz_pat: CPU 3 1207301 rounds
+[   44.020957] tz_pat: the firmware put back, the call is e89fa0ef
+[   44.022988] tz_pat: pat 12 how 6 fence 0 DONE, no stop in 10 s
+[   45.861074] tz_pat_run 7764_1798237872
+[   45.885626] tz_pat: how 5 pause 100, hart 1's compare register 0000000000000000, the time 0000000244d00b7e
+[   45.886425] tz_pat: the running firmware changed in the memory, 143 words, the call at 200cd48 is now 6b90b0ef
+[   45.898601] tz_pat: pat 12 fence 0 cpus e quiet 4000 noise 4, 10 s
+[   56.411222] tz_pat: CPU 1 1376436 rounds
+[   56.412155] tz_pat: CPU 2 1376550 rounds
+[   56.412693] tz_pat: CPU 3 1378251 rounds
+[   56.413064] tz_pat: the firmware put back, the call is e89fa0ef
+[   56.418334] tz_pat: pat 12 how 5 fence 0 DONE, no stop in 10 s
+[   58.263093] tz_pat_run 24798_1798237885
+[   58.283220] tz_pat: how 11 pause 100, hart 1's compare register 0000000000000000, the time 00000002d89a7f78
+[   58.284010] tz_pat: the running firmware changed in the memory, 143 words, the call at 200cd48 is now 6b90b0ef
+[   58.296487] tz_pat: pat 12 fence 0 cpus e quiet 4000 noise 4, 10 s
+[   81.668211] rcu: INFO: rcu_sched detected stalls on CPUs/tasks:
+[   81.668542] rcu: 	0-...0: (1 GPs behind) idle=3174/1/0x40000004 softirq=1080/1081 fqs=49
+[   81.671288] rcu: 	(detected by 3, t=5271 jiffies, g=1701, q=12 ncpus=4)
+[   81.677958] Sending NMI from CPU 3 to CPUs 0:
+[   91.679271] After 10 seconds, these CPUS still haven't responded to the NMI: 0
+[   91.679313] rcu: rcu_sched kthread timer wakeup didn't happen for 2475 jiffies! g1701 f0x0 RCU_GP_WAIT_FQS(5) ->state=I
+[   91.690762] rcu: 	Possible timer handling issue on cpu=3 timer-softirq=791
+[   91.697549] rcu: rcu_sched kthread starved for 2476 jiffies! g1701 f0x0 RCU_GP_WAIT_FQS(5) ->state=I ->cpu=3
+[   91.707429] rcu: 	Unless rcu_sched kthread gets sufficient CPU time, OOM is now expected behavior.
+[   91.716370] rcu: RCU grace-period kthread stack dump:
+[   91.721408] task:rcu_sched       state:I stack:0     pid:15    tgid:15    ppid:2      task_flags:0x208040 flags:0x00000000
+[   91.732428] Call Trace:
+[   91.734779] [<c0646d62>] __schedule+0x342/0xcd4
+[   91.739298] [<c0647716>] schedule+0x22/0xb0
+[   91.743540] [<c064cd70>] schedule_timeout+0x78/0xee
+[   91.748324] [<c00916fc>] rcu_gp_fqs_loop+0xbe/0x304
+[   91.753187] [<c0093fce>] rcu_gp_kthread+0xc6/0xe0
+[   91.757950] [<c003e166>] kthread+0xca/0xe8
+[   91.761953] [<c000dd04>] ret_from_fork_kernel+0x18/0x114
+[   91.767331] [<c064ebee>] ret_from_exception_end+0x16/0x18
+[   91.772632] rcu: Stack dump where RCU GP kthread last ran:
+[   91.778185] CPU: 3 UID: 0 PID: 326 Comm: tz_pat/3 Tainted: G           O        7.3.8 #1 PREEMPTLAZY 
+[   91.787302] Tainted: [O]=OOT_MODULE
+[   91.790844] Hardware name: Tz100 AC PSU card (DT)
+[   91.795452] epc : run+0x25c/0x127e [tz_pat]
+[   91.799628]  ra : kthread+0xca/0xe8
+[   91.803173] epc : a0061402 ra : c003e166 sp : c2a9fea0
+[   91.808213]  gp : c08cf728 tp : c0f6a940 t0 : 000f4240
+[   91.813412]  t1 : ef5f6d43 t2 : 00000018 s0 : c2a9ff00
+[   91.818456]  s1 : ffd8f03f a0 : ef5f7578 a1 : 00000003
+[   91.823654]  a2 : ef5f7584 a3 : a0071018 a4 : 00000002
+[   91.828695]  a5 : a00643fe a6 : 00000000 a7 : 54494d45
+[   91.833815]  s2 : 002eeb8d s3 : c0c47840 s4 : 00003fff
+[   91.838938]  s5 : 00000020 s6 : 00000003 s7 : 00000003
+[   91.844060]  s8 : 00000003 s9 : a00640b0 s10: a0064078
+[   91.849260]  s11: a00640a0 t3 : 00000000 t4 : 00000002
+[   91.854302]  t5 : 00000000 t6 : 0000000c ssp : 00000000
+[   91.859586] status: 00000120 badaddr: 00000073 cause: 80000005
+[   91.865332] [<a0061402>] run+0x25c/0x127e [tz_pat]
+[   91.870193] [<c003e166>] kthread+0xca/0xe8
+[   91.874192] [<c000dd04>] ret_from_fork_kernel+0x18/0x114
+[   91.879559] [<c064ebee>] ret_from_exception_end+0x16/0x18
+
+ECC: No errors detected

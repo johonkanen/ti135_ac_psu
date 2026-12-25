@@ -1,0 +1,44 @@
+00:31:12 pat=12 how=6 mark=1: no stop in 10 s; rounds 1213849 rounds 1215830 rounds 1207301 rounds 
+00:31:25 pat=12 how=5 mark=1: no stop in 10 s; rounds 1376436 rounds 1376550 rounds 1378251 rounds 
+00:31:49 pat=12 how=11 mark=1: NO ANSWER
+00:33:01 the card started again, 524 -> 525
+[   44.019804] tz_pat: CPU 2 1215830 rounds
+[   44.020506] tz_pat: CPU 3 1207301 rounds
+[   44.022988] tz_pat: pat 12 how 6 fence 0 DONE, no stop in 10 s
+[   45.898601] tz_pat: pat 12 fence 0 cpus e quiet 4000 noise 4, 10 s
+[   56.411222] tz_pat: CPU 1 1376436 rounds
+[   56.412155] tz_pat: CPU 2 1376550 rounds
+[   56.412693] tz_pat: CPU 3 1378251 rounds
+[   56.418334] tz_pat: pat 12 how 5 fence 0 DONE, no stop in 10 s
+[   58.296487] tz_pat: pat 12 fence 0 cpus e quiet 4000 noise 4, 10 s
+  (by hand: the lines above are from the two runs before. In this one CPUs 1 to 3, with the pattern, went on; CPU 0, which only
+  watches and runs Linux, stood, so no report came; CPU 3 said so after 23 s (rcu), the watchdog restarted the card.)
+00:33:13 pat=12 how=9 mark=1: no stop in 10 s; rounds 1196615 rounds 1197934 rounds 1207348 rounds 
+00:33:25 pat=12 how=10 mark=1: no stop in 10 s; rounds 1256481 rounds 1251428 rounds 1252852 rounds 
+00:33:37 pat=12 how=12 mark=1: no stop in 10 s; rounds 1312178 rounds 1311826 rounds 1306800 rounds 
+00:33:50 pat=12 how=13 mark=1: no stop in 10 s; rounds 1425435 rounds 1420942 rounds 1428455 rounds 
+00:34:02 pat=12 how=1 mark=1: no stop in 10 s; rounds 1272353 rounds 1265895 rounds 1272470 rounds 
+00:34:14 pat=12 how=2 mark=1: no stop in 10 s; rounds 1262464 rounds 1257379 rounds 1262970 rounds 
+00:34:26 pat=12 how=3 mark=1: no stop in 10 s; rounds 1250815 rounds 1257920 rounds 1258341 rounds 
+00:34:51 pat=11 how=0 mark=1: NO ANSWER
+00:35:05 the card started again, 525 -> 526
+[  115.040552] tz_pat: CPU 1 has not moved for 0.2 s, look 3
+[  115.040790] tz_pat: CPU 2 has not moved for 0.2 s, look 3
+[  115.041055] tz_pat: CPU 3 has not moved for 0.2 s, look 3
+[  115.840525] tz_pat: STOPPED pat 11 how 0 fence 0 mark 1 stores 1 cpus e after 1.1 s: CPUs e
+[  115.840862] tz_pat: CPU 1 start 2 mark 2 after 1 burst first 2 last 2 (32 the same) lock 00000000, still 10 looks
+[  115.848280] tz_pat: CPU 2 start 137 mark 137 after 136 burst first 137 last 137 (32 the same) lock 00000000, still 10 looks
+[  115.859389] tz_pat: CPU 3 start 23 mark 23 after 22 burst first 23 last 23 (32 the same) lock 00000000, still 10 looks
+[  115.870061] tz_pat: shared burst first 0 last 0, lock 00000000
+[  115.875794] tz_pat: END of the report
+00:35:30 pat=11 how=3 mark=1: NO ANSWER
+00:35:44 the card started again, 526 -> 527
+[   28.062194] tz_pat: CPU 1 has not moved for 0.2 s, look 3
+[   28.062435] tz_pat: CPU 2 has not moved for 0.2 s, look 3
+[   28.062703] tz_pat: CPU 3 has not moved for 0.2 s, look 3
+[   28.862194] tz_pat: STOPPED pat 11 how 3 fence 0 mark 1 stores 1 cpus e after 1.1 s: CPUs e
+[   28.862528] tz_pat: CPU 1 start 2 mark 2 after 1 burst first 2 last 2 (32 the same) lock 00000000, still 10 looks
+[   28.869949] tz_pat: CPU 2 start 78 mark 78 after 77 burst first 78 last 78 (32 the same) lock 00000000, still 10 looks
+[   28.880619] tz_pat: CPU 3 start 31 mark 31 after 30 burst first 31 last 31 (32 the same) lock 00000000, still 10 looks
+[   28.891288] tz_pat: shared burst first 0 last 0, lock 00000000
+[   28.897029] tz_pat: END of the report

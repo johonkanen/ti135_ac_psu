@@ -20,6 +20,16 @@
  *          5  high, low    What Linux had set there is put back the same way at the end of each ms.
  *   pat 9  as 4, but an ecall that clears another interrupt in mip and writes no device (the old clear_ipi)
  *   pat 10 the stores of pat 8 (how), then the ecall of pat 9
+ *   pat 11 the loads and stores of the firmware's call done from here, the trap's 32 registers and the functions' frames in
+ *          a buffer, the three stores to the timer among them. how 0 only these  1 and `csrc sip`  2 `csrs sie`  3 both
+ *   pat 12 the ecall that sets the timer, with the RUNNING firmware changed in the memory for the run (no flash; put back at
+ *          the end, and gone with a restart): the one call of sbi_timer_event_start goes to code in the free space after
+ *          the firmware's .text, and that does something else only for an ecall from here (a mark in a2), not for Linux' own.
+ *          Only the card's OpenSBI 1.7 (Buildroot's and Yocto's have the same .text there); any other word: refused.
+ *          how 0  the firmware's own function    1  it between two fence iorw,iorw    2  a fence before it    3  one after it
+ *          4  nothing    5  csrc mip (STIP), csrs mie (MTIE)    6  csrc mip    7  csrs mie    8  the three stores
+ *          9  stores, csrc mip    10  stores, csrs mie    11  stores, csrc mip, csrs mie (as the firmware, without its frames)
+ *          12  csrc mip, csrs mie, stores    13  stores, fence iorw,iorw, csrc mip, csrs mie
  *   before, gap   turns of an empty loop right before and right after the ecall (pat 4)
  *   fence 0  fence w,w    1  fence rw,rw    2  fence rw,w    3  none
  *   mark 1   a store between the ecall or device writes and the fence, to see whether the CPU came back from them
@@ -34,6 +44,7 @@
 #include <linux/timex.h>
 #include <linux/io.h>
 #include <linux/uaccess.h>
+#include <asm/cacheflush.h>
 
 static uint pat = 1, secs = 60, cpus = 0xe, watch, fence, quiet = 4000, noise = 4, fake, mark, stores = 1, dev = 3, hold = 3, how, pause = 100, before, gap, clint = 0xf8b00000, plic = 0xf8c00000, source = 31;
 module_param(pat, uint, 0444); module_param(secs, uint, 0444); module_param(mark, uint, 0444); module_param(stores, uint, 0444);
@@ -50,6 +61,7 @@ struct work {
 	u32 mark ____cacheline_aligned;		/* the round, stored before the fence (mark=1) */
 	u32 after ____cacheline_aligned;	/* the round, stored after the fence */
 	arch_spinlock_t own ____cacheline_aligned;
+	u32 frame[64] ____cacheline_aligned;	/* pat 11 */
 	u32 seen, still; struct task_struct *t; u32 *mem;
 } ____cacheline_aligned;
 static struct work *w;
@@ -76,6 +88,67 @@ static __always_inline void ipi_self(int hart)
 	register unsigned long a0 asm("a0") = 1ul << hart, a1 asm("a1") = 0, a6 asm("a6") = 0, a7 asm("a7") = 0x735049;
 
 	asm volatile("ecall" : "+r"(a0), "+r"(a1) : "r"(a6), "r"(a7) : "memory");
+}
+/* pat 12: the ecall with the mark and the variant in a2 */
+#define MARK 0x545a0000
+static __always_inline void set_timer_how(u64 at)
+{
+	register unsigned long a0 asm("a0") = (u32)at, a1 asm("a1") = at >> 32, a2 asm("a2") = MARK | how, a6 asm("a6") = 0, a7 asm("a7") = 0x54494D45;
+
+	asm volatile("ecall" : "+r"(a0), "+r"(a1) : "r"(a2), "r"(a6), "r"(a7) : "memory");
+}
+static __always_inline void timer_put(u32 __iomem *c, u64 at)
+{
+	asm volatile("sw %1, 0(%0)\nsw %2, 4(%0)\nsw %3, 0(%0)" : : "r"(c), "r"(-1), "r"((u32)(at >> 32)), "r"((u32)at) : "memory");
+}
+/* what stands in the firmware's free space for pat 12: a0, a1 the time, a2 the trap's registers, called from
+ * sbi_ecall_time_handler in place of sbi_timer_event_start; M mode, its interrupts off */
+#define FW 0x02000000
+#define FW_START 0x7bd0		/* sbi_timer_event_start */
+#define FW_CALL 0xcd48		/* the jal to it in sbi_ecall_time_handler */
+#define FW_FREE 0x18c00		/* to 0x19000, zeros */
+extern const u32 tz_cave[], tz_cave_end[];
+asm(".pushsection .rodata\n.balign 4\n.option push\n.option norvc\n.option norelax\n"
+    ".macro tzv n\nli t2, \\n\nbne t0, t2, 9f\n.endm\n"
+    ".macro tz_stores\ncsrr t3, mhartid\nslli t3, t3, 3\nli t4, 0xf8b04000\nadd t3, t3, t4\nli t5, -1\nsw t5, 0(t3)\nsw a1, 4(t3)\nsw a0, 0(t3)\n.endm\n"
+    ".macro tz_mip\nli a5, 32\ncsrc mip, a5\n.endm\n.macro tz_mie\nli a5, 128\ncsrs mie, a5\n.endm\n"
+    ".macro tz_call\naddi sp, sp, -16\nsw ra, 12(sp)\nli t1, 0x02007bd0\njalr ra, 0(t1)\nlw ra, 12(sp)\naddi sp, sp, 16\n.endm\n"
+    "tz_cave:\nlw t0, 48(a2)\nsrli t1, t0, 16\nli t2, 0x545a\nbeq t1, t2, 8f\n"
+    "7: li t1, 0x02007bd0\njr t1\n"
+    "8: andi t0, t0, 0xff\nbeqz t0, 7b\n"
+    "tzv 1\nfence iorw, iorw\ntz_call\nfence iorw, iorw\nret\n9:\n"
+    "tzv 2\nfence iorw, iorw\nli t1, 0x02007bd0\njr t1\n9:\n"
+    "tzv 3\ntz_call\nfence iorw, iorw\nret\n9:\n"
+    "tzv 4\nret\n9:\n"
+    "tzv 5\ntz_mip\ntz_mie\nret\n9:\n"
+    "tzv 6\ntz_mip\nret\n9:\n"
+    "tzv 7\ntz_mie\nret\n9:\n"
+    "tzv 8\ntz_stores\nret\n9:\n"
+    "tzv 9\ntz_stores\ntz_mip\nret\n9:\n"
+    "tzv 10\ntz_stores\ntz_mie\nret\n9:\n"
+    "tzv 11\ntz_stores\ntz_mip\ntz_mie\nret\n9:\n"
+    "tzv 12\ntz_mip\ntz_mie\ntz_stores\nret\n9:\n"
+    "tzv 13\ntz_stores\nfence iorw, iorw\ntz_mip\ntz_mie\nret\n9:\n"
+    "j 7b\n"
+    "tz_cave_end:\n.option pop\n.popsection\n");
+
+/* pat 11: the way of the firmware's call as its code has it (OpenSBI 1.7, _trap_handler to mtimer_time_wr32 and back) */
+static __always_inline void as_firmware(u32 *f, u32 __iomem *c, u64 at)
+{
+	u32 x = at;
+
+#define ST(a, n) ".set i, " #a "\n.rept " #n "\nsw %0, 4*i(%1)\n.set i, i + 1\n.endr\n"
+#define LD(a, n) ".set i, " #a "\n.rept " #n "\nlw %0, 4*i(%1)\n.set i, i + 1\n.endr\n"
+#define DOWN ST(0, 40) LD(35, 1) ST(40, 5) LD(16, 2) ST(45, 5) LD(10, 2) ST(50, 6) LD(54, 2) ST(56, 2) LD(5, 1) ST(58, 2) \
+	"sw %3, 0(%2)\nsw %4, 4(%2)\nsw %5, 0(%2)\n" LD(58, 2) LD(56, 2)
+#define UP LD(50, 4) LD(48, 2) LD(45, 3) LD(41, 2) LD(36, 4) LD(0, 34)
+#define WAY(csr) asm volatile(DOWN csr UP : "+r"(x) : "r"(f), "r"(c), "r"(-1), "r"((u32)(at >> 32)), "r"((u32)at), "r"(32) : "memory")
+	switch (how) {
+	case 0: WAY(""); break;
+	case 1: WAY("csrci sip, 2\n"); break;
+	case 2: WAY("csrs sie, %6\n"); break;
+	case 3: WAY("csrci sip, 2\ncsrs sie, %6\n"); break;
+	}
 }
 static __always_inline void timer_direct(u32 __iomem *c, u64 at)
 {
@@ -130,7 +203,13 @@ static int run(void *arg)
 		unsigned long flags; u64 end, linux_at = 0; u32 __iomem *c = timers + 2 * hart;
 
 		local_irq_save(flags);
-		if (pat == 8 || pat == 10)
+		if (pat == 12) {
+			/* far away for this ms. Had it come already, the firmware has its interrupt off (mie) and Linux has one waiting
+			 * that `csrc mip` would lose: let Linux take it first. */
+			timer_put(c, get_cycles64() + 400000);
+			if (csr_read(CSR_IP) & IE_TIE) { local_irq_restore(flags); cond_resched(); continue; }
+		}
+		if (pat == 8 || pat == 10 || pat == 11)
 			linux_at = (u64)readl_relaxed(c + 1) << 32 | readl_relaxed(c);
 		end = get_cycles64() + 200000;	/* 1 ms */
 		do {
@@ -160,7 +239,7 @@ static int run(void *arg)
 				arch_spin_lock(l);
 				burst(r & 0x20000 ? sh->burst : me->burst, n << 2 | cpu); fenced_store(&me->after, n);
 				arch_spin_unlock(l); break;
-			case 4: case 5: case 6: case 7: case 8: case 9: case 10:
+			case 4: case 5: case 6: case 7: case 8: case 9: case 10: case 11: case 12:
 				if (stores) burst(me->burst, n);
 				if (pat == 4) { turns(before); set_timer(get_cycles64() + 400000); turns(gap); }
 				else if (pat == 5) ask_version();
@@ -168,6 +247,8 @@ static int run(void *arg)
 				else if (pat == 8) timer_direct(c, get_cycles64() + 400000);
 				else if (pat == 9) clear_ipi();
 				else if (pat == 10) { timer_direct(c, get_cycles64() + 400000); clear_ipi(); }
+				else if (pat == 11) as_firmware(me->frame, c, get_cycles64() + 400000);
+				else if (pat == 12) set_timer_how(get_cycles64() + 400000);
 				else for (k = 0; k < dev; k++) writel_relaxed(prio_value, prio);
 				if (mark) WRITE_ONCE(me->mark, n);
 				fenced_store(&me->after, n); break;
@@ -177,7 +258,13 @@ static int run(void *arg)
 			set_timer(get_cycles64());	/* an interrupt at once, in which Linux sets its own next time again */
 		if (pat == 8 || pat == 10)
 			timer_direct(c, linux_at);
-		if (pat >= 9)
+		if (pat == 11)
+			timer_put(c, linux_at);
+		if (pat == 12 && (how == 6 || how == 9))
+			set_timer(get_cycles64());	/* these clear Linux' interrupt and leave the firmware's off: a tick lost for good otherwise */
+		else if (pat == 12)
+			timer_put(c, get_cycles64());
+		if (pat >= 9 && pat <= 11)
 			ipi_self(hart);
 		local_irq_restore(flags);
 		cond_resched();
@@ -231,6 +318,44 @@ closed:
 	pagefault_enable();
 	return false;
 }
+/* the running firmware changed for pat 12 */
+static u32 *fw; static bool changed;
+static int change(void)
+{
+	static const u32 known[][2] = { { FW_CALL, 0xe89fa0ef }, { FW_CALL - 8, 0x02862503 }, { FW_CALL - 4, 0x02c62583 }, { FW_START, 0xff010113 },
+		{ 0x7c4c, 0x000780e7 }, { 0x7c54, 0x3447b073 }, { 0x7c5c, 0x3047a073 }, { 0x16e28, 0x00a6a023 }, { 0x16e30, 0x00c7a023 }, { 0x16e34, 0x00b6a023 } };
+	u32 x, k, n = tz_cave_end - tz_cave, o = FW_FREE - FW_CALL;
+
+	if (clint != 0xf8b00000 || n > 256) return -EINVAL;
+	fw = memremap(FW, 0x19000, MEMREMAP_WB);
+	if (!fw) return -ENOMEM;
+	for (k = 0; k < ARRAY_SIZE(known); k++)
+		if (copy_from_kernel_nofault(&x, fw + known[k][0] / 4, 4) || x != known[k][1]) {
+			pr_info("tz_pat: not the firmware this knows, or closed to Linux (at %x)\n", FW + known[k][0]);
+			return -EACCES;
+		}
+	for (k = 0; k < 256; k++)
+		if (fw[FW_FREE / 4 + k]) { pr_info("tz_pat: the firmware's free space is not free\n"); return -EBUSY; }
+	if (!may_write(fw + FW_FREE / 4, tz_cave[0])) { pr_info("tz_pat: the firmware cannot be written\n"); return -EACCES; }
+	for (k = 0; k < n; k++) WRITE_ONCE(fw[FW_FREE / 4 + k], tz_cave[k]);
+	mb(); flush_icache_all();
+	WRITE_ONCE(fw[FW_CALL / 4], (o >> 20 & 1) << 31 | (o >> 1 & 0x3ff) << 21 | (o >> 11 & 1) << 20 | (o >> 12 & 0xff) << 12 | 0xef);
+	changed = true;
+	mb(); flush_icache_all();
+	pr_info("tz_pat: the running firmware changed in the memory, %u words, the call at %x is now %08x\n", n, FW + FW_CALL, fw[FW_CALL / 4]);
+	return 0;
+}
+static void put_back(void)
+{
+	if (changed) {
+		WRITE_ONCE(fw[FW_CALL / 4], 0xe89fa0ef);
+		mb(); flush_icache_all();	/* done when each CPU has been out of the firmware */
+		memset(fw + FW_FREE / 4, 0, 1024);
+		mb(); flush_icache_all();
+		pr_info("tz_pat: the firmware put back, the call is %08x\n", fw[FW_CALL / 4]);
+	}
+	if (fw) memunmap(fw);
+}
 /* does a store from here reach the timer? Its interrupt far away by the firmware, then at once by a store of our own: comes it? */
 static void reaches(void *u)
 {
@@ -252,14 +377,14 @@ static int __init pat_init(void)
 {
 	int cpu, r = 0;
 
-	if (pat < 1 || pat > 10 || how > 5 || !pause || (cpus & BIT(watch)) || !cpu_online(watch))
+	if (pat < 1 || pat > 12 || how > (pat == 12 ? 13 : pat == 11 ? 3 : 5) || !pause || (cpus & BIT(watch)) || !cpu_online(watch))
 		return -EINVAL;
 	w = kcalloc(nr_cpu_ids, sizeof(*w), GFP_KERNEL); sh = kzalloc(sizeof(*sh), GFP_KERNEL);
 	if (pat == 6) {
 		prio = ioremap(plic + 4 * source, 4);
 		if (prio) prio_value = readl(prio);
 	}
-	if (pat == 8 || pat == 10) {
+	if (pat == 8 || pat >= 10) {
 		u32 lo, hi; int hart = cpuid_to_hartid_map(__ffs(cpus));
 
 		/* allowed? The high word read, and the same written again */
@@ -276,6 +401,7 @@ static int __init pat_init(void)
 	}
 	if (pat == 8 || pat == 10)
 		smp_call_function_single(watch, reaches, NULL, 1);
+	if (pat == 12 && (r = change())) { put_back(); iounmap(timers); kfree(w); kfree(sh); return r; }
 	if (!w || !sh || (pat == 6 && !prio)) { kfree(w); kfree(sh); return -ENOMEM; }
 	if (((unsigned long)w | (unsigned long)sh) & (L1_CACHE_BYTES - 1))
 		pr_warn("tz_pat: not on the cache's lines: %px %px\n", w, sh);
@@ -305,6 +431,7 @@ out:
 		}
 		kfree(w[cpu].mem);
 	}
+	put_back();
 	if (!r) pr_info("tz_pat: pat %u how %u fence %u DONE, no stop in %u s\n", pat, how, fence, secs);
 	if (prio) iounmap(prio);
 	if (timers) iounmap(timers);

@@ -365,11 +365,25 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    empty loop of 4000 turns between the call and the next store and fence the CPUs stood all the same, after 31 to 2178
    rounds, and one CPU alone after 53; with the loop before the call after 3526 and 13244. The old clear_ipi call, which
    clears another interrupt in mip, alone and after the direct stores: no stop, 2.4 million rounds a CPU.
-   Left, all in OpenSBI's sbi_timer_event_start and only there together: the three stores to the CLINT among its stores to
-   the stack and the loads back, `csrc mip` for the supervisor's timer interrupt, `csrs mie` for the machine's.
-   To try next: the call's stores and loads one by one from the module; the running firmware changed in the memory only
-   (no flash written, gone at the next start), a fence before or after the stores, to find a cure. Then the same without
-   Linux, and the report to Efinix.
+   **Plain loads and stores are enough, without the firmware** (2026-12-26, pat 11, fw2.txt): the loads and stores of the
+   firmware's call done from the module (the trap's registers and the functions' frames stored to a buffer in the cached
+   memory, the three stores to the CLINT, the loads back) stop all three CPUs after 2 to 137 rounds, sooner than anything
+   else. No ecall, no csr, no M mode. The stores to the CLINT without the frames around them do not (pat 8).
+   **The running firmware changed in the memory** (pat 12, fw.txt, fw2.txt; for the module's own calls only, no flash
+   written; 10 s each, 1.2 to 1.4 million rounds a CPU where nothing stopped):
+
+   | In place of sbi_timer_event_start | |
+   |---|---|
+   | nothing; the three stores; csrc mip; csrs mie; both csr | no stop |
+   | stores and csrc mip; stores and csrs mie; both csr, then the stores; the stores, a fence, both csr | no stop |
+   | the stores, then both csr | CPUs 1 to 3 went on, but CPU 0, without the pattern, stood after some seconds: not explained, maybe the ordinary hang |
+   | the function itself | **stopped after 81 to 5224 rounds** |
+   | the function with `fence iorw,iorw` before it, after it, or both | **no stop** |
+
+   So a fence at the firmware's set_timer may be a cure. Not known: whether it holds in Linux' own calls (these were
+   left as they were), for longer than 10 s, and why one before the call is enough when a pause after it does nothing.
+   To try next: the fence for Linux' calls too, in the memory only, with the load that hangs in 46 to 200 s; pat 11 cut
+   down to the fewest loads and stores, then without Linux, and the report to Efinix.
    The logs yocto_second_restart.card (a hang on an idle card, the old psud) and yocto_third_restart.card (a restart with
    no report in it, not explained) are from the same evening (2026-12-23).
    **psud's memory after psud** (found 2026-12-23, corrected 2026-12-24): the FPGA wrote the scope's ring and the

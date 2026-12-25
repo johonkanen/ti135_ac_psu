@@ -1,0 +1,17 @@
+00:24:09 pat=12 how=4 mark=1: no stop in 10 s; rounds 1247598 rounds 1255959 rounds 1249767 rounds 
+00:24:33 pat=12 how=0 mark=1: NO ANSWER
+00:24:47 the card started again, 522 -> 523
+[  319.367952] tz_pat: CPU 1 has not moved for 0.2 s, look 3
+[  319.368264] tz_pat: CPU 2 has not moved for 0.2 s, look 3
+[  319.368448] tz_pat: CPU 3 has not moved for 0.2 s, look 3
+[  320.167913] tz_pat: STOPPED pat 12 how 0 fence 0 mark 1 stores 1 cpus e after 1.1 s: CPUs e
+[  320.168170] tz_pat: CPU 1 start 503 mark 503 after 502 burst first 503 last 503 (32 the same) lock 00000000, still 10 looks
+[  320.176529] tz_pat: CPU 2 start 81 mark 81 after 80 burst first 81 last 81 (32 the same) lock 00000000, still 10 looks
+[  320.187205] tz_pat: CPU 3 start 5224 mark 5224 after 5223 burst first 5224 last 5224 (32 the same) lock 00000000, still 10 looks
+[  320.198747] tz_pat: shared burst first 0 last 0, lock 00000000
+[  320.204561] tz_pat: END of the report
+00:25:00 pat=12 how=8 mark=1: no stop in 10 s; rounds 1247758 rounds 1243701 rounds 1244654 rounds 
+00:25:12 pat=12 how=7 mark=1: no stop in 10 s; rounds 1261090 rounds 1263821 rounds 1251875 rounds 
+00:25:36 pat=12 how=6 mark=1: NO ANSWER
+00:29:38 the same start goes on, up 314 s (cut by hand): no CPU stood, about 2.8 million rounds each, but Linux had lost its ticks on
+  CPUs 1 to 3: `csrc mip` without `csrs mie`, a fault of tz_pat (repaired; done again in fw2.txt). The card restarted by command.
