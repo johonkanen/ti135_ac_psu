@@ -1,0 +1,18 @@
+20:54:04 start: start-000492 up 36 s, "version":"03ec10b9, transmit irq 1
+20:55:55 cycle 1: 112 MB, stops not watched down/up: 5 never stood in 5 rounds  up 151
+20:57:49 cycle 2: 128 MB, stops not watched down/up: 5 never stood in 5 rounds  up 265
+20:59:43 cycle 3: 128 MB, stops not watched down/up: 5 never stood in 5 rounds  up 379
+21:01:38 cycle 4: 128 MB, stops not watched down/up: 5 never stood in 5 rounds  up 494
+21:03:32 cycle 5: 128 MB, stops not watched down/up: 5 never stood in 5 rounds  up 608
+21:05:28 cycle 6: 128 MB, stops not watched down/up: 5 never stood in 5 rounds  up 723
+21:07:22 cycle 7: 128 MB, stops not watched down/up: 5 never stood in 5 rounds  up 838
+21:09:15 cycle 8: 128 MB, stops not watched down/up: 5 never stood in 5 rounds  up 951
+21:11:10 cycle 9: 128 MB, stops not watched down/up: 5 never stood in 5 rounds  up 1066
+21:13:05 cycle 10: 128 MB, stops not watched down/up: 5 never stood in 5 rounds  up 1181
+21:15:00 cycle 11: 128 MB, stops not watched down/up: 5 never stood in 5 rounds  up 1296
+21:16:55 cycle 12: 128 MB, stops not watched down/up: 5 never stood in 5 rounds  up 1411
+21:18:51 cycle 13: 128 MB, stops not watched down/up: 5 never stood in 5 rounds  up 1526
+21:20:47 cycle 14: 128 MB, stops not watched down/up: 5 never stood in 5 rounds  up 1643
+21:22:42 cycle 15: 128 MB, stops not watched down/up: 5 never stood in 5 rounds  up 1757
+21:24:36 cycle 16: 128 MB, stops not watched down/up: 5 never stood in 5 rounds  up 1871
+21:24:36 no restart in 16 cycles

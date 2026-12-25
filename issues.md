@@ -285,6 +285,7 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    | ms2 | the module also reads each CPU's hrtimer_bases | 0 | in the first, CPU 0, CPU 2 some 4 s later |
    | nofence | ms2; the two `fence w,w` of __hrtimer_run_queues made nop | 1 | in the second, CPU 2 |
    | onecpu | ms2; one CPU only (`maxcpus=1`), default interrupts; 1664 MB in all | 5 | no |
+   | onecpu_light | as onecpu, a lighter load (128 MB a cycle), the CPU 53 % idle | 16 | no |
    | fourcpu_slow | as onecpu with four CPUs, the transfers slowed to its pace | 0 | in the first, CPU 1, 46 s in |
 
    So not needed for it: wfi, the driver's cache flushes (360 MB were right without them), psud, the FPGA's writing of
@@ -310,14 +311,11 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    lists only: GitHub's search limit). The clocks are within the data sheet's (800 and 200 MHz of 1000 and 250 for a C4).
    Taking single fences away is no cure. Why the kernels built with tracing, a step log or the firmware's readout (41
    cycles in all, without the 1 ms module) have not hung is not known.
-   One CPU went 640 s without a hang, and the lighter load is not why (fourcpu_slow). Not settled by it: one CPU is a
-   quarter of the CPUs at risk, and it was seldom idle. If each CPU could hang by itself as often as with four, some 1.6
-   hangs were to be expected, and none comes about 1 time in 5.
-   To try next: one CPU for 30 minutes with a light load, so that it idles much (by the same estimate no hang then is
-   1 in 500 by chance). Then the SoC at a lower clock (an FPGA build), which tells a marginal supply or timing from a
-   fault of the logic, and a report to Efinix.
-   The logs yocto_second_restart.card (a hang on an idle card, the old psud) and yocto_third_restart.card (a restart with
-   no report in it, not explained) are from the same evening.
+   One CPU went 640 s and then 1830 s (2026-12-25) without a hang. If each CPU could hang by itself as often as with
+   four, some 6 were to be expected, and none comes about 1 time in 500: it very likely needs more than one CPU at work.
+   Not settled by it: onecpu_light's load was lighter than any with four CPUs, and one CPU draws less current.
+   To try next: the SoC at a lower clock with four CPUs (an FPGA build), which tells a marginal supply or timing from a
+   fault of the logic. Then a report to Efinix.
    **psud's memory after psud** (found 2026-12-23, corrected 2026-12-24): the FPGA wrote the scope's ring and the
    measurement log (516 MB) on when psud ended, by `S01psud stop` or `restart` and at each shutdown, into memory Linux
    had taken back. psud now stops both as it ends (a signal, or its servers' end) and looks that they stand, the stop
@@ -325,11 +323,11 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    what a killed psud left. `S01psud stop` waits until psud has ended. On the card (from RAM, 3ec10b9's image): 5 stops,
    after each the scope idle, the log refused and both counts still for a second; the restart too. Not covered: psud
    killed (kill -KILL) or crashed, until it starts again. No sign that it had to do with the hangs.
-   **psud got no memory for its ring** (2026-12-24, seen twice): at the start after that hang's forced restart the kernel
+   **psud got no memory for its ring** (2026-12-24, seen three times, the last on 2026-12-25): at the start after that hang's forced restart the kernel
    refused the 512 MB ("cma: alloc failed, req-size: 131072 pages, ret: -16") with some 516 of the area's 528 MB free,
    and psud ended. Two starts by hand failed the same way, the second after the file cache was dropped; an ordinary
-   restart of the card cured it (yocto_psud_no_cma.card). The second time it came after an ordinary restart, and another
-   one cured it. After the file cache was dropped 14 pages of the filesystem's buffers were left in the area, three of
+   restart of the card cured it (yocto_psud_no_cma.card). The second and the third time it came after an ordinary restart,
+   and another one cured it. After the file cache was dropped 14 pages of the filesystem's buffers were left in the area, three of
    them (0x3ed1e, 0x3ee5e, 0x3ee5f) in every place the ring can take: suspects, not proven. The ring leaves the area only
    16 MB of room, so one such page can be enough. Nothing starts psud again when it ends: the card stood without its page
    and the supply's control, its slot not marked good. To do: psud to try again, or be started again; its
