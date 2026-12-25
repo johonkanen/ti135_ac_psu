@@ -1,0 +1,459 @@
+/data/log/starts/start-000500
+[    1.479779] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[    1.480240] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[    1.522887] net eth0: Promiscuous mode disabled.
+[    1.523460] net eth0: Promiscuous mode enabled.
+[    1.524835] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[    1.532774] net eth0: Promiscuous mode enabled.
+[    1.795666] net eth0: Promiscuous mode enabled.
+[    1.886735] random: crng init done
+[    1.918503] net eth0: Promiscuous mode enabled.
+[    2.712543] net eth0: Promiscuous mode enabled.
+[    6.459085] net eth0: Promiscuous mode enabled.
+[    6.459433] net eth0: Promiscuous mode enabled.
+[   23.860963] tz_ms: loading out-of-tree module taints kernel.
+[   23.864723] tz_fw: watching, the firmware's memory is readable
+[  129.596198] net eth0: Promiscuous mode enabled.
+[  129.597333] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  131.594448] net eth0: Promiscuous mode enabled.
+[  131.617727] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  131.618308] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  131.649986] net eth0: Promiscuous mode enabled.
+[  131.650564] net eth0: Promiscuous mode enabled.
+[  131.652022] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  131.658923] net eth0: Promiscuous mode enabled.
+[  131.662438] net eth0: Promiscuous mode enabled.
+[  131.667461] net eth0: Promiscuous mode enabled.
+[  133.417914] net eth0: Promiscuous mode enabled.
+[  133.473810] net eth0: Promiscuous mode enabled.
+[  133.474934] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  135.452127] net eth0: Promiscuous mode enabled.
+[  135.477191] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  135.477756] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  135.509402] net eth0: Promiscuous mode enabled.
+[  135.509896] net eth0: Promiscuous mode enabled.
+[  135.511453] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  135.519720] net eth0: Promiscuous mode enabled.
+[  135.523111] net eth0: Promiscuous mode enabled.
+[  135.528809] net eth0: Promiscuous mode enabled.
+[  136.488357] net eth0: Promiscuous mode enabled.
+[  136.489533] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  138.483907] net eth0: Promiscuous mode enabled.
+[  138.508563] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  138.509146] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  138.540868] net eth0: Promiscuous mode enabled.
+[  138.541431] net eth0: Promiscuous mode enabled.
+[  138.542925] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  138.543978] net eth0: Promiscuous mode enabled.
+[  138.555233] net eth0: Promiscuous mode enabled.
+[  138.557700] net eth0: Promiscuous mode enabled.
+[  139.684320] net eth0: Promiscuous mode enabled.
+[  139.685300] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  141.661108] net eth0: Promiscuous mode enabled.
+[  141.684284] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  141.684707] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  141.716461] net eth0: Promiscuous mode enabled.
+[  141.717199] net eth0: Promiscuous mode enabled.
+[  141.718658] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  141.725932] net eth0: Promiscuous mode enabled.
+[  141.729497] net eth0: Promiscuous mode enabled.
+[  141.734864] net eth0: Promiscuous mode enabled.
+[  142.768942] net eth0: Promiscuous mode enabled.
+[  142.769915] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  144.741125] net eth0: Promiscuous mode enabled.
+[  144.763615] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  144.764200] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  144.795917] net eth0: Promiscuous mode enabled.
+[  144.796539] net eth0: Promiscuous mode enabled.
+[  144.798070] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  144.799480] net eth0: Promiscuous mode enabled.
+[  144.808706] net eth0: Promiscuous mode enabled.
+[  144.814390] net eth0: Promiscuous mode enabled.
+[  145.868661] net eth0: Promiscuous mode enabled.
+[  248.963811] net eth0: Promiscuous mode enabled.
+[  248.965380] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  250.953724] net eth0: Promiscuous mode enabled.
+[  250.976815] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  250.977396] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  251.008997] net eth0: Promiscuous mode enabled.
+[  251.009570] net eth0: Promiscuous mode enabled.
+[  251.011087] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  251.016872] net eth0: Promiscuous mode enabled.
+[  251.021828] net eth0: Promiscuous mode enabled.
+[  251.027787] net eth0: Promiscuous mode enabled.
+[  251.999218] net eth0: Promiscuous mode enabled.
+[  252.001746] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  254.077008] net eth0: Promiscuous mode enabled.
+[  254.100390] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  254.100983] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  254.132632] net eth0: Promiscuous mode enabled.
+[  254.133131] net eth0: Promiscuous mode enabled.
+[  254.134698] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  254.140972] net eth0: Promiscuous mode enabled.
+[  254.146681] net eth0: Promiscuous mode enabled.
+[  254.149342] net eth0: Promiscuous mode enabled.
+[  255.841785] net eth0: Promiscuous mode enabled.
+[  255.870341] net eth0: Promiscuous mode enabled.
+[  255.871225] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  257.856849] net eth0: Promiscuous mode enabled.
+[  257.879827] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  257.880507] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  257.912273] net eth0: Promiscuous mode enabled.
+[  257.912786] net eth0: Promiscuous mode enabled.
+[  257.914321] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  257.923115] net eth0: Promiscuous mode enabled.
+[  257.924304] net eth0: Promiscuous mode enabled.
+[  257.932844] net eth0: Promiscuous mode enabled.
+[  259.041257] net eth0: Promiscuous mode enabled.
+[  259.916368] net eth0: Promiscuous mode enabled.
+[  259.917327] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  261.903927] net eth0: Promiscuous mode enabled.
+[  261.927437] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  261.928000] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  261.963702] net eth0: Promiscuous mode enabled.
+[  261.964318] net eth0: Promiscuous mode enabled.
+[  261.965918] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  261.973832] net eth0: Promiscuous mode enabled.
+[  261.975741] net eth0: Promiscuous mode enabled.
+[  261.981081] net eth0: Promiscuous mode enabled.
+[  263.048957] net eth0: Promiscuous mode enabled.
+[  263.049933] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  265.017315] net eth0: Promiscuous mode enabled.
+[  265.038950] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  265.039532] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  265.071622] net eth0: Promiscuous mode enabled.
+[  265.072330] net eth0: Promiscuous mode enabled.
+[  265.073869] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  265.081195] net eth0: Promiscuous mode enabled.
+[  265.084582] net eth0: Promiscuous mode enabled.
+[  265.090244] net eth0: Promiscuous mode enabled.
+[  266.147244] net eth0: Promiscuous mode enabled.
+[  369.562755] net eth0: Promiscuous mode enabled.
+[  369.564087] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  371.534199] net eth0: Promiscuous mode enabled.
+[  371.556137] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  371.556652] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  371.588421] net eth0: Promiscuous mode enabled.
+[  371.589006] net eth0: Promiscuous mode enabled.
+[  371.590742] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  371.592337] net eth0: Promiscuous mode enabled.
+[  371.602360] net eth0: Promiscuous mode enabled.
+[  371.605578] net eth0: Promiscuous mode enabled.
+[  372.618498] net eth0: Promiscuous mode enabled.
+[  372.619886] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  374.586145] net eth0: Promiscuous mode enabled.
+[  374.611992] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  374.612578] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  374.644332] net eth0: Promiscuous mode enabled.
+[  374.644828] net eth0: Promiscuous mode enabled.
+[  374.646435] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  374.647874] net eth0: Promiscuous mode enabled.
+[  374.658424] net eth0: Promiscuous mode enabled.
+[  374.661105] net eth0: Promiscuous mode enabled.
+[  375.627788] net eth0: Promiscuous mode enabled.
+[  375.628676] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  377.598360] net eth0: Promiscuous mode enabled.
+[  377.619951] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  377.620534] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  377.652240] net eth0: Promiscuous mode enabled.
+[  377.652722] net eth0: Promiscuous mode enabled.
+[  377.654325] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  377.655964] net eth0: Promiscuous mode enabled.
+[  377.667807] net eth0: Promiscuous mode enabled.
+[  377.670937] net eth0: Promiscuous mode enabled.
+[  378.624307] net eth0: Promiscuous mode enabled.
+[  378.625204] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  380.620293] net eth0: Promiscuous mode enabled.
+[  380.644094] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  380.644581] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  380.676146] net eth0: Promiscuous mode enabled.
+[  380.676777] net eth0: Promiscuous mode enabled.
+[  380.678296] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  380.679153] net eth0: Promiscuous mode enabled.
+[  380.689652] net eth0: Promiscuous mode enabled.
+[  380.693200] net eth0: Promiscuous mode enabled.
+[  381.839207] net eth0: Promiscuous mode enabled.
+[  381.840466] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  383.883848] net eth0: Promiscuous mode enabled.
+[  383.908019] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  383.908514] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  383.940051] net eth0: Promiscuous mode enabled.
+[  383.940789] net eth0: Promiscuous mode enabled.
+[  383.942427] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  383.943362] net eth0: Promiscuous mode enabled.
+[  383.954515] net eth0: Promiscuous mode enabled.
+[  383.957124] net eth0: Promiscuous mode enabled.
+[  385.017242] net eth0: Promiscuous mode enabled.
+[  488.799700] net eth0: Promiscuous mode enabled.
+[  488.800732] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  490.789141] net eth0: Promiscuous mode enabled.
+[  490.814430] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  490.815024] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  490.850501] net eth0: Promiscuous mode enabled.
+[  490.851179] net eth0: Promiscuous mode enabled.
+[  490.853159] net eth0: Promiscuous mode enabled.
+[  490.854351] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  490.862738] net eth0: Promiscuous mode enabled.
+[  490.868899] net eth0: Promiscuous mode enabled.
+[  491.842465] net eth0: Promiscuous mode enabled.
+[  491.843540] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  493.905589] net eth0: Promiscuous mode enabled.
+[  493.930349] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  493.930938] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  493.962595] net eth0: Promiscuous mode enabled.
+[  493.963156] net eth0: Promiscuous mode enabled.
+[  493.964696] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  493.966116] net eth0: Promiscuous mode enabled.
+[  493.975896] net eth0: Promiscuous mode enabled.
+[  493.980067] net eth0: Promiscuous mode enabled.
+[  495.090879] net eth0: Promiscuous mode enabled.
+[  495.371995] net eth0: Promiscuous mode enabled.
+[  495.373115] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  497.360802] net eth0: Promiscuous mode enabled.
+[  497.382242] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  497.382824] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  497.418783] net eth0: Promiscuous mode enabled.
+[  497.419566] net eth0: Promiscuous mode enabled.
+[  497.421039] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  497.428293] net eth0: Promiscuous mode enabled.
+[  497.434170] net eth0: Promiscuous mode enabled.
+[  497.437648] net eth0: Promiscuous mode enabled.
+[  498.415216] net eth0: Promiscuous mode enabled.
+[  498.416116] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  500.410544] net eth0: Promiscuous mode enabled.
+[  500.434177] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  500.434680] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  500.466579] net eth0: Promiscuous mode enabled.
+[  500.467268] net eth0: Promiscuous mode enabled.
+[  500.468861] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  500.469551] net eth0: Promiscuous mode enabled.
+[  500.479228] net eth0: Promiscuous mode enabled.
+[  500.488491] net eth0: Promiscuous mode enabled.
+[  501.576483] net eth0: Promiscuous mode enabled.
+[  501.577437] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  503.640386] net eth0: Promiscuous mode enabled.
+[  503.662115] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  503.662697] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  503.698421] net eth0: Promiscuous mode enabled.
+[  503.698913] net eth0: Promiscuous mode enabled.
+[  503.700476] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  503.706192] net eth0: Promiscuous mode enabled.
+[  503.711116] net eth0: Promiscuous mode enabled.
+[  503.715652] net eth0: Promiscuous mode enabled.
+[  505.010971] net eth0: Promiscuous mode enabled.
+[  609.313259] net eth0: Promiscuous mode enabled.
+[  609.314423] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  611.323582] net eth0: Promiscuous mode enabled.
+[  611.345901] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  611.346492] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  611.378257] net eth0: Promiscuous mode enabled.
+[  611.378836] net eth0: Promiscuous mode enabled.
+[  611.380422] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  611.381219] net eth0: Promiscuous mode enabled.
+[  611.391573] net eth0: Promiscuous mode enabled.
+[  611.395787] net eth0: Promiscuous mode enabled.
+[  612.374170] net eth0: Promiscuous mode enabled.
+[  612.382465] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  614.451153] net eth0: Promiscuous mode enabled.
+[  614.473798] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  614.474373] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  614.506066] net eth0: Promiscuous mode enabled.
+[  614.506686] net eth0: Promiscuous mode enabled.
+[  614.508232] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  614.515113] net eth0: Promiscuous mode enabled.
+[  614.518590] net eth0: Promiscuous mode enabled.
+[  614.524817] net eth0: Promiscuous mode enabled.
+[  616.012692] net eth0: Promiscuous mode enabled.
+[  616.015509] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  618.000828] net eth0: Promiscuous mode enabled.
+[  618.030232] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  618.030869] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  618.062220] net eth0: Promiscuous mode enabled.
+[  618.062717] net eth0: Promiscuous mode enabled.
+[  618.064340] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  618.065592] net eth0: Promiscuous mode enabled.
+[  618.074833] net eth0: Promiscuous mode enabled.
+[  618.079760] net eth0: Promiscuous mode enabled.
+[  620.019290] net eth0: Promiscuous mode enabled.
+[  620.080014] net eth0: Promiscuous mode enabled.
+[  620.082666] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  622.060116] net eth0: Promiscuous mode enabled.
+[  622.081770] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  622.082358] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  622.114548] net eth0: Promiscuous mode enabled.
+[  622.116163] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  622.118360] net eth0: Promiscuous mode enabled.
+[  622.122506] net eth0: Promiscuous mode enabled.
+[  622.131672] net eth0: Promiscuous mode enabled.
+[  622.132601] net eth0: Promiscuous mode enabled.
+[  623.182183] net eth0: Promiscuous mode enabled.
+[  623.183435] efinix_tsemac e9100000.ethernet eth0: Link is Down
+[  625.171487] net eth0: Promiscuous mode enabled.
+[  625.197986] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[  625.198647] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[  625.230085] net eth0: Promiscuous mode enabled.
+[  625.230588] net eth0: Promiscuous mode enabled.
+[  625.232141] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[  625.233368] net eth0: Promiscuous mode enabled.
+[  625.242930] net eth0: Promiscuous mode enabled.
+[  625.250779] net eth0: Promiscuous mode enabled.
+[  627.218742] net eth0: Promiscuous mode enabled.
+[  666.610783] tz_fw: seen by CPU 0, not beating: 2
+[  666.611041] ms: CPU 0: 642625 samples, the last 1256 us ago
+[  666.611330] ms: CPU 1: 642013 samples, the last 579515 us ago, LATE
+[  666.616262] ms: the first to stop: CPU 1; us from its last sample
+[  666.622421] ms: -38995 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.631198] ms: -37998 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.639889] ms: -36997 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.648727] ms: -35997 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.657493] ms: -34997 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.666265] ms: -33997 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.674951] ms: -32999 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.683798] ms: -31998 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.692566] ms: -30993 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +2 sched1
+[  666.701941] ms: -29994 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.710705] ms: -28999 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.719393] ms: -27998 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.728239] ms: -26998 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.737004] ms: -25999 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.745773] ms: -24998 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.754543] ms: -23997 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.763228] ms: -22997 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.772073] ms: -21995 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.780840] ms: -20997 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.789604] ms: -19996 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.798293] ms: -18998 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.807137] ms: -17995 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.815905] ms: -17001 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.824670] ms: -15999 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.833447] ms: -14993 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +2 sched1
+[  666.842736] ms: -13998 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.851582] ms: -12999 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.860348] ms: -11998 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.869116] ms: -10999 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.877886] ms:  -9999 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.886571] ms:  -8997 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.895418] ms:  -7998 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.904183] ms:  -6998 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.912947] ms:  -5999 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.921638] ms:  -4999 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.930485] ms:  -3999 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.939247] ms:  -2999 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.948013] ms:  -1999 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.956783] ms:   -977 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +2
+[  666.965471] ms:      0 c1 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.974659] ms:  -2990 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.983090] ms:  -2012 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  666.991854] ms:   -992 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  667.000542] ms:      7 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +2
+[  667.009395] ms:   1006 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +3 timer1 sched1
+[  667.019368] ms:   1996 c0 pid 170 __schedule+0x1e/0xcd4 < schedule+0x22/0xb0 st 120 irqs +2
+[  667.027698] ms:   2997 c0 pid 0 default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 st 120 irqs +1
+[  667.036610] ms: c0 now: in an interrupt YES, irqs since its last sample 1, softirqs 0, softirqs pending 0
+[  667.046016] ms: c0 the interrupted: default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 sp c0837e30 status 120 cause 80000005 tval 73
+[  667.057825] ms: c0 its idle task: on_cpu 257 preempt_count 1000001 flags 0 kernel_sp c0837e30
+[  667.066249] ms: c0 timers: lock 02110211 cpu 0 active 1 ev +1 rearm 1 hang 0 next 9223372036854775807 own timer a00a1208 queued 1
+[  667.077951] ms: c0 base 0: seq 4966814 (+4 since the sample) running a00a1000 next 666658665425
+[  667.086635] ms: c1 now: in an interrupt YES, irqs since its last sample 1, softirqs 0, softirqs pending 0
+[  667.096178] ms: c1 the interrupted: default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 sp c0ccbee0 status 120 cause 80000005 tval 73
+[  667.107993] ms: c1 its idle task: on_cpu 257 preempt_count 1000002 flags 0 kernel_sp c0ccbee0
+[  667.116496] ms: c1 idle stack -0094 0xc00000f2
+[  667.120840] ms: c1 idle stack -00a4 smp_callin+0x5a/0x6e
+[  667.126215] ms: c1 idle stack -00c4 cpu_startup_entry+0x24/0x26
+[  667.132040] ms: c1 idle stack -0114 do_idle+0x20c/0x2b8
+[  667.137322] ms: c1 idle stack -0124 default_idle_call+0x18/0x2a
+[  667.143154] ms: c1 idle stack -01ac do_idle+0x20c/0x2b8
+[  667.148432] ms: c1 idle stack -01b0 default_idle_call+0x20/0x2a
+[  667.154261] ms: c1 idle stack -01b4 handle_exception+0xb0/0xde
+[  667.160153] ms: c1 idle stack -01c0 default_idle_call+0x20/0x2a
+[  667.165980] ms: c1 idle stack -01c4 do_irq+0x2e/0x5e
+[  667.171000] ms: c1 idle stack -01d4 irqentry_enter+0x2c/0x36
+[  667.176566] ms: c1 idle stack -01f4 set_next_task_fair+0x168/0x49a
+[  667.182805] ms: c1 idle stack -0234 __dequeue_entity+0x63e/0x6ae
+[  667.188722] ms: c1 idle stack -0244 update_load_avg+0x80/0x5b2
+[  667.194612] ms: c1 idle stack -0254 hrtimer_start_range_ns+0x62/0xf2
+[  667.200870] ms: c1 idle stack -0264 irqentry_exit+0xf8/0xbae
+[  667.206587] ms: c1 idle stack -0274 __hrtimer_rearm_deferred+0x5e/0xdc
+[  667.213021] ms: c1 idle stack -0284 _raw_spin_lock+0x1a/0x22
+[  667.218743] ms: c1 idle stack -0294 tick_program_event+0x44/0xa2
+[  667.224656] ms: c1 idle stack -02b4 clockevents_program_event+0xa6/0x1a8
+[  667.231417] ms: c1 idle stack -02c4 riscv_clock_next_event+0x3e/0x48
+[  667.237749] ms: c1 idle stack -02d4 sbi_set_timer+0x12/0x1a
+[  667.243227] ms: c1 idle stack -02e4 __sbi_set_timer_v02+0x1c/0x24
+[  667.249388] ms: c1 idle stack -02f4 __sbi_set_timer_v02+0x1c/0x24
+[  667.255381] ms: c1 idle stack -0304 _raw_spin_lock+0x1a/0x22
+[  667.261101] ms: c1 idle stack -0314 irqentry_exit+0xf8/0xbae
+[  667.266665] ms: c1 idle stack -0324 __hrtimer_rearm_deferred+0x5e/0xdc
+[  667.273256] ms: c1 idle stack -0334 _raw_spin_lock+0x1a/0x22
+[  667.278820] ms: c1 irq stack -0004 call_on_irq_stack+0x32/0x40
+[  667.284712] ms: c1 irq stack -0034 handle_riscv_irq+0x4a/0x72
+[  667.290359] ms: c1 irq stack -0044 riscv_intc_irq+0x26/0x60
+[  667.295997] ms: c1 irq stack -0054 generic_handle_domain_irq+0x10/0x18
+[  667.302421] ms: c1 irq stack -0064 handle_irq_desc+0x26/0x3a
+[  667.308144] ms: c1 irq stack -0084 radix_tree_lookup+0xe/0x16
+[  667.313797] ms: c1 irq stack -0094 handle_percpu_devid_irq+0xa2/0x134
+[  667.320300] ms: c1 irq stack -00b4 riscv_timer_interrupt+0x32/0x3c
+[  667.326385] ms: c1 irq stack -00d4 sbi_set_timer+0x12/0x1a
+[  667.331932] ms: c1 irq stack -0104 hrtimer_interrupt+0xfa/0x1fc
+[  667.337756] ms: c1 irq stack -0154 __hrtimer_run_queues+0x10e/0x1b6
+[  667.344082] ms: c1 irq stack -0174 enqueue_hrtimer.isra.0+0x38/0x54
+[  667.350331] ms: c1 irq stack -0194 timerqueue_linked_add+0x66/0xa2
+[  667.356418] ms: c1 irq stack -01b4 ktime_get+0x40/0x150
+[  667.361704] ms: c1 irq stack -01c4 try_to_wake_up+0x28e/0x47c
+[  667.367354] ms: c1 irq stack -01d4 hrtimer_wakeup+0x0/0x24
+[  667.372900] ms: c1 irq stack -01e4 ttwu_do_activate+0x6e/0xf2
+[  667.378551] ms: c1 irq stack -0204 wakeup_preempt+0x40/0x84
+[  667.384184] ms: c1 irq stack -0244 enqueue_task_fair+0x276/0x538
+[  667.390095] ms: c1 irq stack -0294 place_entity+0x20/0x23e
+[  667.395641] ms: c1 irq stack -02c4 update_cfs_rq_load_avg+0x24/0x1e2
+[  667.401908] ms: c1 irq stack -0394 update_sd_lb_stats.constprop.0+0x4a6/0x9fc
+[  667.409100] ms: c1 irq stack -03b4 update_group_capacity+0x22/0x19e
+[  667.415270] ms: c1 irq stack -041c update_sd_lb_stats.constprop.0+0x4a6/0x9fc
+[  667.422461] ms: c1 irq stack -0420 update_sd_lb_stats.constprop.0+0x2d0/0x9fc
+[  667.429580] ms: c1 irq stack -0424 ret_from_exception+0x1c/0x7e
+[  667.435404] ms: c1 irq stack -0430 update_sd_lb_stats.constprop.0+0x2d0/0x9fc
+[  667.442605] ms: c1 irq stack -0434 do_irq+0x34/0x5e
+[  667.447381] ms: c1 irq stack -0464 handle_riscv_irq+0x64/0x72
+[  667.453189] ms: c1 irq stack -0474 irq_exit_rcu+0xa/0x12
+[  667.458414] ms: c1 timers: lock e587e586 cpu 1 active 1 ev +1 rearm 1 hang 0 next 9223372036854775807 own timer a00a1288 queued 1
+[  667.470114] ms: c1 base 0: seq 5381197 (+3 since the sample) running dddd7640 next 666080000000
+[  667.478795] ms: c1 irq stack -0e0: 00000000 c08fa628 ddddc740 c001643c 00000000 c0c88000 80000005 0000000a
+[  667.488427] ms: c1 irq stack -100: 00000008 00000101 157669b9 00000120 c0691800 0000000a ddddc730 00000000
+[  667.498057] ms: c1 irq stack -120: c08d0000 0000009b 00000001 7fffffff ffffffff 00000003 ddddc750 c00a5f06
+[  667.507695] ms: c1 irq stack -140: 00000000 7fffffff ddddc700 157669b9 dddd7240 00000000 00002000 00000000
+[  667.517252] ms: c1 irq stack -160: dddd7240 0000009b ddddc700 c00a567c 00000000 0001a00c 0000009b 157669b9
+[  667.526964] ms: c1 irq stack -180: dddd7240 dddd7290 ddddc6b0 c00a437e dddd7240 dddd7290 ddddc6b0 a00a1288
+[  667.536601] ms: c1 irq stack -1a0: dddd7240 a00a1288 ddddc690 c0639f4e 00000000 00000001 ddddc690 a00a1288
+[  667.546234] ms: c1 irq stack -1c0: a00a1080 a00a1000 ddddc670 c00a9eea ddddcf80 00000001 00000000 a007e318
+[  667.555865] ms: end of the samples
+[  667.559180] tz_fw: CPU 1 hart 1 last beat 6422, 600 ms ago: trap 00000000, tlb waits for 0, signals 00000001, tlb queue lock 2b772b77 size/num 00040020 avail/tail 00000000
+[  667.574702] tz_fw: CPU 1 runs no task: idle
+[  667.578622] tz_fw: CPU 1 at its last beat: 0 swapper/1 epc c0645732 default_idle_call+0x20/0x2a ra c0062216 status 00000120
+[  667.589825] tz_fw: CPU 0 hart 0 last beat 6428, 0 ms ago: trap 00000000, tlb waits for 0, signals 00000000, tlb queue lock 851e851e size/num 00040020 avail/tail 00020000
+[  667.604914] tz_fw: end
+[  668.710710] tz_fw: seen by CPU 0, not beating: 2
+[  668.711031] ms: c1 now: in an interrupt YES, irqs since its last sample 1, softirqs 0, softirqs pending 0
+[  668.714034] ms: c1 the interrupted: default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 sp c0ccbee0 status 120 cause 80000005 tval 73
+[  668.725843] ms: c1 its idle task: on_cpu 257 preempt_count 1000002 flags 0 kernel_sp c0ccbee0
+[  668.734265] ms: c1 timers: lock e587e586 cpu 1 active 1 ev +1 rearm 1 hang 0 next 9223372036854775807 own timer a00a1288 queued 1
+[  668.746051] ms: c1 base 0: seq 5381197 (+3 since the sample) running dddd7640 next 666080000000
+[  668.754568] ms: end of the samples
+[  668.758040] tz_fw: CPU 1 hart 1 last beat 6422, 2700 ms ago: trap 00000000, tlb waits for 0, signals 00000001, tlb queue lock 2b772b77 size/num 00040020 avail/tail 00000000
+[  668.773490] tz_fw: CPU 1 runs no task: idle
+[  668.777487] tz_fw: CPU 1 at its last beat: 0 swapper/1 epc c0645732 default_idle_call+0x20/0x2a ra c0062216 status 00000120
+[  668.788688] tz_fw: CPU 0 hart 0 last beat 6440, 0 ms ago: trap 00000000, tlb waits for 0, signals 00000000, tlb queue lock 851e851e size/num 00040020 avail/tail 00020000
+[  668.803857] tz_fw: end
+[  670.810651] tz_fw: seen by CPU 0, not beating: 2
+[  670.810894] ms: c1 now: in an interrupt YES, irqs since its last sample 1, softirqs 0, softirqs pending 0
+[  670.813970] ms: c1 the interrupted: default_idle_call+0x20/0x2a < do_idle+0x20c/0x2b8 sp c0ccbee0 status 120 cause 80000005 tval 73
+[  670.825781] ms: c1 its idle task: on_cpu 257 preempt_count 1000002 flags 0 kernel_sp c0ccbee0
+[  670.834285] ms: c1 timers: lock e587e586 cpu 1 active 1 ev +1 rearm 1 hang 0 next 9223372036854775807 own timer a00a1288 queued 1
+[  670.845915] ms: c1 base 0: seq 5381197 (+3 since the sample) running dddd7640 next 666080000000
+[  670.854593] ms: end of the samples
+[  670.857902] tz_fw: CPU 1 hart 1 last beat 6422, 4800 ms ago: trap 00000000, tlb waits for 0, signals 00000001, tlb queue lock 2b772b77 size/num 00040020 avail/tail 00000000
+[  670.873434] tz_fw: CPU 1 runs no task: idle
+[  670.877507] tz_fw: CPU 1 at its last beat: 0 swapper/1 epc c0645732 default_idle_call+0x20/0x2a ra c0062216 status 00000120
+[  670.888631] tz_fw: CPU 0 hart 0 last beat 6461, 0 ms ago: trap 00000000, tlb waits for 0, signals 00000000, tlb queue lock 851e851e size/num 00040020 avail/tail 00020000
+[  670.903720] tz_fw: end
+
+ECC: No errors detected

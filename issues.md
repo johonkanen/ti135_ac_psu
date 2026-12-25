@@ -289,6 +289,7 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    | fourcpu_slow | as onecpu with four CPUs, the transfers slowed to its pace | 0 | in the first, CPU 1, 46 s in |
    | 600mhz_idle | ms2 with the CPUs at 600 MHz (1000d53's image), before any load | - | 1.6 s after the module, CPU 0, then CPU 3 |
    | 600mhz | the same, the full load | 0 | in the first, CPU 2, 86 s in |
+   | twocpu | ms2 with two CPUs (`maxcpus=2`), the full load | 5 | half a minute after the load's end, CPU 1, 642 s after the module |
 
    So not needed for it: wfi, the driver's cache flushes (360 MB were right without them), psud, the FPGA's writing of
    the scope's ring and the log, a heavy load, the transmit interrupt on CPU 1 (fourcpu_slow: neither). With the module
@@ -321,7 +322,11 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    first CPU at the same fence. So a CPU clock too fast for the chip or its supply is unlikely, a fault of the logic
    likelier. Not ruled out: the CPUs' memory clock (200 MHz, 250 allowed) and the DDR, which were not changed.
    The card has 3ec10b9's image (800 MHz) again.
-   To try next: two CPUs (`maxcpus=2`), then a report to Efinix.
+   **Two CPUs are enough** (2026-12-25, twocpu): CPU 1 at the same fence, the card nearly idle again after 5 whole
+   cycles. During the load the two CPUs were hardly ever idle (2 % in one 8 s sample). It took longer than any run with
+   four CPUs (1.6 to 200 s after the load's start or the module's), but it is one run. `maxcpus=2` is no way around it.
+   Its log load_yocto_twocpu.txt ends with "no restart": the hang came after it, load_yocto_twocpu.card has it.
+   Next: a report to Efinix.
    The logs yocto_second_restart.card (a hang on an idle card, the old psud) and yocto_third_restart.card (a restart with
    no report in it, not explained) are from the same evening (2026-12-23).
    **psud's memory after psud** (found 2026-12-23, corrected 2026-12-24): the FPGA wrote the scope's ring and the

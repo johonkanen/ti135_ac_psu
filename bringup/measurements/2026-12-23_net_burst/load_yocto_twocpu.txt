@@ -1,0 +1,7 @@
+21:50:15 start: start-000499 up 31 s, "version":"03ec10b9, transmit irq 2
+21:52:12 cycle 1: 576 MB, stops 0  0-63 64- 128- .. 448- 512: 111535 64 0 0 0 0 0 0 0  down/up: 5 never stood in 5 rounds  up 151
+21:54:11 cycle 2: 704 MB, stops 0  0-63 64- 128- .. 448- 512: 107757 4 0 0 0 0 0 0 0  down/up: 5 never stood in 5 rounds  up 271
+21:56:12 cycle 3: 704 MB, stops 0  0-63 64- 128- .. 448- 512: 106691 27 0 0 0 0 0 0 0  down/up: 5 never stood in 5 rounds  up 391
+21:58:11 cycle 4: 640 MB, stops 0  0-63 64- 128- .. 448- 512: 108382 6 1 0 0 0 0 0 0  down/up: 5 never stood in 5 rounds  up 511
+22:00:12 cycle 5: 688 MB, stops 0  0-63 64- 128- .. 448- 512: 108081 28 0 0 0 0 0 0 0  down/up: 5 never stood in 5 rounds  up 631
+22:00:12 no restart in 5 cycles
