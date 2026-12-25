@@ -354,12 +354,18 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    | 3 stores to a PLIC register from the module, no ecall (pat 6), and with `mark` | no, 3.0 and 2.6 million |
 
    With `mark` the store after the ecall had arrived in every CPU that stood, the one after the fence not: **the CPU is
-   back from the firmware and stands at the fence.** Common to all that stopped: the firmware's three stores right after
-   each other to the timer's compare register (OpenSBI, aclint_mtimer.c, mtimer_time_wr32: the low word, the high, the low
-   again). Linux does this in nearly every timer interrupt. One CPU doing it is enough; that Linux with one CPU went
-   41 minutes without a hang is not explained by this.
-   To try next: the same three stores without the firmware, spaced apart, or with a fence or a read between them; what
-   helps would be the way around it in OpenSBI. Then the same without Linux, and the report to Efinix.
+   back from the firmware and stands at the fence.** Linux sets the timer this way in nearly
+   every timer interrupt. One CPU doing it is enough; that Linux with one CPU went 41 minutes without a hang is not
+   explained by this.
+   **Not the stores to the timer's register** (2026-12-26, pat 8, direct.txt): the module can write it itself (the CLINT is
+   open to Linux; such a store brings the timer's interrupt, reach.txt; the register reads as 0). OpenSBI's three stores
+   (mtimer_time_wr32: the low word, the high, the low again) right after each other, spaced, with a fence or a read
+   between them, the low word alone, high and low: none stopped in 20 s, 2.4 to 2.8 million rounds a CPU each.
+   What is left of the firmware's call: it clears the supervisor's timer interrupt (`csrc mip`) and enables the machine's
+   (`csrs mie`) after the stores, or the stores together with the trap's own around them.
+   To try next, without a change of the firmware: a pause between the call and the fence, and one before the call; an
+   ecall that clears another interrupt in mip (the old clear_ipi), alone and after the direct stores. Then the same
+   without Linux, and the report to Efinix.
    The logs yocto_second_restart.card (a hang on an idle card, the old psud) and yocto_third_restart.card (a restart with
    no report in it, not explained) are from the same evening (2026-12-23).
    **psud's memory after psud** (found 2026-12-23, corrected 2026-12-24): the FPGA wrote the scope's ring and the

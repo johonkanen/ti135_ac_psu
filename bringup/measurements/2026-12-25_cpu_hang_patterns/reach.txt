@@ -1,0 +1,2 @@
+00:14:04 pat=8 how=0 mark=1: no stop in 3 s; rounds 407115 rounds 416956 rounds 416161 rounds 
+00:14:09 pat=8 how=4 mark=1: no stop in 3 s; rounds 435125 rounds 433269 rounds 435847 rounds 

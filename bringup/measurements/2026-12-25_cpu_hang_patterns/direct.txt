@@ -1,0 +1,6 @@
+00:12:02 pat=8 how=0 mark=1: no stop in 20 s; rounds 2670094 rounds 2659824 rounds 2679297 rounds 
+00:12:24 pat=8 how=1 mark=1: no stop in 20 s; rounds 2444697 rounds 2455782 rounds 2458874 rounds 
+00:12:47 pat=8 how=2 mark=1: no stop in 20 s; rounds 2635125 rounds 2657342 rounds 2664867 rounds 
+00:13:09 pat=8 how=3 mark=1: no stop in 20 s; rounds 2605900 rounds 2613664 rounds 2592371 rounds 
+00:13:32 pat=8 how=4 mark=1: no stop in 20 s; rounds 2739938 rounds 2752231 rounds 2753902 rounds 
+00:13:54 pat=8 how=5 mark=1: no stop in 20 s; rounds 2736809 rounds 2748555 rounds 2751153 rounds 
