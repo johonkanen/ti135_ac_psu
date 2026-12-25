@@ -1,0 +1,50 @@
+[    1.520451] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[    1.520947] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[    1.552683] net eth0: Promiscuous mode disabled.
+[    1.553250] net eth0: Promiscuous mode enabled.
+[    1.554695] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[    1.557256] net eth0: Promiscuous mode enabled.
+[    1.805000] net eth0: Promiscuous mode enabled.
+[    1.826637] random: crng init done
+[    1.933634] net eth0: Promiscuous mode enabled.
+[    2.416991] net eth0: Promiscuous mode enabled.
+[    6.441238] net eth0: Promiscuous mode enabled.
+[    6.441576] net eth0: Promiscuous mode enabled.
+[   50.561965] tz_pat_run 3545_1798237080
+[   50.579196] tz_pat: loading out-of-tree module taints kernel.
+[   50.587307] tz_pat: before 0 gap 4000
+[   50.587617] tz_pat: pat 4 fence 0 cpus e quiet 4000 noise 4, 20 s
+[   50.888448] tz_pat: CPU 1 has not moved for 0.2 s, look 3
+[   50.888767] tz_pat: CPU 2 has not moved for 0.2 s, look 3
+[   50.888955] tz_pat: CPU 3 has not moved for 0.2 s, look 3
+[   51.688453] tz_pat: STOPPED pat 4 how 0 fence 0 mark 1 stores 1 cpus e after 1.1 s: CPUs e
+[   51.688705] tz_pat: CPU 1 start 2178 mark 2178 after 2177 burst first 2178 last 2178 (32 the same) lock 00000000, still 10 looks
+[   51.697417] tz_pat: CPU 2 start 31 mark 31 after 30 burst first 31 last 31 (32 the same) lock 00000000, still 10 looks
+[   51.708092] tz_pat: CPU 3 start 345 mark 345 after 344 burst first 345 last 345 (32 the same) lock 00000000, still 10 looks
+[   51.719198] tz_pat: shared burst first 0 last 0, lock 00000000
+[   51.725011] tz_pat: END of the report
+[   54.688456] Kernel panic - not syncing: tz_pat: a CPU stands
+[   54.688779] CPU: 0 UID: 0 PID: 0 Comm: swapper/0 Tainted: G           O        7.3.8 #1 PREEMPTLAZY 
+[   54.692299] Tainted: [O]=OOT_MODULE
+[   54.695841] Hardware name: Tz100 AC PSU card (DT)
+[   54.700450] Call Trace:
+[   54.702881] [<c001150c>] dump_backtrace+0x1a/0x22
+[   54.707652] [<c00012e8>] show_stack+0x2a/0x34
+[   54.711910] [<c000b888>] dump_stack_lvl+0x4a/0x68
+[   54.716677] [<c000b8b8>] dump_stack+0x12/0x1a
+[   54.720941] [<c0001738>] vpanic+0xfa/0x29a
+[   54.725019] [<c0001908>] abort+0x0/0xa
+[   54.728836] [<a003ec92>] looking+0x1e6/0x32c [tz_pat]
+[   54.733793] [<c00a565e>] __hrtimer_run_queues+0xf0/0x1b6
+[   54.739164] [<c00a5f06>] hrtimer_interrupt+0xfa/0x1fc
+[   54.744113] [<c049f56e>] riscv_timer_interrupt+0x32/0x3c
+[   54.749411] [<c0083710>] handle_percpu_devid_irq+0xa2/0x134
+[   54.755041] [<c007e30c>] handle_irq_desc+0x26/0x3a
+[   54.759738] [<c007e386>] generic_handle_domain_irq+0x10/0x18
+[   54.765459] [<c038f652>] riscv_intc_irq+0x26/0x60
+[   54.770067] [<c06430ea>] handle_riscv_irq+0x4a/0x72
+[   54.775008] [<c064ec36>] call_on_irq_stack+0x32/0x40
+[   54.779879] SMP: stopping secondary CPUs
+[   55.883900] SMP: failed to stop secondary CPUs 0-3
+
+ECC: 2 Corrected bytes, 0 unrecoverable blocks

@@ -18,6 +18,9 @@
  *          how 0  low = ffffffff, high, low right after each other, as OpenSBI does    1  the same, `pause` turns of an
  *          empty loop between them    2  fence iorw,iorw between them    3  each read back    4  the low word only
  *          5  high, low    What Linux had set there is put back the same way at the end of each ms.
+ *   pat 9  as 4, but an ecall that clears another interrupt in mip and writes no device (the old clear_ipi)
+ *   pat 10 the stores of pat 8 (how), then the ecall of pat 9
+ *   before, gap   turns of an empty loop right before and right after the ecall (pat 4)
  *   fence 0  fence w,w    1  fence rw,rw    2  fence rw,w    3  none
  *   mark 1   a store between the ecall or device writes and the fence, to see whether the CPU came back from them
  *   stores 0 without the 32 stores
@@ -32,10 +35,10 @@
 #include <linux/io.h>
 #include <linux/uaccess.h>
 
-static uint pat = 1, secs = 60, cpus = 0xe, watch, fence, quiet = 4000, noise = 4, fake, mark, stores = 1, dev = 3, hold = 3, how, pause = 100, clint = 0xf8b00000, plic = 0xf8c00000, source = 31;
+static uint pat = 1, secs = 60, cpus = 0xe, watch, fence, quiet = 4000, noise = 4, fake, mark, stores = 1, dev = 3, hold = 3, how, pause = 100, before, gap, clint = 0xf8b00000, plic = 0xf8c00000, source = 31;
 module_param(pat, uint, 0444); module_param(secs, uint, 0444); module_param(mark, uint, 0444); module_param(stores, uint, 0444);
 module_param(dev, uint, 0444); module_param(hold, uint, 0444); module_param(how, uint, 0444);
-module_param(pause, uint, 0444); module_param(clint, uint, 0444); module_param(plic, uint, 0444); module_param(source, uint, 0444); module_param(cpus, uint, 0444); module_param(watch, uint, 0444);
+module_param(pause, uint, 0444); module_param(before, uint, 0444); module_param(gap, uint, 0444); module_param(clint, uint, 0444); module_param(plic, uint, 0444); module_param(source, uint, 0444); module_param(cpus, uint, 0444); module_param(watch, uint, 0444);
 module_param(fence, uint, 0444); module_param(quiet, uint, 0444); /* the longest quiet, turns of an empty loop */
 module_param(noise, uint, 0444); /* in 1 of so many rounds stores and loads over 64 kB instead of the quiet; 0: never */
 module_param(fake, uint, 0444);  /* a check of the watcher: CPU `fake` stops by itself after 20000 rounds */
@@ -106,6 +109,19 @@ static __always_inline void fenced_store(u32 *p, u32 v)
 		asm volatile("fence rw,w\nsw %1, 0(%0)" : : "r"(p), "r"(v) : "memory");
 }
 
+/* the interrupt between CPUs taken back: one of Linux' own may be lost, so the CPU sends itself one at the end of the ms */
+static __always_inline void clear_ipi(void)
+{
+	register unsigned long a0 asm("a0") = 0, a1 asm("a1") = 0, a7 asm("a7") = 3;
+
+	asm volatile("ecall" : "+r"(a0), "+r"(a1) : "r"(a7) : "memory");
+}
+static __always_inline void turns(u32 k)
+{
+	if (k)
+		asm volatile("1: addi %0, %0, -1\nbnez %0, 1b" : "+r"(k));
+}
+
 static int run(void *arg)
 {
 	struct work *me = arg; int cpu = me - w, hart = cpuid_to_hartid_map(cpu); u32 n = 0, r = 0x9e3779b9u * (cpu + 1);
@@ -114,7 +130,7 @@ static int run(void *arg)
 		unsigned long flags; u64 end, linux_at = 0; u32 __iomem *c = timers + 2 * hart;
 
 		local_irq_save(flags);
-		if (pat == 8)
+		if (pat == 8 || pat == 10)
 			linux_at = (u64)readl_relaxed(c + 1) << 32 | readl_relaxed(c);
 		end = get_cycles64() + 200000;	/* 1 ms */
 		do {
@@ -144,12 +160,14 @@ static int run(void *arg)
 				arch_spin_lock(l);
 				burst(r & 0x20000 ? sh->burst : me->burst, n << 2 | cpu); fenced_store(&me->after, n);
 				arch_spin_unlock(l); break;
-			case 4: case 5: case 6: case 7: case 8:
+			case 4: case 5: case 6: case 7: case 8: case 9: case 10:
 				if (stores) burst(me->burst, n);
-				if (pat == 4) set_timer(get_cycles64() + 400000);
+				if (pat == 4) { turns(before); set_timer(get_cycles64() + 400000); turns(gap); }
 				else if (pat == 5) ask_version();
 				else if (pat == 7) ipi_self(hart);
 				else if (pat == 8) timer_direct(c, get_cycles64() + 400000);
+				else if (pat == 9) clear_ipi();
+				else if (pat == 10) { timer_direct(c, get_cycles64() + 400000); clear_ipi(); }
 				else for (k = 0; k < dev; k++) writel_relaxed(prio_value, prio);
 				if (mark) WRITE_ONCE(me->mark, n);
 				fenced_store(&me->after, n); break;
@@ -157,8 +175,10 @@ static int run(void *arg)
 		} while (get_cycles64() < end);
 		if (pat == 4)
 			set_timer(get_cycles64());	/* an interrupt at once, in which Linux sets its own next time again */
-		if (pat == 8)
+		if (pat == 8 || pat == 10)
 			timer_direct(c, linux_at);
+		if (pat >= 9)
+			ipi_self(hart);
 		local_irq_restore(flags);
 		cond_resched();
 	}
@@ -232,14 +252,14 @@ static int __init pat_init(void)
 {
 	int cpu, r = 0;
 
-	if (pat < 1 || pat > 8 || how > 5 || !pause || (cpus & BIT(watch)) || !cpu_online(watch))
+	if (pat < 1 || pat > 10 || how > 5 || !pause || (cpus & BIT(watch)) || !cpu_online(watch))
 		return -EINVAL;
 	w = kcalloc(nr_cpu_ids, sizeof(*w), GFP_KERNEL); sh = kzalloc(sizeof(*sh), GFP_KERNEL);
 	if (pat == 6) {
 		prio = ioremap(plic + 4 * source, 4);
 		if (prio) prio_value = readl(prio);
 	}
-	if (pat == 8) {
+	if (pat == 8 || pat == 10) {
 		u32 lo, hi; int hart = cpuid_to_hartid_map(__ffs(cpus));
 
 		/* allowed? The high word read, and the same written again */
@@ -254,7 +274,7 @@ static int __init pat_init(void)
 		}
 		pr_info("tz_pat: how %u pause %u, hart %d's compare register %08x%08x, the time %016llx\n", how, pause, hart, hi, lo, get_cycles64());
 	}
-	if (pat == 8)
+	if (pat == 8 || pat == 10)
 		smp_call_function_single(watch, reaches, NULL, 1);
 	if (!w || !sh || (pat == 6 && !prio)) { kfree(w); kfree(sh); return -ENOMEM; }
 	if (((unsigned long)w | (unsigned long)sh) & (L1_CACHE_BYTES - 1))
@@ -268,6 +288,7 @@ static int __init pat_init(void)
 	}
 	if (pat == 6) pr_info("tz_pat: %u writes of %u to the priority of source %u\n", dev, prio_value, source);
 	hold *= 10;	/* looks */
+	if (before || gap) pr_info("tz_pat: before %u gap %u\n", before, gap);
 	pr_info("tz_pat: pat %u fence %u cpus %x quiet %u noise %u, %u s\n", pat, fence, cpus, quiet, noise, secs);
 	hrtimer_setup(&look, looking, CLOCK_MONOTONIC, HRTIMER_MODE_REL_PINNED_HARD);
 	for_each_online_cpu(cpu) if (w[cpu].t) wake_up_process(w[cpu].t);

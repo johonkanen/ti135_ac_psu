@@ -1,0 +1,14 @@
+00:16:01 pat=9 mark=1: no stop in 20 s; rounds 2453036 rounds 2442345 rounds 2452104 rounds 
+00:16:24 pat=10 mark=1: no stop in 20 s; rounds 2357594 rounds 2374305 rounds 2377454 rounds 
+00:16:58 pat=4 gap=4000 mark=1: the card restarted, 518 -> 519, no console kept (corrected by hand: the script had shown the run before this one's end). Done again in parts2.txt
+00:17:33 pat=4 before=4000 mark=1: NO ANSWER
+00:17:36 the card started again, 518 -> 520
+[   23.613314] tz_pat: CPU 1 has not moved for 0.2 s, look 3
+[   23.913316] tz_pat: CPU 2 has not moved for 0.2 s, look 6
+[   24.413311] tz_pat: STOPPED pat 4 how 0 fence 0 mark 1 stores 1 cpus e after 1.1 s: CPUs 2
+[   24.413670] tz_pat: CPU 1 start 3526 mark 3526 after 3525 burst first 3526 last 3526 (32 the same) lock 00000000, still 10 looks
+[   24.422279] tz_pat: CPU 2 start 13244 mark 13244 after 13243 burst first 13244 last 13244 (32 the same) lock 00000000, still 7 looks
+[   24.434161] tz_pat: CPU 3 start 46275 mark 46274 after 46274 burst first 46275 last 46275 (32 the same) lock 00000000, still 0 looks
+[   24.446055] tz_pat: shared burst first 0 last 0, lock 00000000
+[   24.451786] tz_pat: END of the report
+[   26.213327] tz_pat: CPU 3 has not moved for 0.2 s, look 29

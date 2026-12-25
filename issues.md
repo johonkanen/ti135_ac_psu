@@ -361,11 +361,15 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    open to Linux; such a store brings the timer's interrupt, reach.txt; the register reads as 0). OpenSBI's three stores
    (mtimer_time_wr32: the low word, the high, the low again) right after each other, spaced, with a fence or a read
    between them, the low word alone, high and low: none stopped in 20 s, 2.4 to 2.8 million rounds a CPU each.
-   What is left of the firmware's call: it clears the supervisor's timer interrupt (`csrc mip`) and enables the machine's
-   (`csrs mie`) after the stores, or the stores together with the trap's own around them.
-   To try next, without a change of the firmware: a pause between the call and the fence, and one before the call; an
-   ecall that clears another interrupt in mip (the old clear_ipi), alone and after the direct stores. Then the same
-   without Linux, and the report to Efinix.
+   **It happens inside the firmware's call, and waiting does not undo it** (2026-12-26, parts.txt, parts2.txt): with an
+   empty loop of 4000 turns between the call and the next store and fence the CPUs stood all the same, after 31 to 2178
+   rounds, and one CPU alone after 53; with the loop before the call after 3526 and 13244. The old clear_ipi call, which
+   clears another interrupt in mip, alone and after the direct stores: no stop, 2.4 million rounds a CPU.
+   Left, all in OpenSBI's sbi_timer_event_start and only there together: the three stores to the CLINT among its stores to
+   the stack and the loads back, `csrc mip` for the supervisor's timer interrupt, `csrs mie` for the machine's.
+   To try next: the call's stores and loads one by one from the module; the running firmware changed in the memory only
+   (no flash written, gone at the next start), a fence before or after the stores, to find a cure. Then the same without
+   Linux, and the report to Efinix.
    The logs yocto_second_restart.card (a hang on an idle card, the old psud) and yocto_third_restart.card (a restart with
    no report in it, not explained) are from the same evening (2026-12-23).
    **psud's memory after psud** (found 2026-12-23, corrected 2026-12-24): the FPGA wrote the scope's ring and the

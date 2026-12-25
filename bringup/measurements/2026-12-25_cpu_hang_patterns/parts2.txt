@@ -1,0 +1,19 @@
+00:18:34 pat=4 gap=4000 mark=1: NO ANSWER
+00:18:38 the card started again, 520 -> 521
+[   50.888448] tz_pat: CPU 1 has not moved for 0.2 s, look 3
+[   50.888767] tz_pat: CPU 2 has not moved for 0.2 s, look 3
+[   50.888955] tz_pat: CPU 3 has not moved for 0.2 s, look 3
+[   51.688453] tz_pat: STOPPED pat 4 how 0 fence 0 mark 1 stores 1 cpus e after 1.1 s: CPUs e
+[   51.688705] tz_pat: CPU 1 start 2178 mark 2178 after 2177 burst first 2178 last 2178 (32 the same) lock 00000000, still 10 looks
+[   51.697417] tz_pat: CPU 2 start 31 mark 31 after 30 burst first 31 last 31 (32 the same) lock 00000000, still 10 looks
+[   51.708092] tz_pat: CPU 3 start 345 mark 345 after 344 burst first 345 last 345 (32 the same) lock 00000000, still 10 looks
+[   51.719198] tz_pat: shared burst first 0 last 0, lock 00000000
+[   51.725011] tz_pat: END of the report
+00:19:13 pat=4 gap=4000 cpus=2 stores=0 mark=1: NO ANSWER
+00:19:17 the card started again, 521 -> 522
+[   27.522143] tz_pat: pat 4 fence 0 cpus 2 quiet 4000 noise 4, 20 s
+[   27.822496] tz_pat: CPU 1 has not moved for 0.2 s, look 3
+[   28.622498] tz_pat: STOPPED pat 4 how 0 fence 0 mark 1 stores 0 cpus 2 after 1.1 s: CPUs 2
+[   28.622754] tz_pat: CPU 1 start 53 mark 53 after 52 burst first 0 last 0 (32 the same) lock 00000000, still 10 looks
+[   28.630424] tz_pat: shared burst first 0 last 0, lock 00000000
+[   28.636231] tz_pat: END of the report
