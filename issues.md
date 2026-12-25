@@ -316,6 +316,8 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    Not settled by it: onecpu_light's load was lighter than any with four CPUs, and one CPU draws less current.
    To try next: the SoC at a lower clock with four CPUs (an FPGA build), which tells a marginal supply or timing from a
    fault of the logic. Then a report to Efinix.
+   The logs yocto_second_restart.card (a hang on an idle card, the old psud) and yocto_third_restart.card (a restart with
+   no report in it, not explained) are from the same evening (2026-12-23).
    **psud's memory after psud** (found 2026-12-23, corrected 2026-12-24): the FPGA wrote the scope's ring and the
    measurement log (516 MB) on when psud ended, by `S01psud stop` or `restart` and at each shutdown, into memory Linux
    had taken back. psud now stops both as it ends (a signal, or its servers' end) and looks that they stand, the stop
@@ -323,7 +325,7 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    what a killed psud left. `S01psud stop` waits until psud has ended. On the card (from RAM, 3ec10b9's image): 5 stops,
    after each the scope idle, the log refused and both counts still for a second; the restart too. Not covered: psud
    killed (kill -KILL) or crashed, until it starts again. No sign that it had to do with the hangs.
-   **psud got no memory for its ring** (2026-12-24, seen three times, the last on 2026-12-25): at the start after that hang's forced restart the kernel
+   **psud got no memory for its ring** (seen three times, 2026-12-24 and 25): at the start after that hang's forced restart the kernel
    refused the 512 MB ("cma: alloc failed, req-size: 131072 pages, ret: -16") with some 516 of the area's 528 MB free,
    and psud ended. Two starts by hand failed the same way, the second after the file cache was dropped; an ordinary
    restart of the card cured it (yocto_psud_no_cma.card). The second and the third time it came after an ordinary restart,

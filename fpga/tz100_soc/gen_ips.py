@@ -41,8 +41,9 @@ overrides = {
         # capture ring held it to 86 MB/s, at 800 it reaches 106. Topaz: 600 at most. DDR_FREQ=... ./build.sh peri
         # for margin tests (200 did not run: U-Boot crashed in a TFTP download).
         "DDR_FREQ": os.environ.get("DDR_FREQ", "800" if SOC_FAMILY == "TITANIUM" else "600"),
-        "SYS_FREQ": "800",
-        "SYS_FREQ_HIDDEN": "800",
+        # the CPUs' clock, 1000 at most on a C4. SYS_FREQ=600 ./build.sh peri for a margin test (issues.md 13: the CPU hang)
+        "SYS_FREQ": os.environ.get("SYS_FREQ", "800"),
+        "SYS_FREQ_HIDDEN": os.environ.get("SYS_FREQ", "800"),
         "MEM_FREQ": "200",
         "PERI_FREQ": "200",
         "AXIM_FREQ": "200",
