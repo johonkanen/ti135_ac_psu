@@ -1,0 +1,3 @@
+22:10:44 start: start-000501 up 29 s, "version":"03ec10b9, transmit irq 2
+22:12:54 ENDED in cycle 1: no answer after the downs and ups
+22:13:26 card: start-000502 10

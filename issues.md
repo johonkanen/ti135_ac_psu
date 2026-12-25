@@ -290,6 +290,7 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    | 600mhz_idle | ms2 with the CPUs at 600 MHz (1000d53's image), before any load | - | 1.6 s after the module, CPU 0, then CPU 3 |
    | 600mhz | the same, the full load | 0 | in the first, CPU 2, 86 s in |
    | twocpu | ms2 with two CPUs (`maxcpus=2`), the full load | 5 | half a minute after the load's end, CPU 1, 642 s after the module |
+   | spread | ms2, the CPUs' timers 250 us apart, Linux' ticks apart too (`skew_tick=1`) | 0 | in the first, CPU 1, 94 s in, CPU 2 0.1 s later |
 
    So not needed for it: wfi, the driver's cache flushes (360 MB were right without them), psud, the FPGA's writing of
    the scope's ring and the log, a heavy load, the transmit interrupt on CPU 1 (fourcpu_slow: neither). With the module
@@ -326,7 +327,15 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    cycles. During the load the two CPUs were hardly ever idle (2 % in one 8 s sample). It took longer than any run with
    four CPUs (1.6 to 200 s after the load's start or the module's), but it is one run. `maxcpus=2` is no way around it.
    Its log load_yocto_twocpu.txt ends with "no restart": the hang came after it, load_yocto_twocpu.card has it.
-   Next: a report to Efinix.
+   **CPUs woken together by their timers are not needed** (2026-12-25, spread): in all the runs before, the module's
+   timers of all CPUs ran within some 50 us of each other, and so do Linux' ticks. Set apart, it hung as before: CPU 1 at
+   the same fence, in its own timer interrupt; the others' timers were 250 us and more away. `skew_tick=1` is no cure.
+   **The supplies, by the schematic** (2026-12-25, efinix_soc_board e69d9a7; not measured): nothing found that explains it.
+   Little margin: 1V8 for VCCAUX, 1.741 to 1.861 V at the parts' tolerances against 1.75 to 1.85, and 1V1, 1.062 V
+   against 1.06. Only VCORE is watched, from 0.84 V down (0.92 needed), so a dip would go unseen. To measure through a
+   hang: C554 (1V8), C543 and C813 (1V1), C5017 (VCORE), C532 (0V85), C201 (5V0), all on the bottom.
+   Next: a program that runs one pattern of stores, fences and atomics at a time on two CPUs and more, to find what
+   brings it on, first as a module, then without Linux for Efinix; then the report to them.
    The logs yocto_second_restart.card (a hang on an idle card, the old psud) and yocto_third_restart.card (a restart with
    no report in it, not explained) are from the same evening (2026-12-23).
    **psud's memory after psud** (found 2026-12-23, corrected 2026-12-24): the FPGA wrote the scope's ring and the
