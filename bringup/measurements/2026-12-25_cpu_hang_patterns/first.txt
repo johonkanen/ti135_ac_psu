@@ -1,0 +1,10 @@
+22:18:54 pat=1: no stop in 60 s; rounds 8455658 rounds 8443696 rounds 8391035 rounds 
+22:19:56 pat=2: no stop in 60 s; rounds 8368113 rounds 8321810 rounds 8378648 rounds 
+22:20:57 pat=3: no stop in 60 s; rounds 7636480 rounds 7633884 rounds 7605013 rounds 
+22:21:0x pat=4: STOPPED (written by hand: the script waited on a dead ssh), start-000502 -> start-000503
+[  463.751578] tz_pat: STOPPED pat 4 fence 0 cpus e after 1.1 s: CPUs e
+[  463.751903] tz_pat: CPU 1 start 667 after 666 burst first 667 last 667 (32 the same) lock 00000000, still 10 looks
+[  463.757418] tz_pat: CPU 2 start 1070 after 1069 burst first 1070 last 1070 (32 the same) lock 00000000, still 10 looks
+[  463.768018] tz_pat: CPU 3 start 5748 after 5747 burst first 5748 last 5748 (32 the same) lock 00000000, still 10 looks
+22:45:14 pat=4: no answer
+22:45:14 card: start-000502 -> start-000503

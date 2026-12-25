@@ -334,8 +334,13 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    Little margin: 1V8 for VCCAUX, 1.741 to 1.861 V at the parts' tolerances against 1.75 to 1.85, and 1V1, 1.062 V
    against 1.06. Only VCORE is watched, from 0.84 V down (0.92 needed), so a dip would go unseen. To measure through a
    hang: C554 (1V8), C543 and C813 (1V1), C5017 (VCORE), C532 (0V85), C201 (5V0), all on the bottom.
-   Next: a program that runs one pattern of stores, fences and atomics at a time on two CPUs and more, to find what
-   brings it on, first as a module, then without Linux for Efinix; then the report to them.
+   **A pattern that stops the CPUs at once** (2026-12-25, bringup/cpu_hang_patterns/tz_pat.c, the logs in
+   bringup/measurements/2026-12-25_cpu_hang_patterns): one pattern over and over on CPUs 1 to 3, the interrupts off for
+   a ms at a time, CPU 0 watching. 32 stores, `fence w,w`, a store: 60 s without a stop, 8.4 million rounds a CPU; the
+   same to lines shared by all, and under a lock, too. With the timer set through the firmware (an ecall, in it a store
+   to the timer's register) between the 32 stores and the fence, all three CPUs stopped within 0.1 s, after 667, 1070 and
+   5748 rounds: the 32 stores had arrived, the one after the fence not. Not known yet: whether they stand at the fence or
+   in the firmware, and whether one CPU does it alone. Then the same without Linux, and the report to Efinix.
    The logs yocto_second_restart.card (a hang on an idle card, the old psud) and yocto_third_restart.card (a restart with
    no report in it, not explained) are from the same evening (2026-12-23).
    **psud's memory after psud** (found 2026-12-23, corrected 2026-12-24): the FPGA wrote the scope's ring and the
