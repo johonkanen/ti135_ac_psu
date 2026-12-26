@@ -9,16 +9,16 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
 (2026-12-23, all of it installed over the network. "Our host" is the eMMC host of `EMMC_HOST_PLAN.md`.)
 
 - **Flash:** golden FPGA image at 0 (build 36ff1bf, crc32 9d013df1, started from at a power cycle), application
-  image at 0x800000 (build 8f06908, crc32 272bc439, confirmed 2026-12-23; the first with hVHDL_gigabit_ethernet's
+  image at 0x800000 (build 03ec10b9, crc32 e5e445d6; 8f06908 of 2026-12-23 was the first with hVHDL_gigabit_ethernet's
   MAC; the bundle 3a9597a's own was 2649a7b6), both with our host
   beside Efinix's controller.
   The boot code's slot A (OpenSBI and U-Boot at 0x600000, which the golden image starts) is on Efinix's
-  controller, its slot B (which the application image starts) on our host: since 2026-12-26 crc32 4b5ff5df, OpenSBI with
+  controller, its slot B (which the application image starts) on our host: since 2026-12-26 crc32 77aeffae, OpenSBI with
   the fences against the CPU hang (13, `CPU_HANG.md`), the U-Boot of 05df05ec before it. Slot A does not have them. U-Boot's
   environment at 0x780000 with a redundant copy at 0x790000.
 - **eMMC:** RAUC slots A and B (each a whole Linux with its kernel and FPGA image), data partition on /data.
-  The card runs slot A (bundle 0a77aee: patches 0021 and 0022, FPGA image 8f06908), slot B (3a9597a's Linux, its
-  bundled FPGA image replaced by 8f06908's) is the one before it, both on our host in HS400.
+  Since 2026-12-26 the card runs slot A (Yocto's bundle 4b6aa43, FPGA image 03ec10b9, crc32 e5e445d6); slot B is the one before
+  it (Yocto's 949a295), both on our host in HS400.
 - **To mind:** an application image without our host (any build from before it) must not meet the boot code in
   slot B, whose U-Boot needs it: the boot code of before goes back first (`EMMC_HOST_PLAN.md`). A golden image
   without our host cannot start a Linux slot that is on it.
@@ -404,10 +404,15 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    **The fewest stores that do it** (2026-12-26, hang.S, tz_pat pat=14; asm.txt, count.txt): 64 ordinary stores in a row,
    then one to the device, stop a CPU after 1 to 64 rounds; 60 seldom, 48 never; no loads needed; without the device's store or
    with it first never. It fits the 64 places in which the public VexRiscv source keeps the kind of its open writes
-   (CPU_HANG.md). So other code can do it too: writel_relaxed and psud's register writes are to be looked through.
-   Left: that; longer use; the report to Efinix; Yocto's build
-   of it on the card (built and compared 2026-12-26: the same but for a version text, CPU_HANG.md); the boot code's slot A at
-   the bench.
+   (CPU_HANG.md). So other code can do it too.
+   **The fence right before the device's store** (2026-12-26, 4b6aa43): the shortest code with `fence w,o` there goes 2.7 million
+   rounds a CPU; a register of the interrupt controller stops a CPU like the timer's does (device.txt). In OpenSBI it is now
+   at the timer's and the IPI clear's stores, with a full fence before the return from a trap; in psud in the function that
+   writes the FPGA's registers; Linux' writel has it. The boot code in slot B (crc32 77aeffae, the U-Boot as before) and the
+   Yocto bundle 4b6aa43 in Linux slot A, both over the network. The full load on them: 30 and 21 minutes, 27 cycles, 38.8 GB,
+   135 downs and ups, no stall; 4 receive stops, which the driver's watchdog cured; for 31 minutes the scope started and stopped beside it,
+   3368 times (load_fence2_30.txt, load_fence2_scope20.txt).
+   Left: longer use; the report to Efinix; Yocto's U-Boot on the card; the boot code's slot A at the bench.
    The logs yocto_second_restart.card (a hang on an idle card, the old psud) and yocto_third_restart.card (a restart with
    no report in it, not explained) are from the same evening (2026-12-23).
    **psud's memory after psud** (found 2026-12-23, corrected 2026-12-24): the FPGA wrote the scope's ring and the

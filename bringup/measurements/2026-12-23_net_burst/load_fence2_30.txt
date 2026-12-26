@@ -1,0 +1,18 @@
+09:06:28 start: start-000546 up 46 s, "version":"03ec10b9, transmit irq 2
+09:08:23 cycle 1: 1425 MB, stops 0  0-63 64- 128- .. 448- 512: 111937 460 186 248 112 36 34 2 0  down/up: 5 never stood in 5 rounds  up 164
+09:10:18 cycle 2: 1554 MB, stops 0  0-63 64- 128- .. 448- 512: 108611 541 278 109 107 0 0 0 0  down/up: 5 never stood in 5 rounds  up 279
+09:12:14 cycle 3: 1409 MB, stops 0  0-63 64- 128- .. 448- 512: 111147 442 96 29 13 0 0 0 0  down/up: 5 never stood in 5 rounds  up 395
+09:14:07 cycle 4: 1473 MB, stops 1  0-63 64- 128- .. 448- 512: 112825 655 314 93 94 21 39 42 1  down/up: 5 never stood in 5 rounds  up 508
+09:16:03 cycle 5: 1474 MB, stops 0  0-63 64- 128- .. 448- 512: 110343 705 274 104 86 52 19 0 0  down/up: 5 never stood in 5 rounds  up 624
+09:17:58 cycle 6: 1409 MB, stops 0  0-63 64- 128- .. 448- 512: 112468 270 107 39 0 0 0 0 0  down/up: 5 never stood in 5 rounds  up 739
+09:19:52 cycle 7: 1552 MB, stops 0  0-63 64- 128- .. 448- 512: 121791 361 130 21 0 0 0 0 0  down/up: 5 never stood in 5 rounds  up 853
+09:21:46 cycle 8: 1504 MB, stops 0  0-63 64- 128- .. 448- 512: 123189 315 107 25 0 0 0 0 0  down/up: 5 never stood in 5 rounds  up 967
+09:23:40 cycle 9: 1472 MB, stops 0  0-63 64- 128- .. 448- 512: 122946 436 186 48 4 0 0 0 0  down/up: 5 never stood in 5 rounds  up 1082
+09:25:33 cycle 10: 1552 MB, stops 0  0-63 64- 128- .. 448- 512: 123884 476 135 44 16 0 0 0 0  down/up: 5 never stood in 5 rounds  up 1194
+09:27:26 cycle 11: 1424 MB, stops 0  0-63 64- 128- .. 448- 512: 123983 353 75 51 38 16 48 5 0  down/up: 5 never stood in 5 rounds  up 1308
+09:29:21 cycle 12: 1504 MB, stops 0  0-63 64- 128- .. 448- 512: 123337 338 99 8 0 0 0 0 0  down/up: 5 never stood in 5 rounds  up 1422
+09:31:15 cycle 13: 1472 MB, stops 0  0-63 64- 128- .. 448- 512: 122939 325 63 31 16 0 0 0 0  down/up: 5 never stood in 5 rounds  up 1536
+09:33:10 cycle 14: 1536 MB, stops 0  0-63 64- 128- .. 448- 512: 122652 459 66 46 0 0 0 0 0  down/up: 5 never stood in 5 rounds  up 1651
+09:35:03 cycle 15: 1520 MB, stops 0  0-63 64- 128- .. 448- 512: 123274 279 79 1 0 0 0 0 0  down/up: 5 never stood in 5 rounds  up 1764
+09:36:57 cycle 16: 1504 MB, stops 0  0-63 64- 128- .. 448- 512: 123260 395 97 33 21 34 1 0 0  down/up: 5 never stood in 5 rounds  up 1878
+09:36:57 no restart in 16 cycles

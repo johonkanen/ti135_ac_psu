@@ -1,0 +1,13 @@
+09:37:39 start: start-000546 up 1916 s, "version":"03ec10b9, transmit irq 2
+09:39:33 cycle 1: 1312 MB, stops 0  0-63 64- 128- .. 448- 512: 109993 679 267 163 233 62 37 0 0  down/up: 5 never stood in 5 rounds  up 2034
+09:41:27 cycle 2: 1409 MB, stops 0  0-63 64- 128- .. 448- 512: 110086 646 273 89 91 100 55 8 0  down/up: 5 never stood in 5 rounds  up 2148
+09:43:23 cycle 3: 1409 MB, stops 0  0-63 64- 128- .. 448- 512: 111787 765 341 180 40 40 20 0 0  down/up: 5 never stood in 5 rounds  up 2264
+09:45:18 cycle 4: 1314 MB, stops 0  0-63 64- 128- .. 448- 512: 110468 432 125 43 14 6 0 0 0  down/up: 5 never stood in 5 rounds  up 2379
+09:47:13 cycle 5: 1409 MB, stops 2  0-63 64- 128- .. 448- 512: 108425 321 172 59 33 37 37 29 1  down/up: 5 never stood in 5 rounds  up 2494
+09:49:10 cycle 6: 1409 MB, stops 1  0-63 64- 128- .. 448- 512: 109537 688 204 92 65 134 56 7 0  down/up: 5 never stood in 5 rounds  up 2611
+09:51:04 cycle 7: 1361 MB, stops 0  0-63 64- 128- .. 448- 512: 112620 624 263 133 89 28 24 0 0  down/up: 5 never stood in 5 rounds  up 2725
+09:53:01 cycle 8: 1362 MB, stops 0  0-63 64- 128- .. 448- 512: 107648 752 245 98 65 11 0 0 0  down/up: 5 never stood in 5 rounds  up 2842
+09:54:58 cycle 9: 1329 MB, stops 0  0-63 64- 128- .. 448- 512: 108377 566 190 148 63 57 15 0 0  down/up: 5 never stood in 5 rounds  up 2959
+09:56:51 cycle 10: 1297 MB, stops 0  0-63 64- 128- .. 448- 512: 111666 665 171 57 56 25 0 0 0  down/up: 5 never stood in 5 rounds  up 3072
+09:58:46 cycle 11: 1393 MB, stops 0  0-63 64- 128- .. 448- 512: 112774 500 152 98 63 19 0 0 0  down/up: 5 never stood in 5 rounds  up 3187
+09:58:46 no restart in 11 cycles

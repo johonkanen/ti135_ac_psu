@@ -1,0 +1,21 @@
+09:37:43 running before: True config: None
+09:38:41 arms 53 captures 50 connections lost 0
+09:39:42 arms 227 captures 217 connections lost 1
+09:40:42 arms 288 captures 275 connections lost 1
+09:41:43 arms 417 captures 387 connections lost 1
+09:42:43 arms 502 captures 466 connections lost 1
+09:43:44 arms 648 captures 603 connections lost 1
+09:44:44 arms 751 captures 703 connections lost 1
+09:45:44 arms 886 captures 830 connections lost 1
+09:46:44 arms 1010 captures 951 connections lost 1
+09:47:45 arms 1079 captures 1001 connections lost 1
+09:48:45 arms 1220 captures 1141 connections lost 1
+09:49:46 arms 1276 captures 1177 connections lost 1
+09:50:47 arms 1415 captures 1311 connections lost 1
+09:51:47 arms 1527 captures 1418 connections lost 2
+09:52:48 arms 1663 captures 1548 connections lost 3
+09:53:49 arms 1759 captures 1641 connections lost 3
+09:54:51 arms 1899 captures 1771 connections lost 3
+09:55:51 arms 1954 captures 1816 connections lost 3
+09:56:52 arms 2096 captures 1943 connections lost 3
+09:57:42 END arms 2138 captures 1982 connections lost 3

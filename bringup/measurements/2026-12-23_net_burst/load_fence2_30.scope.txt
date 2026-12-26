@@ -1,0 +1,14 @@
+09:06:34 running before: True config: None
+09:07:33 arms 57 captures 50 connections lost 0
+09:08:35 arms 250 captures 234 connections lost 0
+09:09:35 arms 337 captures 313 connections lost 0
+09:10:35 arms 503 captures 471 connections lost 1
+09:11:35 arms 583 captures 545 connections lost 1
+09:12:35 arms 690 captures 635 connections lost 1
+09:13:35 arms 803 captures 745 connections lost 1
+09:14:35 arms 922 captures 855 connections lost 2
+09:15:35 arms 1052 captures 980 connections lost 2
+09:16:36 arms 1161 captures 1077 connections lost 2
+09:17:36 arms 1226 captures 1140 connections lost 2
+09:17:52 the supply is not off: stopped
+09:17:53 END arms 1230 captures 1140 connections lost 3

@@ -12,8 +12,10 @@ what was changed, how well that is tested and what is still open.
   timer interrupt.
 - **Where the fault is:** very likely in the processor's handling of its writes, not in Linux or the firmware. The same loads
   and stores done by a test program, without the firmware, stop a core as well.
-- **The way around it:** two fence instructions in the firmware (OpenSBI), one before and one after that call. The fault
-  is still in the chip; the fences keep this call from running into it.
+- **The way around it:** a fence right before the store to the device, so that the ordinary stores are finished first. The
+  firmware (OpenSBI) and psud now have it, Linux' drivers had it already. The fault is still in the chip.
+- **The rule for new code:** write a device's register only through psud's `RegisterBus`, Linux' `writel` or OpenSBI's
+  `writel`, never through `writel_relaxed` or a bare pointer.
 - **The result:** the load that hung 7 of 7 times within 200 s runs without a hang (table below).
 
 ## Terms
@@ -111,7 +113,7 @@ Over and over on three cores, the interrupts off for a ms at a time:
 | the device's store first, 64 or 128 ordinary ones after it | none, 0.8 million |
 
 Loads between them change nothing, nor do two more stores to the device. The device was the timer's register in all of these;
-another one has not been tried after so many stores.
+the interrupt controller's (a priority register of a source not in use) stops a core as well, after 64 stores and after 128 (device.txt).
 
 **What fits this:** the public source keeps the kinds of the writes not yet confirmed in a list of **64** places (`history`,
 `pendingMax`). It holds new stores back when the list is nearly full, but learns so one clock late. If a store to a device
@@ -128,30 +130,24 @@ between them, and then comes the timer.
 
 ## The fix
 
-`fence iorw,iorw` waits for all earlier reads and writes, to memory and to devices. OpenSBI now does one right before the
-timer is set and one right after (`sbi_ecall_time.c`; the old form of the call in `sbi_ecall_legacy.c` likewise):
+A light fence, `fence w,o` (the earlier stores to memory before the later ones to devices), right before the device's store.
+It is what Linux' `writel` does. With it the shortest code above no longer stops a core: 64 and 128 stores before the
+device's, 2.7 million rounds on each of three cores (`hang_24`, `hang_25`, device.txt).
 
-```c
-	if (funcid == SBI_EXT_TIME_SET_TIMER) {
-		mb();
-		sbi_timer_event_start(...);
-		mb();
-	}
-```
+| Where | What |
+|---|---|
+| OpenSBI, the timer (`aclint_mtimer.c`) | `writel` in the place of `writel_relaxed` for the first of its three stores |
+| OpenSBI, clearing another core's interrupt (`aclint_mswi.c`) | the same; it comes after some 50 stores of the trap. Sending one has a fence of its own |
+| OpenSBI, the return from every trap (`fw_base.S`) | `fence iorw,iorw`: the interrupted code may stand between its own fence and its store to a device |
+| psud (`daemon/src/bus.rs`) | `fence w,o` in the one function that writes the FPGA's registers |
+| Linux | nothing: `writel` has the fence. `writel_relaxed` is in two drivers of this kernel only: in the interrupt controller's for another chip's fault, and in the GPIO's start |
 
-- **The one before** is the one that matters by what is known now: the trap's stores are finished, and only some ten more
-  come before the timer's, far from 60.
-- **The one after** lets the timer's writes finish before the firmware goes on. That it was enough alone in the module's test
-  is not explained.
- In the module's test either fence alone was enough;
-both are in, because that is what was tested under load, and they cost next to nothing: with both, the pattern ran as many
-rounds as with a call that did nothing.
+OpenSBI's part is `linux/meta-tz100/recipes-bsp/opensbi/files/0004-stores-to-devices-only-after-those-to-memory.patch`, so every
+boot code built from here on has it. It takes the place of the first fix, a full fence before and after the timer's call
+(2ed9b8d), which left the other core's interrupt out.
 
-**Why not in Linux?** It was tried: a fence before the ecall does not help, because the firmware's own stores come after it. A
-fence after the ecall is where the core stands. It has to be inside the firmware.
-
-The patch is `linux/meta-tz100/recipes-bsp/opensbi/files/0004-lib-sbi-fences-around-set_timer.patch`, so every
-boot code built from here on has it.
+**Why not in Linux alone?** It was tried: a fence before the ecall does not help, because the firmware's own stores come after
+it. It has to be inside the firmware.
 
 ## How well it is tested
 
@@ -164,23 +160,26 @@ The full load: two network clients, five downs and ups of the network in each cy
 | Fences in the RAM copy of the firmware | 11 min, 9.1 GB | no hang |
 | The fences taken out again, without a restart | 80 s | hung (the seventh of the 7) |
 | Fences in the RAM copy again | 30 min, 23.7 GB | no hang |
-| **Fences in the installed boot code** | 30 min, 24.1 GB | no hang |
+| The first fix in the installed boot code | 30 min, 24.1 GB | no hang |
+| **The fences right before the device, installed (boot code and psud)** | 51 min in two runs, 38.8 GB; for 31 min of them the scope started and stopped beside it, 3368 times | no hang |
 
-The timer call's pattern, which stopped three cores within about 0.1 s, runs 20 s on the installed boot code without a stop:
+The timer call's pattern, which stopped three cores within about 0.1 s, ran 20 s on the boot code with the first fix without a stop:
 2.4 million rounds on each core.
 
 ## What is on the card
 
-- **Boot slot B** (the one it starts from): OpenSBI with the fences and the same U-Boot as before, `boot_update.bin` with CRC-32
-  4b5ff5df, installed over the network and confirmed on 2026-12-26. Built with Buildroot's compiler, which gives the earlier
-  OpenSBI bit for bit without the patch; so the fences are the only change.
+- **Boot slot B** (the one it starts from): OpenSBI with the fences of 4b6aa43 and the same U-Boot as before, `boot_update.bin`
+  with CRC-32 77aeffae, installed over the network, confirmed and read back on 2026-12-26. Built with Buildroot's compiler.
+- **Linux slot A** (the one it runs): Yocto's bundle 4b6aa43 with the new psud and the FPGA image it had (03ec10b9). Slot B
+  has the Linux before it, 949a295.
 - **Boot slot A**, which only the golden FPGA image uses, is as it was, **without the fences**. A card that has fallen
   back to its golden image can still hang.
 
 To see which boot code runs: `grep "boot code" /data/log/psud.log` on the card.
 
-To go back: the earlier boot code is `linux/output/images/boot_update.bin` of the worktree `hs400` (CRC-32 05df05ec);
-`curl --data-binary @boot_update.bin http://CARD/update` installs it. The hangs come back with it.
+To go back: the boot code with the first fix has CRC-32 4b5ff5df; the one without any fence is `linux/output/images/boot_update.bin`
+of the worktree `hs400` (CRC-32 05df05ec);
+`curl --data-binary @boot_update.bin http://CARD/update` installs it. The hangs come back with the latter.
 
 To test a card: `insmod tz_pat.ko pat=4 secs=20`. Without the fences a core stops within a second and the module restarts
 the card; do it only with the power stage off.
@@ -188,15 +187,11 @@ the card; do it only with the power stage off.
 ## Still open
 
 1. **Longer use.** The runs under load are minutes and hours are still to come, best with the card in its normal use.
-2. **Other code with the same mix.** Any code that does some 60 stores in a row and then writes a device's register can hang a
-   core, on the fixed boot code too. Linux' `writel` has a fence before its store, so it is safe by what is known.
-   `writel_relaxed` has none, nor has psud, which writes the FPGA's registers through a mapping (`daemon/src/bus.rs`). To be
-   looked through, and a fence put before the device's store where many stores may come before it.
-3. **Yocto's build on the card.** Built and compared (2026-12-26, of 733f19a): its OpenSBI has the four fences in the same
-   places and the same instructions as the installed one, but for the banner's version text ("v1.7" in place of "1.7" put
-   together from two numbers) and the addresses that moved with it. Its U-Boot is the same version with the same
-   configuration, by another build of the compiler and with another build date. Not yet run on the card: `boot_update.bin`
-   with CRC-32 a35d63fe.
+2. **Other code with the same mix**, brought in later: the rule at the top. The fence does not help where an interrupt that
+   does not go through the firmware comes between a driver's fence and its store and does some 60 stores itself; Linux' own
+   interrupt entry has not been counted.
+3. **Yocto's U-Boot on the card.** Yocto's boot code is built with these fences too (`boot_update.bin` with CRC-32 527b13cb),
+   but has not been run on the card: its U-Boot is the same version with the same configuration by another build.
 4. **Boot slot A** without the fences (above). It is written at the bench only.
 5. **A report to Efinix**, with the code above. A program without Linux around it, and the overrun shown in a simulation of the
    public source, would make it stronger.
