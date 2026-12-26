@@ -32,7 +32,7 @@ def download(number, into):
         got += n
     into.append(np.frombuffer(data, dtype="<i2", offset=10).reshape(-1, 8))
 
-ws = PsudWs(args.host); ws.pump(3); good = True
+ws = PsudWs(args.host, hold="dhb_limit"); ws.pump(3); good = True
 trip = lambda: (ws.status.get("dhb_trip") or [0])[0]
 def config(**c): ws.send({"type": "config", "config": c}); ws.pump(0.5)
 try:

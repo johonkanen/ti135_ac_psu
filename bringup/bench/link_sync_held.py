@@ -54,7 +54,7 @@ class Registers:
 link = lambda r: (r + 15.197) / 16.857480
 config = {"divider": 9, "length": 60000, "pre_percent": 10, "trigger_channel": 0, "trigger_edge": 0, "trigger_level": 1,
           "mode": "normal", "sources": [20, 11, 42, 37, 21, 15, 41, 19]}
-ws = PsudWs(args.host); ws.pump(3)
+ws = PsudWs(args.host, hold="link_sync_held"); ws.pump(3)
 regs = Registers(args.host, ws)
 print("1420..1429:", [regs.read(r) for r in range(1420, 1430)], flush=True)
 ws.send({"type": "config", "config": config}); ws.pump(0.5); ws.captures.clear()

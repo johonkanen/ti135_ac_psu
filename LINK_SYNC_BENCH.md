@@ -13,8 +13,9 @@ The power stage runs: someone at the bench throughout, a hand near the source's 
 1. At the bench: the source as on 2026-12-10 (links at 130 V), its current limit set, **nothing on the output**,
    nobody touching the power stage. The input and the links hold their voltage with the supply "off".
 2. The card: `curl http://CARD/update` shows version 0db92578 or later, confirmed; `/system` shows the supply off.
-   One card only: `find_card.sh`'s address is the card the power stage is on. No page of psud open in a
-   browser (a page counts as someone there, and the supply then outlives a lost script: issues.md 13).
+   One card only: `find_card.sh`'s address is the card the power stage is on. Pages of psud may be
+   open to watch when psud has the hold (the script says so if it has not); with an older psud none, for a page
+   counts as someone there and the supply then outlives a lost script (issues.md 13).
 3. `python3 bringup/bench/link_sync_held.py CARD OUT --dry`: the registers 1420..1429 read
    66048, 337 (395 in db92578), .., 625, 62500, .., 6250, 719; a capture comes; nothing is started.
 

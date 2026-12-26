@@ -483,7 +483,23 @@ async fn follow_log(log: Arc<MeasurementLog>, tcp: TcpStream, from: u64) {
               started.elapsed().as_secs_f64());
 }
 
+/// A stream that does not start: why, in the status and in the close frame.
+async fn end_unstarted(scope: &Scope, tcp: &TcpStream, end: &'static str) {
+    scope.set_streaming(false, Some(end));
+    let mut close = 1011u16.to_be_bytes().to_vec();
+    close.extend_from_slice(end.as_bytes());
+    let mut frame = frame_header(0x8, close.len());
+    frame.extend_from_slice(&close);
+    let _ = tokio::time::timeout(Duration::from_secs(1), write_all(tcp, &frame)).await;
+}
+
+/// a stream's end when a script holds the card (scope.rs): the capture is the script's then
+const HELD: &str = "held by a script";
+
 async fn run(stream: Stream, tcp: TcpStream) {
+    if stream.scope.held() {
+        return end_unstarted(&stream.scope, &tcp, HELD).await;
+    }
     let me = stream.generation.fetch_add(1, Ordering::SeqCst) + 1;
     let scope = stream.scope;
     // the one before ours ends at its next look ("new client"); the capture restarts for this one
@@ -496,14 +512,7 @@ async fn run(stream: Stream, tcp: TcpStream) {
     };
     if ring == 0 {
         // no memory for the scope's ring (capture.rs, NoCapture)
-        const END: &str = "no scope";
-        scope.set_streaming(false, Some(END));
-        let mut close = 1011u16.to_be_bytes().to_vec();
-        close.extend_from_slice(END.as_bytes());
-        let mut frame = frame_header(0x8, close.len());
-        frame.extend_from_slice(&close);
-        let _ = tokio::time::timeout(Duration::from_secs(1), write_all(&tcp, &frame)).await;
-        return;
+        return end_unstarted(&scope, &tcp, "no scope").await;
     }
     scope.set_streaming(true, None);
     let tcp = Arc::new(tcp);
@@ -533,6 +542,9 @@ async fn run(stream: Stream, tcp: TcpStream) {
     let end = loop {
         if stream.generation.load(Ordering::SeqCst) != me {
             break "new client";
+        }
+        if scope.held() {
+            break HELD;
         }
         if closed.load(Ordering::SeqCst) {
             break "client closed";

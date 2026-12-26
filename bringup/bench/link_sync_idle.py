@@ -20,7 +20,7 @@ def reg(r, v=None):
                           capture_output=True, text=True, timeout=30).stdout.strip()
 config = {"divider": 9, "length": 60000, "pre_percent": 10, "trigger_channel": 0, "trigger_edge": 0, "trigger_level": 1,
           "mode": "normal", "sources": [int(x) for x in args.sources.split(",")]}
-ws = PsudWs(args.host); ws.pump(3)
+ws = PsudWs(args.host, hold="link_sync_idle"); ws.pump(3)
 ws.send({"type": "config", "config": config}); ws.pump(0.5); ws.captures.clear()
 t0 = time.time(); ws.send({"type": "supply_run"})
 def show(what): print(f"{time.time() - t0:6.2f} s  {what}: {ws.line()}", flush=True)

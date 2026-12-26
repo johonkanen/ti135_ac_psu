@@ -20,6 +20,9 @@
 // pages themselves (localStorage, sessionStorage), so it comes back as it was. Banner.hello(message) from a
 // page with its own connection.
 //
+// A script that runs the supply holds the board (its status has the script's name in "held"): the pages then show
+// what it does, the board does only their stops, and the banner offers only those.
+//
 // A page with its own /ws connection hands it over (Banner.useSocket(send), and each status to
 // Banner.status), so the banner takes no client of the board's few; a page without one gets the
 // banner's own, with the heartbeat the board's watchdog wants.
@@ -128,6 +131,13 @@ const Banner = (() => {
     output.title = supply === 'idle' || supply === 'running' ? '' : 'Start first: the output switches on from idle';
     stop.disabled = false;
     clear.hidden = supply !== 'tripped';
+    if (last.held) {
+      power.disabled = supply === 'off';
+      run.disabled = true;
+      output.disabled = supply !== 'running';
+      run.title = output.title = `${last.held} holds the board`;
+    }
+    clear.disabled = !!last.held;
     const parts = [`gate drivers ${count}/6`];
     if (last.dc_links) parts.push(`DC links ${last.dc_links[0].toFixed(1)} V / ${last.dc_links[1].toFixed(1)} V`);
     if (last.waveform) parts.push(last.waveform[0] ? `waveform ${last.waveform[0]} points` : 'no waveform loaded');
@@ -140,6 +150,7 @@ const Banner = (() => {
     if (reasons[ended] && supply !== 'running' && supply !== 'starting' && supply !== 'idle') {
       parts.push(`the last start ended by ${reasons[ended]}`);
     }
+    if (last.held) parts.unshift(`${last.held} is running: this page watches, Stop works`);
     if (notice && Date.now() < notice.until) parts.unshift(notice.text);
     detail.textContent = parts.join(' · ');
   }

@@ -29,7 +29,7 @@ def start(ws):
 def standing(st): return st.get("supply") in ("stopped", "off", "tripped") and not (st.get("output") or [0])[0] & 1 and not (st.get("dhb") or [0])[0] & 3
 
 if args.child:  # the one that is killed
-    ws = PsudWs(args.host)
+    ws = PsudWs(args.host, hold="stops")
     print("RUNNING" if start(ws) else "NOT RUNNING", flush=True)
     ws.pump(60); sys.exit()
 
@@ -48,7 +48,7 @@ try:
         took = time.time() - t0; ok = state in ("stopped", "off") and took < 4.5
         print(f"{took:.2f} s after it: {state}")
     else:
-        ws = PsudWs(args.host); hello = {}
+        ws = PsudWs(args.host, hold="stops"); hello = {}
         if not start(ws): raise SystemExit("the sine did not start")
         if args.way == "script": ws.send({"type": "supply_stop"}); wait = 3
         if args.way == "trip": limit = 150.0; ws.send({"type": "config", "config": {"dhb_overvoltage": args.trip_at}}); wait = 3
@@ -59,7 +59,7 @@ try:
 finally:
     if child: child.kill()
     try:
-        end = ws or PsudWs(args.host)
+        end = ws or PsudWs(args.host, hold="stops")
         end.send({"type": "supply_stop"}); end.pump(1.0)
         if limit: end.send({"type": "config", "config": {"dhb_overvoltage": limit}}); end.pump(0.5)
         end.send({"type": "supply_power", "on": 0}); end.pump(1.5); print("off:    ", end.line())

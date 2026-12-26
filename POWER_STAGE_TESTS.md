@@ -67,8 +67,9 @@ patterns in `2026-12-25_cpu_hang_patterns/ghz.txt` and `yocto_boot.txt`.
 
 ## Session B: the power stage, 800 MHz, the user at the bench throughout
 
-**Before:** the source at 120 V with its current limit set; a hand near its switch and the panel's STOP; no page of psud open in a
-browser (it counts as someone there); the kernel's messages followed over SSH. Nobody touches the power stage: **the links stay
+**Before:** the source at 120 V with its current limit set; a hand near its switch and the panel's STOP. psud's pages may be open
+to watch once the card's psud has the hold ("held" in `/ws`'s status: the script takes the card, a page shows the run and can stop
+it); with an older psud no page may be open (it counts as someone there); the kernel's messages followed over SSH. Nobody touches the power stage: **the links stay
 charged after "off"** (the secondary still 130 V after the last run, the primary at 114 V from the source).
 
 **Stop at once:** a trip not asked for, a link more than 10 V from 130 V, a sound, a smell, or the card gone from the network. The

@@ -86,7 +86,8 @@ async fn ws(State(web): State<Web>, upgrade: WebSocketUpgrade) -> Response {
 
 async fn client(scope: Arc<Scope>, socket: WebSocket) {
     let mut rx = scope.subscribe();
-    let _client = scope.client();
+    let me = scope.client();
+    let id = me.id;
     let (mut sink, mut stream) = socket.split();
     if sink.send(Message::Text(scope.hello().into())).await.is_err() {
         return;
@@ -105,7 +106,7 @@ async fn client(scope: Arc<Scope>, socket: WebSocket) {
                 Ok(Some(Ok(Message::Text(text)))) => {
                     let scope = scope.clone();
                     // the commands touch the FPGA's registers and the scope's lock: off the async threads
-                    let _ = tokio::task::spawn_blocking(move || scope.handle_command(&text)).await;
+                    let _ = tokio::task::spawn_blocking(move || scope.handle_command(id, &text)).await;
                 }
                 Ok(Some(Ok(Message::Close(_)))) | Ok(Some(Err(_))) | Ok(None) => break,
                 Ok(Some(Ok(_))) => {}

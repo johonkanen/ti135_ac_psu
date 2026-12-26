@@ -8,10 +8,15 @@
 //!
 //! An acquisition thread takes the captures, a housekeeping thread kicks the FPGA's watchdogs, sends the status
 //! when nothing else does and runs the delayed actions. Messages to every page go through a broadcast channel.
+//!
+//! A script that runs the supply holds the card: {"type": "hold", "name": "..."}, until {"type": "release"} or the
+//! end of its connection. Pages stay open and see all of it, but only the holder's messages count as someone there
+//! (or an open page would keep the supply up behind a script that died), and of the others' only the stops are done.
+//! The status has the holder's name in "held", null when nobody holds it.
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -37,6 +42,10 @@ const WATCHDOG_KICK: Duration = Duration::from_millis(200);
 const CLIENT_SILENCE: Duration = Duration::from_millis(3000);
 /// the acquisition's waits are in slices of this: new settings, a stop or a force take effect within one
 const WAIT_SLICE: Duration = Duration::from_millis(10);
+/// a holder gone, its hold ends once the supply is down and nothing was kicked for this long: longer than the
+/// silence and the FPGA's watchdogs (1 s) together, so nothing it started without the sequencer runs on either
+const HOLD_AFTER: Duration = Duration::from_millis(4500);
+const HOLDER_NAME_MAX: usize = 40;
 const HEADER_MAX: usize = 512;
 
 /// why the sequencer's last start ended (supply_sequencer.vhd, register 0's bits 15:12); none for a stop
@@ -102,7 +111,25 @@ impl Session {
     }
 }
 
+/// the script that holds the card
+struct Holder {
+    client: u64,
+    name: String,
+    /// its connection is open and it has not released the card
+    there: bool,
+}
+
+/// what is done for anyone while a script holds the card: whatever only stops
+fn is_a_stop(kind: &str, message: &Value) -> bool {
+    match kind {
+        "supply_stop" | "output_off" | "output_stop" | "waveform_stop" | "boost_stop" | "dhb_stop" => true,
+        "supply_power" => message.get("on").and_then(Value::as_f64).unwrap_or(0.0) == 0.0,
+        _ => false,
+    }
+}
+
 struct State {
+    holder: Option<Holder>,
     config: ScopeConfig,
     session: Session,
     session_save_at: Option<Instant>,
@@ -137,11 +164,16 @@ struct State {
     stream_end: &'static str,
 }
 
-pub struct ClientGuard(Arc<Scope>);
+pub struct ClientGuard {
+    scope: Arc<Scope>,
+    /// the connection's number, for handle_command
+    pub id: u64,
+}
 
 impl Drop for ClientGuard {
     fn drop(&mut self) {
-        self.0.clients.fetch_sub(1, Ordering::Relaxed);
+        self.scope.clients.fetch_sub(1, Ordering::Relaxed);
+        self.scope.let_go(self.id);
     }
 }
 
@@ -162,6 +194,7 @@ pub struct Scope {
     /// the face panel's touch screen calibration (panel.rs)
     pub touch: Touch,
     clients: AtomicUsize,
+    next_client: AtomicU64,
     pub capture: Mutex<Box<dyn Capture>>,
     state: Mutex<State>,
     names: Vec<String>,
@@ -200,8 +233,10 @@ impl Scope {
             fpga,
             touch: Touch::default(),
             clients: AtomicUsize::new(0),
+            next_client: AtomicU64::new(1),
             capture: Mutex::new(capture),
             state: Mutex::new(State {
+                holder: None,
                 config,
                 session_save_at: None,
                 session_saved,
@@ -274,7 +309,37 @@ impl Scope {
     /// a /ws client for as long as the guard lives (the face panel shows how many)
     pub fn client(self: &Arc<Scope>) -> ClientGuard {
         self.clients.fetch_add(1, Ordering::Relaxed);
-        ClientGuard(self.clone())
+        ClientGuard { scope: self.clone(), id: self.next_client.fetch_add(1, Ordering::Relaxed) }
+    }
+
+    /// the holder's connection ended or it released the card: the hold ends in supply_watch, with the supply down
+    fn let_go(&self, client: u64) {
+        if let Some(holder) = self.state.lock().unwrap().holder.as_mut()
+            && holder.client == client
+        {
+            holder.there = false;
+        }
+    }
+
+    /// a script holds the card: the stream's port turns pages away
+    pub fn held(&self) -> bool {
+        self.state.lock().unwrap().holder.is_some()
+    }
+
+    /// The card for one script alone. One that holds it already keeps it, unless it is gone with the supply down.
+    fn hold(&self, s: &mut State, client: u64, name: &str) {
+        let step = self.fpga.sequencer_state() & 0xf;
+        let down = step == 0 || step == 9;
+        if s.holder.as_ref().is_some_and(|h| h.client != client && (h.there || !down)) {
+            return;
+        }
+        let name: String = name.chars().filter(|c| !c.is_control()).take(HOLDER_NAME_MAX).collect();
+        let name = if name.is_empty() { "a script".to_string() } else { name };
+        if s.holder.as_ref().is_none_or(|h| h.client != client) {
+            eprintln!("psud: held by {name}: pages watch and can stop");
+        }
+        s.holder = Some(Holder { client, name, there: true });
+        s.heard = Instant::now();
     }
 
     pub fn client_count(&self) -> usize {
@@ -459,6 +524,7 @@ impl Scope {
             "supply": self.supply_state(),
             "gate_power": s.config.gate_power,
             "sequencer": f.sequencer_state(),
+            "held": s.holder.as_ref().map(|h| h.name.as_str()),
             "stream_end": s.stream_end,
             "armed_version": s.armed_version,
         });
@@ -544,6 +610,9 @@ impl Scope {
             }
         }
         s.supply_up = up;
+        if !up && s.holder.as_ref().is_some_and(|h| !h.there) && now.saturating_duration_since(s.heard) >= HOLD_AFTER {
+            s.holder = None;
+        }
         if now - s.heard < CLIENT_SILENCE || s.panel_started {
             self.fpga.output_kick();
             self.fpga.boost_kick();
@@ -573,14 +642,39 @@ impl Scope {
 
     // ------------------------------------------------------------------------------------------- commands
 
-    /// a page's or a script's message
-    pub fn handle_command(&self, text: &str) {
+    /// a page's or a script's message, `client` its connection (ClientGuard)
+    pub fn handle_command(&self, client: u64, text: &str) {
         let Ok(message) = serde_json::from_str::<Value>(text) else { return };
         let kind = message.get("type").and_then(Value::as_str).unwrap_or("");
         let number = |key: &str, default: f64| message.get(key).and_then(Value::as_f64).unwrap_or(default);
         let mut configured = false;
         let mut s = self.state.lock().unwrap();
-        s.heard = Instant::now();
+        match kind {
+            "hold" => {
+                self.hold(&mut s, client, message.get("name").and_then(Value::as_str).unwrap_or(""));
+                drop(s);
+                self.broadcast_status();
+                return;
+            }
+            "release" => {
+                drop(s);
+                self.let_go(client);
+                return;
+            }
+            _ => {}
+        }
+        if s.holder.as_ref().is_none_or(|h| h.client == client && h.there) {
+            s.heard = Instant::now();
+        } else if !is_a_stop(kind, &message) {
+            drop(s);
+            match kind {
+                "heartbeat" => {}
+                // the page has shown its own change already: the card's settings to it again
+                "config" => self.broadcast_config(),
+                _ => self.broadcast_status(),
+            }
+            return;
+        }
         if kind == "heartbeat" {
             return; // a page still there
         }
@@ -710,7 +804,10 @@ impl Scope {
     /// the face panel's buttons (START, OUTPUT on and off)
     pub fn panel_command(&self, kind: &str) {
         let mut s = self.state.lock().unwrap();
+        // (START would also keep the supply up behind a script that died)
+        let held = s.holder.is_some();
         match kind {
+            "supply_run" | "output_on" if held => eprintln!("psud: the face panel's {kind} not done: a script holds the card"),
             "supply_run" => {
                 self.supply_run(&mut s);
                 if self.fpga.sequencer_state() & 0xf != 0 {
@@ -1017,9 +1114,9 @@ mod tests {
         let hello: Value = serde_json::from_str(&scope.hello()).unwrap();
         assert_eq!(hello["session"]["running"], false);
         assert_eq!(hello["session"]["waveform"], Value::Null);
-        scope.handle_command(r#"{"type":"run"}"#);
-        scope.handle_command(r#"{"type":"waveform_load","points":[[10.5,40],[-10.5,40]],"passes":3}"#);
-        scope.handle_command(r#"{"type":"output_test","mode":"voltage","before":0,"after":20,"step":1100,"periods":2200}"#);
+        scope.handle_command(0, r#"{"type":"run"}"#);
+        scope.handle_command(0, r#"{"type":"waveform_load","points":[[10.5,40],[-10.5,40]],"passes":3}"#);
+        scope.handle_command(0, r#"{"type":"output_test","mode":"voltage","before":0,"after":20,"step":1100,"periods":2200}"#);
         scope.flush_session();
 
         let (scope, bus) = start();
@@ -1036,7 +1133,7 @@ mod tests {
         assert_eq!(bus.read(760), 0, "the gate driver supplies stay off");
         assert_eq!(scope.supply_state(), "off");
         // stopped: the next start stays stopped
-        scope.handle_command(r#"{"type":"stop"}"#);
+        scope.handle_command(0, r#"{"type":"stop"}"#);
         scope.flush_session();
         let (scope, _) = start();
         assert!(!scope.state.lock().unwrap().running);
@@ -1056,7 +1153,7 @@ mod tests {
     fn a_config_command_is_broadcast_and_reaches_the_fpga() {
         let scope = scope();
         let mut rx = scope.subscribe();
-        scope.handle_command(r#"{"type":"config","config":{"adc_masks":[3,5],"gate_power":1}}"#);
+        scope.handle_command(0, r#"{"type":"config","config":{"adc_masks":[3,5],"gate_power":1}}"#);
         let Out::Text(config) = rx.try_recv().unwrap() else { panic!() };
         let config: Value = serde_json::from_str(&config).unwrap();
         assert_eq!((config["type"].as_str(), config["version"].as_u64()), (Some("config"), Some(1)));
@@ -1070,11 +1167,11 @@ mod tests {
     fn the_supply_starts_only_from_off_or_stopped() {
         let scope = scope();
         assert_eq!(scope.supply_state(), "off");
-        scope.handle_command(r#"{"type":"supply_run"}"#);
+        scope.handle_command(0, r#"{"type":"supply_run"}"#);
         assert_eq!(scope.fpga.read(1340), 1, "the sequencer started");
         assert_eq!(scope.fpga.read(760), 0x3f, "the gate driver supplies asked on");
         scope.fpga.write(1340, 6); // the sequencer at idle
-        scope.handle_command(r#"{"type":"supply_run"}"#);
+        scope.handle_command(0, r#"{"type":"supply_run"}"#);
         assert_eq!(scope.fpga.read(1340), 6, "refused while idle");
     }
 
@@ -1082,7 +1179,7 @@ mod tests {
     fn the_supply_is_stopped_when_nobody_is_heard_from() {
         let scope = scope();
         let at = Instant::now();
-        scope.handle_command(r#"{"type":"heartbeat"}"#);
+        scope.handle_command(0, r#"{"type":"heartbeat"}"#);
         scope.fpga.write(1340, 6); // the sequencer at idle
         scope.supply_watch(&mut scope.state.lock().unwrap(), at + Duration::from_millis(2900));
         assert_eq!(scope.fpga.read(1340), 6, "left running while someone is there");
@@ -1104,6 +1201,65 @@ mod tests {
     }
 
     #[test]
+    fn a_page_does_not_keep_the_supply_up_for_a_script_that_holds_the_card() {
+        let scope = scope();
+        let (script, page) = (scope.client(), scope.client());
+        let watch = |at: Instant| scope.supply_watch(&mut scope.state.lock().unwrap(), at);
+        let heard = || scope.state.lock().unwrap().heard;
+        scope.handle_command(script.id, r#"{"type":"hold","name":"sine"}"#);
+        assert!(scope.held());
+        scope.fpga.write(1340, 6); // the sequencer at idle
+        watch(heard());
+        let last = heard();
+        drop(script); // killed
+        thread::sleep(Duration::from_millis(5));
+        scope.handle_command(page.id, r#"{"type":"heartbeat"}"#);
+        scope.handle_command(page.id, r#"{"type":"hold","name":"another"}"#);
+        assert_eq!(heard(), last, "neither a page's heartbeat nor a hold with the supply up counts");
+        watch(last + Duration::from_millis(2900));
+        assert_eq!(scope.fpga.read(1340), 6);
+        watch(last + Duration::from_millis(3100));
+        assert_eq!(scope.fpga.read(1340), 2, "stopped with the page open");
+        scope.fpga.write(1340, 9); // stopped
+        watch(last + Duration::from_millis(3300));
+        assert!(scope.held(), "until the watchdogs have ended what the sequencer did not start");
+        watch(last + Duration::from_millis(4600));
+        assert!(!scope.held());
+        scope.handle_command(page.id, r#"{"type":"heartbeat"}"#);
+        assert!(heard() > last, "a page counts again");
+    }
+
+    #[test]
+    fn pages_can_only_stop_while_a_script_holds_the_card() {
+        let scope = scope();
+        let (script, page) = (scope.client(), scope.client());
+        scope.handle_command(script.id, r#"{"type":"hold","name":"sine"}"#);
+        scope.handle_command(page.id, r#"{"type":"hold","name":"another"}"#);
+        assert_eq!(scope.state.lock().unwrap().holder.as_ref().unwrap().name, "sine");
+        let before = scope.config();
+        scope.handle_command(page.id, r#"{"type":"config","config":{"length":256}}"#);
+        scope.handle_command(page.id, r#"{"type":"run"}"#);
+        scope.handle_command(page.id, r#"{"type":"supply_run"}"#);
+        scope.handle_command(page.id, r#"{"type":"supply_power","on":1}"#);
+        scope.panel_command("supply_run");
+        assert!(scope.config() == before && !scope.state.lock().unwrap().running);
+        assert_eq!((scope.fpga.read(1340), scope.fpga.read(760)), (0, 0), "nothing started");
+        scope.handle_command(script.id, r#"{"type":"config","config":{"length":256}}"#);
+        assert_eq!(scope.config().length, 256, "the script's own");
+        scope.fpga.write(1340, 6);
+        scope.handle_command(page.id, r#"{"type":"supply_stop"}"#);
+        assert_eq!(scope.fpga.read(1340), 2, "a page's stop");
+        scope.fpga.write(1340, 6);
+        scope.handle_command(page.id, r#"{"type":"supply_power","on":0}"#);
+        assert_ne!(scope.fpga.read(1340), 6, "a page's power off");
+        // the next script right after a release, with the supply down
+        scope.fpga.write(1340, 0);
+        scope.handle_command(script.id, r#"{"type":"release"}"#);
+        scope.handle_command(page.id, r#"{"type":"hold","name":"another"}"#);
+        assert_eq!(scope.state.lock().unwrap().holder.as_ref().unwrap().name, "another");
+    }
+
+    #[test]
     fn why_a_run_ended() {
         assert_eq!(start_ended(0), None);
         assert_eq!(start_ended(7), Some("the boost stopped by itself (its watchdog or its overvoltage stop)"));
@@ -1115,8 +1271,8 @@ mod tests {
         let scope = scope();
         scope.start_threads();
         let mut rx = scope.subscribe();
-        scope.handle_command(r#"{"type":"config","config":{"length":256}}"#);
-        scope.handle_command(r#"{"type":"run"}"#);
+        scope.handle_command(0, r#"{"type":"config","config":{"length":256}}"#);
+        scope.handle_command(0, r#"{"type":"run"}"#);
         let deadline = Instant::now() + Duration::from_secs(5);
         while Instant::now() < deadline {
             if let Ok(Out::Binary(m)) = rx.try_recv() {

@@ -264,6 +264,7 @@ function ended(s) {
                  `${STREAM_MAX_BYTES / 1e6} MB/s`,
       'client gone': 'stopped by the board: this PC acknowledged nothing for 3 s (a stalled browser or network?)',
       'new client': 'the stream was taken over by another connection (another page, tab or program: the board serves one at a time)',
+      'held by a script': 'a script holds the board for its run: the scope page shows what it measures',
       'client reset': 'the browser reset the stream connection',
       'client closed': 'the browser closed the stream connection',
     }[boardStatusAt > endedAt ? boardStatus.stream_end : ''];

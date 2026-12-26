@@ -16,7 +16,7 @@ args = a.parse_args()
 config = {"divider": 9, "length": 60000, "pre_percent": 10, "trigger_channel": 0, "trigger_edge": 0, "trigger_level": 1,
           "mode": "normal", "sources": [20, 15, 11, 19, 33, 14, 16, 41]}
 config.update(json.loads(args.config))
-ws = PsudWs(args.host); ws.pump(3)
+ws = PsudWs(args.host, hold="start_idle"); ws.pump(3)
 ws.send({"type": "config", "config": config}); ws.pump(0.5); ws.captures.clear()
 t0 = time.time(); ws.send({"type": "supply_run"}); taken = False
 try:

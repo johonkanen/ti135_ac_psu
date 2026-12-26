@@ -150,7 +150,9 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    ended by the sequencer's own reason (scope.rs, supply_watch). On the card in a6275b0 and checked 2026-12-15
    (bringup/bench/supply_watch.py): idle, the script's connection closed without a stop, stopped 3.1 s later
    with the log's line. A page open in a browser counts as someone there (its heartbeat each second): with
-   one open the supply stayed up.
+   one open the supply stayed up. **Since 2026-12-26 a script holds the card for its run** (scope.rs, "hold"; the bench
+   scripts through psud_ws.py): pages stay open and show it, only the script counts as there, and of the pages' commands
+   only the stops are done; the hold ends 4.5 s after the script. Tried with the simulated card, not on the card yet.
    Again 2026-12-23 on db92578, 27 s into a sweep of held duties (link_sync_held.py, a capture of 1 MB each 1.3 s; a
    psud page was open in a browser when looked at after it): no ping, no ARP. **The cable out and in brought it back
    this time**, after about 5 minutes and without a restart, so the kernel's messages are kept: none of the network

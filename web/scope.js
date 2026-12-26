@@ -841,6 +841,12 @@ function showCapture(buffer) {
   const view = new DataView(buffer);
   const headerLength = view.getUint32(0, true);
   const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, headerLength)));
+  if (header.download && boardStatus.held) {
+    // the ring's samples go to one client only, and the script waits for them
+    $('stream_status').textContent = `capture ${header.capture}: a long one, taken by ${boardStatus.held}`;
+    $('stream_status').classList.remove('error');
+    return;
+  }
   if (header.download) {
     downloadCapture(header);
     return;

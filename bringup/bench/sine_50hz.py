@@ -20,11 +20,13 @@ def reg(r, v=None):
     cmd = f"devmem {0xe8100000 + 4 * r:#x} 32" + (f" {v}" if v is not None else "")
     return subprocess.run([os.path.join(here, "..", "card.sh"), cmd], env=dict(os.environ, CARD=args.host),
                           capture_output=True, text=True, timeout=30).stdout.strip()
+def live(on):  # captures for the pages, not while measuring
+    ws.live = 0.5 if on else None
 points = [[round(args.amplitude * math.sin(2 * math.pi * i / 400), 4), 2] for i in range(400)]
 passes = max(1, round(args.seconds / 0.02))
 config = {"divider": 79, "length": 40000, "pre_percent": 10, "trigger_channel": 0, "trigger_edge": 0, "trigger_level": 1,
           "mode": "normal", "sources": [int(x) for x in args.sources.split(",")]}
-ws = PsudWs(args.host); ws.pump(3)
+ws = PsudWs(args.host, hold="sine_50hz"); ws.pump(3)
 ws.send({"type": "config", "config": config}); ws.pump(0.5); ws.captures.clear()
 t0 = time.time(); ws.send({"type": "supply_run"})
 def show(what): print(f"{time.time() - t0:6.2f} s  {what}: {ws.line()} out {ws.status.get('output')} control {ws.status.get('control')}", flush=True)
@@ -34,13 +36,14 @@ def ready():
             and not (ws.status.get("dhb_trip") or [0])[0])
 def sine(name):
     if not ready(): show(f"sine {name} not run: a trip, not idle or no status"); return False
+    live(False); ws.pump(0.2)
     ws.send({"type": "waveform_load", "points": points, "passes": passes}); ws.pump(0.3)
     ws.send({"type": "waveform_run", "periods": passes * 800 + 10}); ws.pump(min(0.4, args.seconds / 2))
     if (ws.status.get("dhb_trip") or [0])[0]: show("trip"); return False
     c = ws.capture()
     if c: ws.save(f"{args.out}_{name}.npz", c)
     show(f"sine {name} {'captured' if c else 'no capture'}")
-    ws.pump(args.seconds, until=lambda: not ((ws.status.get("output") or [0])[0] & 1)); ws.pump(0.3); show(f"sine {name} ended")
+    live(True); ws.pump(args.seconds, until=lambda: not ((ws.status.get("output") or [0])[0] & 1)); ws.pump(0.3); show(f"sine {name} ended")
     return not (ws.status.get("dhb_trip") or [0])[0]
 try:
     ws.pump(5, until=lambda: ws.status.get("supply") == "idle"); ws.pump(1.5); show("start")
@@ -51,6 +54,7 @@ try:
         reg(1420, args.control); ws.pump(0.6); value = reg(1420); ws.pump(0.6); show(f"link sync {value}")
         sine("sync_on")
 finally:
+    live(False)
     if time.time() - ws.status_at > 1.5: print("NO STATUS FROM THE CARD: what follows may not reach it", flush=True)
     ws.send({"type": "output_stop"}); ws.pump(0.2)
     ws.send({"type": "supply_stop"}); ws.pump(1.5); show("stopped")
