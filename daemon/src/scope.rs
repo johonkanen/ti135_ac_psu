@@ -16,7 +16,7 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -113,7 +113,7 @@ impl Session {
 
 /// the script that holds the card
 struct Holder {
-    client: u64,
+    client: u32,
     name: String,
     /// its connection is open and it has not released the card
     there: bool,
@@ -167,7 +167,7 @@ struct State {
 pub struct ClientGuard {
     scope: Arc<Scope>,
     /// the connection's number, for handle_command
-    pub id: u64,
+    pub id: u32,
 }
 
 impl Drop for ClientGuard {
@@ -194,7 +194,7 @@ pub struct Scope {
     /// the face panel's touch screen calibration (panel.rs)
     pub touch: Touch,
     clients: AtomicUsize,
-    next_client: AtomicU64,
+    next_client: AtomicU32,
     pub capture: Mutex<Box<dyn Capture>>,
     state: Mutex<State>,
     names: Vec<String>,
@@ -233,7 +233,7 @@ impl Scope {
             fpga,
             touch: Touch::default(),
             clients: AtomicUsize::new(0),
-            next_client: AtomicU64::new(1),
+            next_client: AtomicU32::new(1),
             capture: Mutex::new(capture),
             state: Mutex::new(State {
                 holder: None,
@@ -313,7 +313,7 @@ impl Scope {
     }
 
     /// the holder's connection ended or it released the card: the hold ends in supply_watch, with the supply down
-    fn let_go(&self, client: u64) {
+    fn let_go(&self, client: u32) {
         if let Some(holder) = self.state.lock().unwrap().holder.as_mut()
             && holder.client == client
         {
@@ -327,7 +327,7 @@ impl Scope {
     }
 
     /// The card for one script alone. One that holds it already keeps it, unless it is gone with the supply down.
-    fn hold(&self, s: &mut State, client: u64, name: &str) {
+    fn hold(&self, s: &mut State, client: u32, name: &str) {
         let step = self.fpga.sequencer_state() & 0xf;
         let down = step == 0 || step == 9;
         if s.holder.as_ref().is_some_and(|h| h.client != client && (h.there || !down)) {
@@ -643,7 +643,7 @@ impl Scope {
     // ------------------------------------------------------------------------------------------- commands
 
     /// a page's or a script's message, `client` its connection (ClientGuard)
-    pub fn handle_command(&self, client: u64, text: &str) {
+    pub fn handle_command(&self, client: u32, text: &str) {
         let Ok(message) = serde_json::from_str::<Value>(text) else { return };
         let kind = message.get("type").and_then(Value::as_str).unwrap_or("");
         let number = |key: &str, default: f64| message.get(key).and_then(Value::as_f64).unwrap_or(default);
