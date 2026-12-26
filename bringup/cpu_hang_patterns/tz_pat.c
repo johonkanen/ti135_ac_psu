@@ -140,9 +140,9 @@ asm(".pushsection .rodata\n.balign 4\n.option push\n.option norvc\n.option norel
 asm(".include \"hang.S\"");
 typedef void hang_fn(u32 *buffer, u32 __iomem *timer, u32 high, u32 low, u32 round, u32 *after);
 hang_fn hang_0, hang_1, hang_2, hang_3, hang_4, hang_5, hang_6, hang_7, hang_8, hang_9, hang_10, hang_11,
-	hang_12, hang_13, hang_14, hang_15, hang_16, hang_17, hang_18, hang_19, hang_20, hang_21, hang_22, hang_23;
+	hang_12, hang_13, hang_14, hang_15, hang_16, hang_17, hang_18, hang_19, hang_20, hang_21, hang_22, hang_23, hang_24, hang_25;
 static hang_fn * const hangs[] = { hang_0, hang_1, hang_2, hang_3, hang_4, hang_5, hang_6, hang_7, hang_8, hang_9, hang_10, hang_11,
-	hang_12, hang_13, hang_14, hang_15, hang_16, hang_17, hang_18, hang_19, hang_20, hang_21, hang_22, hang_23 };
+	hang_12, hang_13, hang_14, hang_15, hang_16, hang_17, hang_18, hang_19, hang_20, hang_21, hang_22, hang_23, hang_24, hang_25 };
 
 /* pat 11: the way of the firmware's call as its code has it (OpenSBI 1.7, _trap_handler to mtimer_time_wr32 and back) */
 static __always_inline void as_firmware(u32 *f, u32 __iomem *c, u64 at)

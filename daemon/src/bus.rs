@@ -17,6 +17,19 @@ pub trait RegisterBus: Send + Sync {
     fn write(&self, register: u32, value: u32);
 }
 
+/// The stores to memory finished before one to a device, as Linux's writel does it. The card's CPU cores need it: some 60
+/// stores to memory in a row, then one to a device, and the core can stand for good at its next fence (CPU_HANG.md).
+/// It also lets the FPGA see what was written into the memory for it before the register that starts it. The standard
+/// library's fences order the memory only, not devices.
+#[inline(always)]
+fn memory_before_device() {
+    #[cfg(any(target_arch = "riscv32", target_arch = "riscv64"))]
+    // SAFETY: a fence only
+    unsafe {
+        std::arch::asm!("fence w, o", options(nostack, preserves_flags))
+    };
+}
+
 /// One map of a UIO device, mapped once.
 pub struct UioMap {
     map: MmapRaw,
@@ -52,6 +65,7 @@ impl RegisterBus for UioMap {
     fn write(&self, register: u32, value: u32) {
         let r = register as usize;
         assert!(r < self.words, "register {r} outside the window");
+        memory_before_device();
         // SAFETY: as read
         unsafe { std::ptr::write_volatile((self.map.as_mut_ptr() as *mut u32).add(r), value) }
     }

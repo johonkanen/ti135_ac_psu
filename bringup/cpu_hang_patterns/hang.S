@@ -176,4 +176,16 @@ hang_\n:
 	stores	0, 128
 	finish
 
+	begin	24				# hang_15 with a light fence before the device: as writel does it
+	stores	0, 64
+	fence	w, o
+	timer1
+	finish
+
+	begin	25				# hang_19 with it
+	stores	0, 128
+	fence	w, o
+	timer1
+	finish
+
 	.popsection

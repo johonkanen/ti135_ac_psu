@@ -1,0 +1,60 @@
+From: Tz100 card
+Subject: [PATCH] stores to devices only after those to memory are finished
+
+The hardened VexRiscv cores of Efinix's Titanium: some 60 stores to memory in
+a row and then one to a device, and the core can stand for good at its next
+fence (CPU_HANG.md). A trap's saved registers and the functions' frames come
+near to that number before the timer is set or an IPI is cleared.
+
+So a fence before these two stores (writel in place of writel_relaxed; the
+IPI's sending has its own), and one before the return from a trap, for a store
+to a device that was interrupted between its fence and itself.
+
+Upstream-Status: Inappropriate [a workaround for one chip]
+---
+--- a/firmware/fw_base.S
++++ b/firmware/fw_base.S
+@@ -599,6 +599,13 @@
+ 	/* Call C routine */
+ 	add	a0, sp, zero
+ 	call	sbi_trap_handler
++
++	/*
++	 * The trap's stores finished before the return: what was interrupted
++	 * may go on with a store to a device, its own fence already behind it
++	 * (see mtimer_time_wr32)
++	 */
++	fence	iorw, iorw
+ .endm
+ 
+ .macro	TRAP_RESTORE_GENERAL_REGS_EXCEPT_A0_T0
+--- a/lib/utils/ipi/aclint_mswi.c
++++ b/lib/utils/ipi/aclint_mswi.c
+@@ -55,9 +55,9 @@
+ 	if (!mswi)
+ 		return;
+ 
+-	/* Clear ACLINT IPI */
++	/* Clear ACLINT IPI; not relaxed: see mtimer_time_wr32 */
+ 	msip = (void *)mswi->addr;
+-	writel_relaxed(0, &msip[current_hartid() - mswi->first_hartid]);
++	writel(0, &msip[current_hartid() - mswi->first_hartid]);
+ }
+ 
+ static struct sbi_ipi_device aclint_mswi = {
+--- a/lib/utils/timer/aclint_mtimer.c
++++ b/lib/utils/timer/aclint_mtimer.c
+@@ -51,7 +51,12 @@
+ 
+ static void mtimer_time_wr32(bool timecmp, u64 value, volatile u64 *addr)
+ {
+-	writel_relaxed((timecmp) ? -1U : 0U, (void *)(addr));
++	/*
++	 * Efinix Titanium's VexRiscv cores: a store to a device after some
++	 * 60 stores to memory leaves the core waiting for good at a later
++	 * fence. writel's fence before it lets those finish first.
++	 */
++	writel((timecmp) ? -1U : 0U, (void *)(addr));
+ 	writel_relaxed((u32)(value >> 32), (char *)(addr) + 0x04);
+ 	writel_relaxed((u32)value, (void *)(addr));
+ }

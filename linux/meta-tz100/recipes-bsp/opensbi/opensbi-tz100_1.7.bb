@@ -14,7 +14,7 @@ SRC_URI = "git://github.com/riscv-software-src/opensbi.git;protocol=https;branch
            file://0001-lib-utils-add-serial-spinal-uart-driver.patch \
            file://0002-firmware-fw_base.S-add-guard-to-set-mstatush-csr-reg.patch \
            file://0003-remove-checking-hpm-for-CSR_TIME.patch \
-           file://0004-lib-sbi-fences-around-set_timer.patch \
+           file://0004-stores-to-devices-only-after-those-to-memory.patch \
            file://opensbi \
            "
 SRCREV = "a32a91069119e7a5aa31e6bc51d5e00860be3d80"
