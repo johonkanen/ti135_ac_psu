@@ -1,0 +1,13 @@
+14 V rms sync off: THD 9.42 %, harmonics 1.33 V rms, link 109..133 V, i_dab -4.4..4.0 A sd 1.02, iac_out three in a row 1.0 A
+14 V rms sync on : THD 2.58 %, harmonics 0.36 V rms, link 129..131 V, i_dab -2.1..1.8 A sd 0.37, iac_out three in a row 0.8 A
+50 V rms sync off: THD 1.72 %, harmonics 0.85 V rms, link 110..152 V, i_dab -5.7..5.4 A sd 1.27, iac_out three in a row 2.3 A
+50 V rms sync on : THD 1.79 %, harmonics 0.89 V rms, link 129..131 V, i_dab -3.9..2.8 A sd 0.52, iac_out three in a row 2.1 A
+64 V rms sync off: THD 1.98 %, harmonics 1.25 V rms, link 107..156 V, i_dab -7.1..5.7 A sd 1.65, iac_out three in a row 3.2 A
+64 V rms sync on : THD 1.89 %, harmonics 1.19 V rms, link 129..131 V, i_dab -5.3..3.4 A sd 0.65, iac_out three in a row 3.3 A
+start: sensors powered from 0.31 s of 2.08; then i_dab -1.32 .. 0.65 A
+largest at 1.876 s
+sec_0_vdc_out 128.8 .. 130.7 V after that last 0.3 s 129.3 .. 130.7
+pri_1_vdc_in 108.3 .. 133.4 V after that last 0.3 s 129.4 .. 130.5
+
+levels_*.npz, from the measurement log: <signal> in mV or mA, <signal>_t0 the first reading's clock and <signal>_dt the clocks between
+readings (125 MHz). The log's reads have gaps: long steps in _dt. The start's first 0.3 s of current: the sensors without power.

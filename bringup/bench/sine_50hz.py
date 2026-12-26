@@ -26,6 +26,8 @@ points = [[round(args.amplitude * math.sin(2 * math.pi * i / 400), 4), 2] for i 
 passes = max(1, round(args.seconds / 0.02))
 config = {"divider": 79, "length": 40000, "pre_percent": 10, "trigger_channel": 0, "trigger_edge": 0, "trigger_level": 1,
           "mode": "normal", "sources": [int(x) for x in args.sources.split(",")]}
+was = reg(1420)  # link sync as it is on the card: put back at the end
+if not was: sys.exit("register 1420 not read: nothing done")
 ws = PsudWs(args.host, hold="sine_50hz"); ws.pump(3)
 ws.send({"type": "config", "config": config}); ws.pump(0.5); ws.captures.clear()
 t0 = time.time(); ws.send({"type": "supply_run"})
@@ -48,6 +50,7 @@ def sine(name):
 try:
     ws.pump(5, until=lambda: ws.status.get("supply") == "idle"); ws.pump(1.5); show("start")
     if ws.status.get("supply") != "idle": raise SystemExit("not idle")
+    reg(1420, "0x10200"); ws.pump(0.6)  # (the card keeps it on: link_sync_control)
     if sine("sync_off") and args.control not in ("0", "0x100"):
         for item in filter(None, args.regs.split(",")):
             r, v = item.split("="); reg(int(r), v); ws.pump(0.6)
@@ -59,4 +62,4 @@ finally:
     ws.send({"type": "output_stop"}); ws.pump(0.2)
     ws.send({"type": "supply_stop"}); ws.pump(1.5); show("stopped")
     ws.send({"type": "supply_power", "on": 0}); ws.pump(1.5); show("off")
-    reg(1420, "0x10200"); print("1420 back:", reg(1420))
+    reg(1420, was); print("1420 back:", reg(1420))

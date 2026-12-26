@@ -1,5 +1,5 @@
-"""A start held at idle, a capture with link sync off, link sync enabled (register 1420), a second capture, link
-sync off again, stop and power off. One /ws connection; the register by card.sh (SSH).
+"""A start held at idle, a capture with link sync off, link sync enabled (register 1420), a second capture,
+stop and power off, link sync as it was before. One /ws connection; the register by card.sh (SSH).
 
     link_sync_idle.py HOST OUT_PREFIX [--control 0x101,0x201] [--delay CLOCKS] [--sources 20,15,...]
 
@@ -20,6 +20,8 @@ def reg(r, v=None):
                           capture_output=True, text=True, timeout=30).stdout.strip()
 config = {"divider": 9, "length": 60000, "pre_percent": 10, "trigger_channel": 0, "trigger_edge": 0, "trigger_level": 1,
           "mode": "normal", "sources": [int(x) for x in args.sources.split(",")]}
+was = reg(1420)  # link sync as it is on the card: put back at the end
+if not was: sys.exit("register 1420 not read: nothing done")
 ws = PsudWs(args.host, hold="link_sync_idle"); ws.pump(3)
 ws.send({"type": "config", "config": config}); ws.pump(0.5); ws.captures.clear()
 t0 = time.time(); ws.send({"type": "supply_run"})
@@ -31,6 +33,7 @@ def take(name):
 try:
     ws.pump(5, until=lambda: ws.status.get("supply") == "idle"); ws.pump(1.5); show("start")
     if ws.status.get("supply") != "idle": raise SystemExit("not idle")
+    reg(1420, "0x10200"); ws.pump(0.6)  # (the card keeps it on: link_sync_control)
     take("off")
     if args.delay: reg(1421, args.delay)
     for control in args.control.split(","):
@@ -40,4 +43,4 @@ try:
 finally:
     ws.send({"type": "supply_stop"}); ws.pump(1.5); show("stopped")
     ws.send({"type": "supply_power", "on": 0}); ws.pump(1.5); show("off")
-    reg(1420, "0x100")
+    reg(1420, was); print("1420 back:", reg(1420))

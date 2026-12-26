@@ -17,11 +17,11 @@ The power stage runs: someone at the bench throughout, a hand near the source's 
    open to watch when psud has the hold (the script says so if it has not); with an older psud none, for a page
    counts as someone there and the supply then outlives a lost script (issues.md 13).
 3. `python3 bringup/bench/link_sync_held.py CARD OUT --dry`: the registers 1420..1429 read
-   66048, 337 (395 in db92578), .., 625, 62500, .., 6250, 719; a capture comes; nothing is started.
+   66049 (66048 before 2026-12-26), 337 (395 in db92578), .., 625, 62500, .., 6250, 719; a capture comes; nothing is started.
 
 ## The runs
 
-Each ends with the supply stopped, powered off, and link_sync off. Go on only if the one before passed.
+Each ends with the supply stopped, powered off, and link_sync as it was before (kept on on the card since 2026-12-26). Go on only if the one before passed.
 
 1. **Idle:** `link_sync_idle.py CARD OUT --control 0x010201`. Passes: the links at 130 V, no trip, `vdc_in sync` and
    `vdc_out sync` within about 0.5 V of each other's level, sd under 0.5 V.
@@ -83,4 +83,5 @@ STOP, then the source off. psud stops the supply 3 s after a script's last messa
   | on | 49.54 V | 1.53 V rms | 110.5 .. 148.7 V | 129.3 .. 130.7 V, sd 0.22 | 250 us |
 
 - **Not shown:** a load, another link voltage, a longer run; whether `board_adc` dropped any reading (nothing counts
-  them). Run 1 (idle) was not repeated. link_sync is still off by default; a run under load comes before that.
+  them). Run 1 (idle) was not repeated. link_sync is off in the FPGA by default; since 2026-12-26 the card keeps it
+  on (`link_sync_control`, POWER_STAGE_TESTS.md); a run under load is still to come.

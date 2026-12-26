@@ -7,7 +7,7 @@ at each the requests and conversions counted on the card and a capture, for link
 --patience 0 is link_sync as it was before the other ways. --dry never starts the supply: the connection, the
 registers, a capture and the summary only. Each duty is a run of its own of 1 s, stepping from the one before.
 The run ends at the first trip, or when the supply leaves idle. Whatever happens the supply is stopped and powered
-off, 1420 set to 0x10200 and 1428 to 6250. Without --dry the power stage runs: only with someone at the bench."""
+off, 1420 as it was and 1428 to 6250. Without --dry the power stage runs: only with someone at the bench."""
 import argparse, os, signal, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
@@ -56,6 +56,7 @@ config = {"divider": 9, "length": 60000, "pre_percent": 10, "trigger_channel": 0
           "mode": "normal", "sources": [20, 11, 42, 37, 21, 15, 41, 19]}
 ws = PsudWs(args.host, hold="link_sync_held"); ws.pump(3)
 regs = Registers(args.host, ws)
+was = regs.read(1420)  # link sync as it is on the card: put back at the end
 print("1420..1429:", [regs.read(r) for r in range(1420, 1430)], flush=True)
 ws.send({"type": "config", "config": config}); ws.pump(0.5); ws.captures.clear()
 t0 = time.time(); failed = []
@@ -93,7 +94,7 @@ finally:
     ws.send({"type": "output_stop"}); ws.pump(0.2)
     ws.send({"type": "supply_stop"}); ws.pump(1.5); show("stopped")
     ws.send({"type": "supply_power", "on": 0}); ws.pump(1.5); show("off")
-    try: regs.write(1420, "0x10200"); regs.write(1428, 6250); print("1420, 1428 back:", hex(regs.read(1420)), regs.read(1428))
+    try: regs.write(1420, hex(was)); regs.write(1428, 6250); print("1420, 1428 back:", hex(regs.read(1420)), regs.read(1428))
     except Exception as e: print("REGISTERS NOT SET BACK:", e)
     regs.p.stdin.close()
 print("to look at:" if failed else "all as expected", *failed, sep="\n  ")

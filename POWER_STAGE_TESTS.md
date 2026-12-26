@@ -11,7 +11,7 @@ so far was tried at, whatever the first one gives, so that only one thing change
 | Output bridge open loop and closed loop, +-10 V, then +-50 V with `control_i_max` 3.3 A | 12-07, 12-08 |
 | Boost 110 to 130 V, the whole start to idle with the bypass relay | 12-08 |
 | 50 Hz sines of 50, 75 and 100 V peak; 100 V clips at about 95 V from a 130 V link | 12-15 |
-| The links' synchronous reading right at every duty (`link_sync`, off by default) | 12-23 |
+| The links' synchronous reading right at every duty (`link_sync`; kept on on the card since 12-26) | 12-23 |
 
 **Not done:** any load; each way of stopping during a run; a run longer than seconds; readings checked against a meter; a changed
 control law loaded while running.
@@ -148,6 +148,21 @@ Captures and logs: `bringup/measurements/2026-12-26_power_stage`. No trip but th
   into 47 ohm (1.6 A) about 3.9 A; above that a false trip is near.
 - **A start with the DHB's limit at 0.1 from 53 V on the secondary:** 3.3 A at the most (1.1 A from 129 V), under the 4 A. From an
   empty secondary not measured at 0.1.
+
+- **Sines at low levels, link sync off and on (bringup/bench/sine_levels.py, FPGA 06cb823c, no load, no trip):** the user saw a
+  distorted sine from the face panel. Off, the secondary link is misread (120 V on average, single readings from 109 V) through
+  the positive top of a 20 V peak sine, which stays where the edges fall on the reading; the DHB and the bridge's duty follow it.
+  From the measurement log, harmonics 2 to 39:
+
+  | V rms | THD off -> on | link readings off -> on | the DHB's current off -> on |
+  |---|---|---|---|
+  | 14 | 9.4 -> 2.6 % | 109..133 -> 129..131 V | -4.4..4.0 -> -2.1..1.8 A |
+  | 50 | 1.7 -> 1.8 % | 110..152 -> 129..131 V | -5.7..5.4 -> -3.9..2.8 A |
+  | 64 | 2.0 -> 1.9 % | 107..156 -> 129..131 V | -7.1..5.7 -> -5.3..3.4 A |
+
+  On: 1.9 % at 7 V rms, 2.6 % at 35. A start with link sync on, the secondary charged: 1.3 A at the most. So link sync is on
+  on the card, kept (`link_sync_control` 66049). Left from 35 V rms up: about 1 V rms of harmonics with link sync on or off,
+  the cause not found. Not measured: a start from an empty secondary with link sync on, any load.
 
 ## To settle before session B
 

@@ -21,6 +21,8 @@ def reg(r, v=None):
 iac = None
 config = {"divider": 9, "length": 60000, "pre_percent": 10, "trigger_channel": 0, "trigger_edge": 0, "trigger_level": 1,
           "mode": "normal", "sources": [20, 11, 42, 37, 17, 15, 41, 19]}
+was = reg(1420)  # link sync as it is on the card: put back at the end
+if not was: sys.exit("register 1420 not read: nothing done")
 ws = PsudWs(args.host, hold="link_sync_duty"); ws.pump(3)
 config["sources"][4] = ws.names.index("sdm iac_out")
 ws.send({"type": "config", "config": config}); ws.pump(0.5); ws.captures.clear()
@@ -43,4 +45,4 @@ finally:
     ws.send({"type": "output_stop"}); ws.pump(0.2)
     ws.send({"type": "supply_stop"}); ws.pump(1.5); show("stopped")
     ws.send({"type": "supply_power", "on": 0}); ws.pump(1.5); show("off")
-    reg(1420, "0x100")
+    reg(1420, was); print("1420 back:", reg(1420))
