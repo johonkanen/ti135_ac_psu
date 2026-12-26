@@ -171,7 +171,8 @@ The timer call's pattern, which stopped three cores within about 0.1 s, ran 20 s
 - **Boot slot B** (the one it starts from): Yocto's OpenSBI with the fences of 4b6aa43 and Yocto's U-Boot, `boot_update.bin` with
   CRC-32 527b13cb, installed over the network, confirmed and read back on 2026-12-26. The long load above ran on the same
   OpenSBI source built with Buildroot's compiler (CRC-32 77aeffae).
-- **Both Linux slots** have a psud with the fence: slot A 31d834f with the FPGA image 06cb823c, slot B 4b6aa43 with 03ec10b9.
+- **Both Linux slots** have a psud with the fence: slot A 31d834f, slot B 2ec0a2c, which the card runs,
+  both with the FPGA image 06cb823c.
 - **Boot slot A**, which the golden FPGA image starts, at every power-up and after a fallback: the same OpenSBI with the fences
   since 2026-12-26, beside its U-Boot of before (2025.01, on Efinix's eMMC controller). Written over the network: the two
   together first tried in slot B (CRC-32 aa7561ce, two starts), then OpenSBI alone into `/dev/mtd1` from Linux, 2 s, read back

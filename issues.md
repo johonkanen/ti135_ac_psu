@@ -18,8 +18,8 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
   2026-12-26 (written from Linux into /dev/mtd1; its U-Boot of before). U-Boot's
   environment at 0x780000 with a redundant copy at 0x790000.
 - **eMMC:** RAUC slots A and B (each a whole Linux with its kernel and FPGA image), data partition on /data.
-  Since 2026-12-26 slot A, which the card runs, has Yocto's bundle 31d834f with the FPGA image 06cb823c put in its own's place, slot B
-  the bundle 4b6aa43 with 03ec10b9 (crc32 e5e445d6: a start of slot B puts that image back); on our host in HS400.
+  Since 2026-12-26 slot B, which the card runs, has Yocto's bundle 2ec0a2c with the FPGA image 06cb823c, slot A the bundle 31d834f
+  with the same image put in its own's place; on our host in HS400.
 - **To mind:** an application image without our host (any build from before it) must not meet the boot code in
   slot B, whose U-Boot needs it: the boot code of before goes back first (`EMMC_HOST_PLAN.md`). A golden image
   without our host cannot start a Linux slot that is on it.
@@ -152,7 +152,9 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    with the log's line. A page open in a browser counts as someone there (its heartbeat each second): with
    one open the supply stayed up. **Since 2026-12-26 a script holds the card for its run** (scope.rs, "hold"; the bench
    scripts through psud_ws.py): pages stay open and show it, only the script counts as there, and of the pages' commands
-   only the stops are done; the hold ends 4.5 s after the script. Tried with the simulated card, not on the card yet.
+   only the stops are done; the hold ends 4.5 s after the script. On the card since then (2ec0a2c), tried with the supply
+   off: a page open sees the captures, its settings and the stream are refused, the card free again 5 s after the script was killed.
+   Left: a script killed with the supply up and a page open.
    Again 2026-12-23 on db92578, 27 s into a sweep of held duties (link_sync_held.py, a capture of 1 MB each 1.3 s; a
    psud page was open in a browser when looked at after it): no ping, no ARP. **The cable out and in brought it back
    this time**, after about 5 minutes and without a restart, so the kernel's messages are kept: none of the network
