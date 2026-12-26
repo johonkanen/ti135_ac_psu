@@ -401,8 +401,9 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    slot B (crc32 4b5ff5df) and confirmed. The timer call's pattern, which stopped three CPUs in 0.1 s, goes 20 s twice, 2.4
    million rounds a CPU (cured.txt). The full load for 30 minutes on it, without tz_pat: 16 cycles,
    24.1 GB, 80 downs and ups, no receive stop, no stall (load_yocto_bootcode_fence.txt).
-   Left: longer use; pat 11 cut down to the fewest loads and stores, then without Linux, and the report to Efinix; the
-   recipe's first build in Yocto; the boot code's slot A at the bench.
+   Left: longer use; pat 11 cut down to the fewest loads and stores, then without Linux, and the report to Efinix; Yocto's build
+   of it on the card (built and compared 2026-12-26: the same but for a version text, CPU_HANG.md); the boot code's slot A at
+   the bench.
    The logs yocto_second_restart.card (a hang on an idle card, the old psud) and yocto_third_restart.card (a restart with
    no report in it, not explained) are from the same evening (2026-12-23).
    **psud's memory after psud** (found 2026-12-23, corrected 2026-12-24): the FPGA wrote the scope's ring and the

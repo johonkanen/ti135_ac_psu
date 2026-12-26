@@ -153,8 +153,11 @@ the card; do it only with the power stage off.
 2. **Other code with the same mix.** Any code that writes device registers among ordinary stores might run into the same
    fault. The timer call is by far the most frequent. Linux' drivers put a fence before most of their device writes, which
    may be why none was seen; that is a guess.
-3. **The recipe in Yocto.** The patch applies to Yocto's OpenSBI source as it is, but the boot code has not been built with
-   Yocto since. The first such build should be compared and tested as this one was.
+3. **Yocto's build on the card.** Built and compared (2026-12-26, of 733f19a): its OpenSBI has the four fences in the same
+   places and the same instructions as the installed one, but for the banner's version text ("v1.7" in place of "1.7" put
+   together from two numbers) and the addresses that moved with it. Its U-Boot is the same version with the same
+   configuration, by another build of the compiler and with another build date. Not yet run on the card: `boot_update.bin`
+   with CRC-32 a35d63fe.
 4. **Boot slot A** without the fences (above). It is written at the bench only.
 5. **A report to Efinix.** The copied loads and stores (`tz_pat.c`, pat 11) are the start of a small example without Linux.
    They should be cut down to the fewest that still stop a core.
