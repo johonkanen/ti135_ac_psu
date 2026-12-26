@@ -209,7 +209,7 @@ With the PSU logic in the design (PLAN.md phase 6), before the power stage is co
   [OUTPUT] in the title's row opens the output view (needs the calibration; psud alone, no FPGA image of its own): the
   shape, a 50 Hz sine or DC, and the AC (V rms) and DC levels, 1 V a touch, held repeated. At most 100 V peak, or
   the control's bridge voltage limit. OUT ON there puts these on the output, from 0 V at 100 V/s; with the output on it
-  follows the levels. On the card since 2026-12-26 (bf12794), its keys and the output with it not yet tried.
+  follows the levels. On the card since 2026-12-26 (bf12794), its keys tried by the user.
 - The supply's tests one at a time on a current-limited source, as on the Ti60 card (ti60_ac_inout_psu's
   OPEN_ITEMS.md): gate supplies, DHB precharge, boost, output. The leg mapping follows the Ti60 card's schematic;
   check the output's polarity against the measured current before closing the loop.
