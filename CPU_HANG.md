@@ -7,9 +7,9 @@ what was changed, how well that is tested and what is still open.
 
 - **What happened:** one of the four CPU cores stopped for good, mostly under network load, sometimes on an idle card.
   The others soon waited for it, and the watchdog restarted the card.
-- **What brings it on:** the firmware's call that sets a core's timer. Linux makes it in nearly every timer interrupt. The
-  call mixes stores to ordinary memory with stores to the timer's registers. After it the core can stand for good at its
-  next fence.
+- **What brings it on:** about 60 or more ordinary stores in a row, then a store to a device. The core can then stand for good
+  at its next fence. The firmware's call that sets a core's timer does just this, and Linux makes that call in nearly every
+  timer interrupt.
 - **Where the fault is:** very likely in the processor's handling of its writes, not in Linux or the firmware. The same loads
   and stores done by a test program, without the firmware, stop a core as well.
 - **The way around it:** two fence instructions in the firmware (OpenSBI), one before and one after that call. The fault
@@ -80,14 +80,51 @@ For a fence the core has to know whether its earlier writes are finished. The pu
 and holds the next store back until it is zero. Cached and uncached writes are counted apart, and a confirmation does not say
 which kind it is for: the core goes by the order in which the writes were sent.
 
-**What fits the measurements:** in this call one confirmation is lost, or counted for the wrong kind of write. The count then
-never comes back to zero, however long one waits, and the next fence that looks at it waits for ever.
+**The shortest code that stops a core** (2026-12-26, `bringup/cpu_hang_patterns/hang.S`, `hang_15`; the logs asm.txt and
+count.txt): about 60 or more ordinary stores in a row, then one store to a device, then a fence and a store.
 
-This is an explanation, not a proof:
-- The core inside the chip cannot be looked into, and which version Efinix hardened is not known.
-- No fault was found in the public source by reading it.
-- One result does not follow from it by itself: 32 cached stores followed by the three timer writes did not stop a core. So
-  more is needed than the two kinds of write one after the other, perhaps the loads between them or the timing.
+```asm
+	# a0: 256 bytes of ordinary memory on a cache line    a1: the core's timer compare register, 0xf8b04000 + 8 * hart
+	# a3: a time some ms ahead    a4: the round    a5: a word in another cache line
+	.set	i, 0
+	.rept	64
+	sw	a4, 4*i(a0)		# 64 ordinary stores
+	.set	i, i + 1
+	.endr
+	sw	a3, 0(a1)		# one to the device
+	fence	w, w			# the core stands here for good
+	sw	a4, 0(a5)
+```
+
+Over and over on three cores, the interrupts off for a ms at a time:
+
+| Ordinary stores before the device's | Rounds until a core stood |
+|---|---|
+| 48 | none in 6 s, 0.8 million rounds a core |
+| 60 | one core after 454,760, the others had not |
+| 62 | 1044 to about 34,000 |
+| **64** | **1 to 64** |
+| 66 | none in 6 s, 0.8 million: not explained |
+| 72 | 3 to 18 |
+| 128 | 1 or 2 |
+| 128, and no store to a device | none, 0.8 million |
+| the device's store first, 64 or 128 ordinary ones after it | none, 0.8 million |
+
+Loads between them change nothing, nor do two more stores to the device. The device was the timer's register in all of these;
+another one has not been tried after so many stores.
+
+**What fits this:** the public source keeps the kinds of the writes not yet confirmed in a list of **64** places (`history`,
+`pendingMax`). It holds new stores back when the list is nearly full, but learns so one clock late. If a store to a device
+gets in past the end, it overwrites the place of the oldest ordinary write. That one's confirmation is then counted as the
+device's, and the count of the ordinary writes never comes back to zero, however long one waits. With one kind of store only
+nothing goes wrong, as all places say the same.
+
+The number and the need for both kinds agree with it. It is still not a proof: the core in the chip cannot be looked into, which
+version Efinix hardened is not known, the overrun has not been shown in a simulation of the public source, and the 66 above
+does not follow from it by itself.
+
+**Why the firmware's call does it:** the trap and the nested functions store some 60 registers in a row, with only a few loads
+between them, and then comes the timer.
 
 ## The fix
 
@@ -102,10 +139,11 @@ timer is set and one right after (`sbi_ecall_time.c`; the old form of the call i
 	}
 ```
 
-- **The one before** lets the registers' stores of the trap finish before the timer's registers are written.
-- **The one after** lets the timer's writes finish before the firmware goes on with ordinary memory.
-
-So the two kinds of write no longer overlap across the call's edges. In the module's test either fence alone was enough;
+- **The one before** is the one that matters by what is known now: the trap's stores are finished, and only some ten more
+  come before the timer's, far from 60.
+- **The one after** lets the timer's writes finish before the firmware goes on. That it was enough alone in the module's test
+  is not explained.
+ In the module's test either fence alone was enough;
 both are in, because that is what was tested under load, and they cost next to nothing: with both, the pattern ran as many
 rounds as with a call that did nothing.
 
@@ -150,14 +188,15 @@ the card; do it only with the power stage off.
 ## Still open
 
 1. **Longer use.** The runs under load are minutes and hours are still to come, best with the card in its normal use.
-2. **Other code with the same mix.** Any code that writes device registers among ordinary stores might run into the same
-   fault. The timer call is by far the most frequent. Linux' drivers put a fence before most of their device writes, which
-   may be why none was seen; that is a guess.
+2. **Other code with the same mix.** Any code that does some 60 stores in a row and then writes a device's register can hang a
+   core, on the fixed boot code too. Linux' `writel` has a fence before its store, so it is safe by what is known.
+   `writel_relaxed` has none, nor has psud, which writes the FPGA's registers through a mapping (`daemon/src/bus.rs`). To be
+   looked through, and a fence put before the device's store where many stores may come before it.
 3. **Yocto's build on the card.** Built and compared (2026-12-26, of 733f19a): its OpenSBI has the four fences in the same
    places and the same instructions as the installed one, but for the banner's version text ("v1.7" in place of "1.7" put
    together from two numbers) and the addresses that moved with it. Its U-Boot is the same version with the same
    configuration, by another build of the compiler and with another build date. Not yet run on the card: `boot_update.bin`
    with CRC-32 a35d63fe.
 4. **Boot slot A** without the fences (above). It is written at the bench only.
-5. **A report to Efinix.** The copied loads and stores (`tz_pat.c`, pat 11) are the start of a small example without Linux.
-   They should be cut down to the fewest that still stop a core.
+5. **A report to Efinix**, with the code above. A program without Linux around it, and the overrun shown in a simulation of the
+   public source, would make it stronger.

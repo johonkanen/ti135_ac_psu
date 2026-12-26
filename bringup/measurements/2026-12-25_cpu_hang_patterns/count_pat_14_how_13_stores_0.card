@@ -1,0 +1,90 @@
+[    1.518264] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[    1.518695] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[    1.548442] net eth0: Promiscuous mode disabled.
+[    1.549018] net eth0: Promiscuous mode enabled.
+[    1.550450] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[    1.556981] net eth0: Promiscuous mode enabled.
+[    1.803140] net eth0: Promiscuous mode enabled.
+[    1.829421] random: crng init done
+[    1.948211] net eth0: Promiscuous mode enabled.
+[    2.387071] net eth0: Promiscuous mode enabled.
+[    6.447125] net eth0: Promiscuous mode enabled.
+[    6.447849] net eth0: Promiscuous mode enabled.
+[   27.086412] tz_pat_run 23766_1798266168
+[   27.106303] tz_pat: loading out-of-tree module taints kernel.
+[   27.110274] tz_pat: how 13 pause 100, hart 1's compare register 0000000000000000, the time 000000016517b4c8
+[   27.113973] tz_pat: pat 14 fence 0 cpus e quiet 4000 noise 4, 6 s
+[   30.817425] tz_pat: CPU 2 has not moved for 0.2 s, look 37
+[   31.617430] tz_pat: STOPPED pat 14 how 13 fence 0 mark 0 stores 0 cpus e after 4.5 s: CPUs 4
+[   31.617778] tz_pat: CPU 1 start 598083 mark 0 after 598083 burst first 0 last 0 (32 the same) lock 00000000, still 0 looks
+[   31.626059] tz_pat: CPU 2 start 454761 mark 0 after 454760 burst first 0 last 0 (32 the same) lock 00000000, still 10 looks
+[   31.637168] tz_pat: CPU 3 start 601897 mark 0 after 601897 burst first 0 last 0 (32 the same) lock 00000000, still 0 looks
+[   31.648188] tz_pat: shared burst first 0 last 0, lock 00000000
+[   31.653921] tz_pat: END of the report
+[   32.417433] tz_pat: CPU 1 has not moved for 0.2 s, look 53
+[   51.927669] rcu: INFO: rcu_sched detected stalls on CPUs/tasks:
+[   51.927997] rcu: 	2-...0: (163 ticks this GP) idle=53cc/1/0x40000000 softirq=781/783 fqs=1048
+[   51.931246] rcu: 	(detected by 0, t=5253 jiffies, g=1097, q=58 ncpus=4)
+[   51.937766] Sending NMI from CPU 0 to CPUs 2:
+[   61.939080] After 10 seconds, these CPUS still haven't responded to the NMI: 2
+[   61.939121] rcu: rcu_sched kthread timer wakeup didn't happen for 2505 jiffies! g1097 f0x0 RCU_GP_WAIT_FQS(5) ->state=I
+[   61.950574] rcu: 	Possible timer handling issue on cpu=0 timer-softirq=1680
+[   61.957526] rcu: rcu_sched kthread starved for 2511 jiffies! g1097 f0x0 RCU_GP_WAIT_FQS(5) ->state=I ->cpu=0
+[   61.967332] rcu: 	Unless rcu_sched kthread gets sufficient CPU time, OOM is now expected behavior.
+[   61.976195] rcu: RCU grace-period kthread stack dump:
+[   61.981307] task:rcu_sched       state:I stack:0     pid:15    tgid:15    ppid:2      task_flags:0x208040 flags:0x00000000
+[   61.992340] Call Trace:
+[   61.994682] [<c0646d62>] __schedule+0x342/0xcd4
+[   61.999205] [<c0647716>] schedule+0x22/0xb0
+[   62.003442] [<c064cd70>] schedule_timeout+0x78/0xee
+[   62.008232] [<c00916fc>] rcu_gp_fqs_loop+0xbe/0x304
+[   62.013167] [<c0093fce>] rcu_gp_kthread+0xc6/0xe0
+[   62.017773] [<c003e166>] kthread+0xca/0xe8
+[   62.021858] [<c000dd04>] ret_from_fork_kernel+0x18/0x114
+[   62.027229] [<c064ebee>] ret_from_exception_end+0x16/0x18
+[   62.032539] rcu: Stack dump where RCU GP kthread last ran:
+[   62.038090] CPU: 0 UID: 0 PID: 193 Comm: panel Tainted: G           O        7.3.8 #1 PREEMPTLAZY 
+[   62.047022] Tainted: [O]=OOT_MODULE
+[   62.050409] Hardware name: Tz100 AC PSU card (DT)
+[   62.055094] epc : 690817e4 ra : 6908180e sp : 736fe550
+[   62.060294]  gp : 6929d800 tp : 736ff7c0 t0 : 692ad444
+[   62.065335]  t1 : 69014b1c t2 : 692aa4d2 s0 : 00000001
+[   62.070536]  s1 : 00000001 a0 : 692b12d6 a1 : 00000008
+[   62.075575]  a2 : 692ad440 a3 : 692ad442 a4 : 692c7d10
+[   62.080773]  a5 : 0000000e a6 : 00000040 a7 : 00000001
+[   62.085818]  s2 : 00000009 s3 : 736fe760 s4 : 00000008
+[   62.091021]  s5 : 692b0350 s6 : 00000018 s7 : 00000020
+[   62.096060]  s8 : 692b12d0 s9 : 00000007 s10: 00000000
+[   62.101182]  s11: 736fe760 t3 : 955733b4 t4 : 692c7a20
+[   62.106382]  t5 : 956410e8 t6 : 692ad440 ssp : 00000000
+[   62.111513] status: 80006020 badaddr: 00000073 cause: 80000005
+[   62.123284] Kernel panic - not syncing: watchdog pretimeout event
+[   62.123541] CPU: 0 UID: 0 PID: 0 Comm: swapper/0 Tainted: G           O        7.3.8 #1 PREEMPTLAZY 
+[   62.132611] Tainted: [O]=OOT_MODULE
+[   62.136072] Hardware name: Tz100 AC PSU card (DT)
+[   62.140684] Call Trace:
+[   62.143113] [<c001150c>] dump_backtrace+0x1a/0x22
+[   62.147887] [<c00012e8>] show_stack+0x2a/0x34
+[   62.152143] [<c000b888>] dump_stack_lvl+0x4a/0x68
+[   62.156830] [<c000b8b8>] dump_stack+0x12/0x1a
+[   62.161250] [<c0001738>] vpanic+0xfa/0x29a
+[   62.165250] [<c0001908>] abort+0x0/0xa
+[   62.168978] [<c000a008>] store_io_and_region_in_bio.part.0+0x0/0x18
+[   62.175307] [<c04655b6>] watchdog_notify_pretimeout+0x30/0x4c
+[   62.180964] [<c0465b60>] efx_wdt_isr+0x40/0x4a
+[   62.185467] [<c007ea6c>] __handle_irq_event_percpu+0x42/0x1ea
+[   62.191116] [<c007ec90>] handle_irq_event+0x32/0x7e
+[   62.196055] [<c0082fe8>] handle_fasteoi_irq+0xc4/0x192
+[   62.201098] [<c007e30c>] handle_irq_desc+0x26/0x3a
+[   62.205948] [<c007e386>] generic_handle_domain_irq+0x10/0x18
+[   62.211514] [<c039225e>] plic_handle_irq+0x76/0xf2
+[   62.216370] [<c007e30c>] handle_irq_desc+0x26/0x3a
+[   62.221060] [<c007e386>] generic_handle_domain_irq+0x10/0x18
+[   62.226781] [<c038f652>] riscv_intc_irq+0x26/0x60
+[   62.231390] [<c06430ea>] handle_riscv_irq+0x4a/0x72
+[   62.236249] [<c064ec36>] call_on_irq_stack+0x32/0x40
+[   62.241284] SMP: stopping secondary CPUs
+[   63.345148] SMP: failed to stop secondary CPUs 0-2
+[   63.350231] Rebooting in 2 seconds..
+
+ECC: 2 Corrected bytes, 0 unrecoverable blocks

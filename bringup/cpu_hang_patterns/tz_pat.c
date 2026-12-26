@@ -31,6 +31,8 @@
  *          9  stores, csrc mip    10  stores, csrs mie    11  stores, csrc mip, csrs mie (as the firmware, without its frames)
  *          12  csrc mip, csrs mie, stores    13  stores, fence iorw,iorw, csrc mip, csrs mie
  *   pat 13 no pattern: the firmware changed as for pat 12, how 1, 2 or 3, but for every such call, Linux' own too, until rmmod
+ *   pat 14 hang.S: the same as plain assembly, how 0 to 9 the whole and parts of it, 10 to 23 so many
+ *          stores before or behind one to the timer, the fence and the store after it included
  *   before, gap   turns of an empty loop right before and right after the ecall (pat 4)
  *   pre 1    pat 4 and 11: a fence iorw,iorw from here right before the ecall (before all the stores and loads of pat 11)
  *   fence 0  fence w,w    1  fence rw,rw    2  fence rw,w    3  none
@@ -63,7 +65,7 @@ struct work {
 	u32 mark ____cacheline_aligned;		/* the round, stored before the fence (mark=1) */
 	u32 after ____cacheline_aligned;	/* the round, stored after the fence */
 	arch_spinlock_t own ____cacheline_aligned;
-	u32 frame[64] ____cacheline_aligned;	/* pat 11 */
+	u32 frame[128] ____cacheline_aligned;	/* pat 11, 14 */
 	u32 seen, still; struct task_struct *t; u32 *mem;
 } ____cacheline_aligned;
 static struct work *w;
@@ -133,6 +135,14 @@ asm(".pushsection .rodata\n.balign 4\n.option push\n.option norvc\n.option norel
     "tzv 13\ntz_stores\nfence iorw, iorw\ntz_mip\ntz_mie\nret\n9:\n"
     "j 7b\n"
     "tz_cave_end:\n.option pop\n.popsection\n");
+
+/* pat 14 */
+asm(".include \"hang.S\"");
+typedef void hang_fn(u32 *buffer, u32 __iomem *timer, u32 high, u32 low, u32 round, u32 *after);
+hang_fn hang_0, hang_1, hang_2, hang_3, hang_4, hang_5, hang_6, hang_7, hang_8, hang_9, hang_10, hang_11,
+	hang_12, hang_13, hang_14, hang_15, hang_16, hang_17, hang_18, hang_19, hang_20, hang_21, hang_22, hang_23;
+static hang_fn * const hangs[] = { hang_0, hang_1, hang_2, hang_3, hang_4, hang_5, hang_6, hang_7, hang_8, hang_9, hang_10, hang_11,
+	hang_12, hang_13, hang_14, hang_15, hang_16, hang_17, hang_18, hang_19, hang_20, hang_21, hang_22, hang_23 };
 
 /* pat 11: the way of the firmware's call as its code has it (OpenSBI 1.7, _trap_handler to mtimer_time_wr32 and back) */
 static __always_inline void as_firmware(u32 *f, u32 __iomem *c, u64 at)
@@ -211,7 +221,7 @@ static int run(void *arg)
 			timer_put(c, get_cycles64() + 400000);
 			if (csr_read(CSR_IP) & IE_TIE) { local_irq_restore(flags); cond_resched(); continue; }
 		}
-		if (pat == 8 || pat == 10 || pat == 11)
+		if (pat == 8 || pat == 10 || pat == 11 || pat == 14)
 			linux_at = (u64)readl_relaxed(c + 1) << 32 | readl_relaxed(c);
 		end = get_cycles64() + 200000;	/* 1 ms */
 		do {
@@ -241,6 +251,10 @@ static int run(void *arg)
 				arch_spin_lock(l);
 				burst(r & 0x20000 ? sh->burst : me->burst, n << 2 | cpu); fenced_store(&me->after, n);
 				arch_spin_unlock(l); break;
+			case 14:
+				if (stores) burst(me->burst, n);
+				{ u64 at = get_cycles64() + 400000; hangs[how](me->frame, c, at >> 32, at, n, &me->after); }
+				break;
 			case 4: case 5: case 6: case 7: case 8: case 9: case 10: case 11: case 12:
 				if (stores) burst(me->burst, n);
 				if (pre && (pat == 4 || pat == 11)) asm volatile("fence iorw,iorw" : : : "memory");
@@ -261,7 +275,7 @@ static int run(void *arg)
 			set_timer(get_cycles64());	/* an interrupt at once, in which Linux sets its own next time again */
 		if (pat == 8 || pat == 10)
 			timer_direct(c, linux_at);
-		if (pat == 11)
+		if (pat == 11 || pat == 14)
 			timer_put(c, linux_at);
 		if (pat == 12 && (how == 6 || how == 9))
 			set_timer(get_cycles64());	/* these clear Linux' interrupt and leave the firmware's off: a tick lost for good otherwise */
@@ -381,7 +395,7 @@ static int __init pat_init(void)
 {
 	int cpu, r = 0;
 
-	if (pat < 1 || pat > 13 || (pat == 13 && (how < 1 || how > 3)) || how > (pat == 12 ? 13 : pat == 11 ? 3 : 5) || !pause || (cpus & BIT(watch)) || !cpu_online(watch))
+	if (pat < 1 || pat > 14 || (pat == 13 && (how < 1 || how > 3)) || how > (pat == 12 ? 13 : pat == 11 ? 3 : pat == 14 ? ARRAY_SIZE(hangs) - 1 : 5) || !pause || (cpus & BIT(watch)) || !cpu_online(watch))
 		return -EINVAL;
 	if (pat == 13) {
 		r = change();

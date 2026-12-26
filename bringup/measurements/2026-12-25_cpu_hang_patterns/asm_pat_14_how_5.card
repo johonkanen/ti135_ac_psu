@@ -1,0 +1,50 @@
+[    1.526143] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[    1.526568] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[    1.558098] net eth0: Promiscuous mode disabled.
+[    1.558717] net eth0: Promiscuous mode enabled.
+[    1.560174] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[    1.566941] net eth0: Promiscuous mode enabled.
+[    1.813818] net eth0: Promiscuous mode enabled.
+[    1.829116] random: crng init done
+[    1.976154] net eth0: Promiscuous mode enabled.
+[    2.408728] net eth0: Promiscuous mode enabled.
+[    6.484374] net eth0: Promiscuous mode enabled.
+[    6.484952] net eth0: Promiscuous mode enabled.
+[   27.596165] tz_pat_run 11659_1798265945
+[   27.613703] tz_pat: loading out-of-tree module taints kernel.
+[   27.617002] tz_pat: how 5 pause 100, hart 1's compare register 0000000000000000, the time 000000016aff1070
+[   27.621992] tz_pat: pat 14 fence 0 cpus e quiet 4000 noise 4, 10 s
+[   27.924725] tz_pat: CPU 1 has not moved for 0.2 s, look 3
+[   27.924965] tz_pat: CPU 2 has not moved for 0.2 s, look 3
+[   27.925234] tz_pat: CPU 3 has not moved for 0.2 s, look 3
+[   28.724723] tz_pat: STOPPED pat 14 how 5 fence 0 mark 0 stores 1 cpus e after 1.1 s: CPUs e
+[   28.725061] tz_pat: CPU 1 start 3 mark 0 after 2 burst first 3 last 3 (32 the same) lock 00000000, still 10 looks
+[   28.732482] tz_pat: CPU 2 start 5 mark 0 after 4 burst first 5 last 5 (32 the same) lock 00000000, still 10 looks
+[   28.742722] tz_pat: CPU 3 start 2 mark 0 after 1 burst first 2 last 2 (32 the same) lock 00000000, still 10 looks
+[   28.752964] tz_pat: shared burst first 0 last 0, lock 00000000
+[   28.758692] tz_pat: END of the report
+[   31.724731] Kernel panic - not syncing: tz_pat: a CPU stands
+[   31.725059] CPU: 0 UID: 0 PID: 0 Comm: swapper/0 Tainted: G           O        7.3.8 #1 PREEMPTLAZY 
+[   31.728656] Tainted: [O]=OOT_MODULE
+[   31.732039] Hardware name: Tz100 AC PSU card (DT)
+[   31.736728] Call Trace:
+[   31.739235] [<c001150c>] dump_backtrace+0x1a/0x22
+[   31.743853] [<c00012e8>] show_stack+0x2a/0x34
+[   31.748187] [<c000b888>] dump_stack_lvl+0x4a/0x68
+[   31.752876] [<c000b8b8>] dump_stack+0x12/0x1a
+[   31.757215] [<c0001738>] vpanic+0xfa/0x29a
+[   31.761373] [<c0001908>] abort+0x0/0xa
+[   31.765037] [<a00a2e02>] looking+0x1e6/0x364 [tz_pat]
+[   31.770071] [<c00a565e>] __hrtimer_run_queues+0xf0/0x1b6
+[   31.775438] [<c00a5f06>] hrtimer_interrupt+0xfa/0x1fc
+[   31.780390] [<c049f56e>] riscv_timer_interrupt+0x32/0x3c
+[   31.785764] [<c0083710>] handle_percpu_devid_irq+0xa2/0x134
+[   31.791243] [<c007e30c>] handle_irq_desc+0x26/0x3a
+[   31.796094] [<c007e386>] generic_handle_domain_irq+0x10/0x18
+[   31.801657] [<c038f652>] riscv_intc_irq+0x26/0x60
+[   31.806424] [<c06430ea>] handle_riscv_irq+0x4a/0x72
+[   31.811199] [<c064ec36>] call_on_irq_stack+0x32/0x40
+[   31.816239] SMP: stopping secondary CPUs
+[   32.920098] SMP: failed to stop secondary CPUs 0-3
+
+ECC: 4 Corrected bytes, 1 unrecoverable blocks
