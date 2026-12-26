@@ -1,0 +1,3 @@
+10:53:25 pat=4 mark=1: no stop in 20 s; rounds 2737043 rounds 2739573 rounds 2700162 rounds 
+10:53:48 pat=14 how=24 stores=0: no stop in 20 s; rounds 3322659 rounds 3340565 rounds 3334055 rounds 
+10:54:10 pat=14 how=25 stores=0: no stop in 20 s; rounds 3249146 rounds 3224278 rounds 3243556 rounds 

@@ -1,0 +1,7 @@
+before: application False 61 e5e445d6 True True False A   image to try: crc32 7d0a179d
+10:31:26 192.168.1.116 | 
+10:31:37 192.168.1.116 | 
+10:31:48 192.168.1.116 | 
+10:32:06 192.168.1.116 | application False 62 7d0a179d True False False A
+10:32:18 192.168.1.116 | application False 62 7d0a179d True True False A
+RESULT: confirmed, role application

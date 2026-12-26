@@ -1,0 +1,31 @@
+10:20:29 start 547, "version":"03ec10b9
+400000000 additions, 0.5194 s: 770.1 million/s
+400000000 additions, 0.5373 s: 744.4 million/s
+10:20:31 cores: stress-ng --cpu 4 --cpu-method all --verify
+stress-ng: info:  [28687] setting to a 5 mins run per stressor
+stress-ng: info:  [28687] dispatching hogs: 4 cpu
+stress-ng: info:  [28687] note: system has only 398 MB of free memory and swap, recommend using --oom-avoid
+stress-ng: metrc: [28687] stressor       bogo ops real time  usr time  sys time   bogo ops/s     bogo ops/s
+stress-ng: metrc: [28687]                           (secs)    (secs)    (secs)   (real time) (usr+sys time)
+stress-ng: metrc: [28687] cpu                4676    301.13   1154.39     10.29        15.53           4.01
+stress-ng: info:  [28687] skipped: 0
+stress-ng: info:  [28687] passed: 4: cpu (4)
+stress-ng: info:  [28687] failed: 0
+stress-ng: info:  [28687] metrics untrustworthy: 0
+stress-ng: info:  [28687] successful run completed in 5 mins 2.17 secs
+10:25:45 cores: ended with 0, failures reported: 0
+10:25:45 memory: stress-ng --vm 4 --vm-bytes 80M --vm-method all --verify
+stress-ng: info:  [28939] setting to a 5 mins run per stressor
+stress-ng: info:  [28939] dispatching hogs: 4 vm
+stress-ng: info:  [28939] note: system has only 404 MB of free memory and swap, recommend using --oom-avoid
+stress-ng: info:  [28940] vm: using 20MB per stressor instance (total 80MB of 403.87MB available memory)
+stress-ng: metrc: [28939] stressor       bogo ops real time  usr time  sys time   bogo ops/s     bogo ops/s
+stress-ng: metrc: [28939]                           (secs)    (secs)    (secs)   (real time) (usr+sys time)
+stress-ng: metrc: [28939] vm              2779154    300.47    925.05    231.84      9249.46        2402.25
+stress-ng: info:  [28939] skipped: 0
+stress-ng: info:  [28939] passed: 4: vm (4)
+stress-ng: info:  [28939] failed: 0
+stress-ng: info:  [28939] metrics untrustworthy: 0
+stress-ng: info:  [28939] successful run completed in 5 mins
+10:31:02 memory: ended with 0, failures reported: 0
+10:31:03 kernel: 0 errors; done, bad=0

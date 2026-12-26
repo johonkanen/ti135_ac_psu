@@ -42,8 +42,28 @@ current limit has frozen the card before (issues.md 7). Its current is to be rea
 At the first failure: A6 at once. If all pass, whether 1 GHz stays is decided after session B. There is no temperature sensor on the
 card that Linux reads, and 40 minutes in a room say nothing about a warm cabinet.
 
-**Yocto's U-Boot** can go in the same session (A7): the boot code 527b13cb in boot slot B, a restart, a Linux update through it. If it
-does not start, the golden image takes over by itself and a power cycle is needed.
+**Yocto's U-Boot** in the same session (A7): the boot code 527b13cb in boot slot B, a restart, a Linux update through it.
+
+### Results (2026-12-26)
+
+The logs: `bringup/measurements/2026-12-26_1ghz`, the load in `2026-12-23_net_burst/load_ghz_load30.txt` and `load_yocto_boot.txt`, the
+patterns in `2026-12-25_cpu_hang_patterns/ghz.txt` and `yocto_boot.txt`.
+
+| | 800 MHz | 1 GHz (43df39c, crc32 7d0a179d) |
+|---|---|---|
+| A chain of additions | 770 million a second | 964 million a second |
+| `stress-ng --cpu`, all methods, checked | 5 min, 0 failures, 15.5 a second | 10 min, 0 failures, 17.6 a second |
+| `stress-ng --vm`, all methods, checked | 5 min, 80 MB, 0 failures | 10 min, 280 MB, 0 failures |
+| The hang's three patterns, 20 s each | no stop | no stop, 2.7 to 3.3 million rounds a core |
+| The full load with the scope | 51 min, 38.8 GB, 4 receive stops, no hang | 30 min, 23.5 GB, 6 receive stops, 3591 scope starts, no hang |
+| The 5 V supply | | no meaningful difference (read by the user) |
+
+- **1 GHz passed all of it.** The card is back at 800 MHz for session B.
+- **The way back failed once, not for the clock's sake:** the first start of the 800 MHz image had psud without its 512 MB (issues.md 13,
+  "psud got no memory for its ring"), so nobody confirmed the image, and the golden one came back after 30 s with the image
+  marked failed. Uploaded again through `/update` it was confirmed at once; no power cycle was needed.
+- **Yocto's boot code** starts the card, survives a restart and has taken a Linux update into slot B. The timer call's pattern goes
+  20 s without a stop on it, the full load 11 min, 8.8 GB, no receive stop, no hang. It stays.
 
 ## Session B: the power stage, 800 MHz, the user at the bench throughout
 

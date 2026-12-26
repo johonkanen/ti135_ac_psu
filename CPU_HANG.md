@@ -168,10 +168,10 @@ The timer call's pattern, which stopped three cores within about 0.1 s, ran 20 s
 
 ## What is on the card
 
-- **Boot slot B** (the one it starts from): OpenSBI with the fences of 4b6aa43 and the same U-Boot as before, `boot_update.bin`
-  with CRC-32 77aeffae, installed over the network, confirmed and read back on 2026-12-26. Built with Buildroot's compiler.
-- **Linux slot A** (the one it runs): Yocto's bundle 4b6aa43 with the new psud and the FPGA image it had (03ec10b9). Slot B
-  has the Linux before it, 949a295.
+- **Boot slot B** (the one it starts from): Yocto's OpenSBI with the fences of 4b6aa43 and Yocto's U-Boot, `boot_update.bin` with
+  CRC-32 527b13cb, installed over the network, confirmed and read back on 2026-12-26. The long load above ran on the same
+  OpenSBI source built with Buildroot's compiler (CRC-32 77aeffae).
+- **Both Linux slots:** Yocto's bundle 4b6aa43 with the new psud and the FPGA image 03ec10b9.
 - **Boot slot A**, which only the golden FPGA image uses, is as it was, **without the fences**. A card that has fallen
   back to its golden image can still hang.
 
@@ -190,8 +190,6 @@ the card; do it only with the power stage off.
 2. **Other code with the same mix**, brought in later: the rule at the top. The fence does not help where an interrupt that
    does not go through the firmware comes between a driver's fence and its store and does some 60 stores itself; Linux' own
    interrupt entry has not been counted.
-3. **Yocto's U-Boot on the card.** Yocto's boot code is built with these fences too (`boot_update.bin` with CRC-32 527b13cb),
-   but has not been run on the card: its U-Boot is the same version with the same configuration by another build.
-4. **Boot slot A** without the fences (above). It is written at the bench only.
-5. **A report to Efinix**, with the code above. A program without Linux around it, and the overrun shown in a simulation of the
+3. **Boot slot A** without the fences (above). It is written at the bench only.
+4. **A report to Efinix**, with the code above. A program without Linux around it, and the overrun shown in a simulation of the
    public source, would make it stronger.

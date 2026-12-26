@@ -1,0 +1,31 @@
+10:32:35 start 548, "version":"043df39c
+400000000 additions, 0.4142 s: 965.8 million/s
+400000000 additions, 0.4148 s: 964.3 million/s
+10:32:37 cores: stress-ng --cpu 4 --cpu-method all --verify
+stress-ng: info:  [300] setting to a 10 mins run per stressor
+stress-ng: info:  [300] dispatching hogs: 4 cpu
+stress-ng: info:  [300] note: system has only 429 MB of free memory and swap, recommend using --oom-avoid
+stress-ng: metrc: [300] stressor       bogo ops real time  usr time  sys time   bogo ops/s     bogo ops/s
+stress-ng: metrc: [300]                           (secs)    (secs)    (secs)   (real time) (usr+sys time)
+stress-ng: metrc: [300] cpu               10569    600.87   2303.70     25.06        17.59           4.54
+stress-ng: info:  [300] skipped: 0
+stress-ng: info:  [300] passed: 4: cpu (4)
+stress-ng: info:  [300] failed: 0
+stress-ng: info:  [300] metrics untrustworthy: 0
+stress-ng: info:  [300] successful run completed in 10 mins 3.29 secs
+10:42:45 cores: ended with 0, failures reported: 0
+10:42:45 memory: stress-ng --vm 4 --vm-bytes 280M --vm-method all --verify
+stress-ng: info:  [760] setting to a 10 mins run per stressor
+stress-ng: info:  [760] dispatching hogs: 4 vm
+stress-ng: info:  [760] note: system has only 430 MB of free memory and swap, recommend using --oom-avoid
+stress-ng: info:  [761] vm: using 70MB per stressor instance (total 280MB of 430.88MB available memory)
+stress-ng: metrc: [760] stressor       bogo ops real time  usr time  sys time   bogo ops/s     bogo ops/s
+stress-ng: metrc: [760]                           (secs)    (secs)    (secs)   (real time) (usr+sys time)
+stress-ng: metrc: [760] vm              6287749    600.69   1827.46    487.85     10467.57        2715.73
+stress-ng: info:  [760] skipped: 0
+stress-ng: info:  [760] passed: 4: vm (4)
+stress-ng: info:  [760] failed: 0
+stress-ng: info:  [760] metrics untrustworthy: 0
+stress-ng: info:  [760] successful run completed in 10 mins 1.60 sec
+10:52:57 memory: ended with 0, failures reported: 0
+10:52:57 kernel: 0 errors; done, bad=0
