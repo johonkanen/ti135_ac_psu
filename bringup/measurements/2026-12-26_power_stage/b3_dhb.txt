@@ -1,0 +1,16 @@
+limit 0.05: idle after 3.43 s; sequencer 0x0306 idle  links [126.96, 130.22]  boost duty 0.119  dhb status 0x302 command +0.0500 phase 15  trips 0
+   idle: command +0.0500 .. +0.0500, mean +0.0500, at the limit in 100 % of 7 statuses; links 127.0 .. 130.5, 130.0 .. 130.5 V
+   captures 1, forced True, lost 0, downloaded True
+   start: sensor alive 1.36 s before the end; DHB current -1.01 .. +0.77 A, the largest 0.324 s before the capture's end; primary (single readings) at the most 138.6 V, secondary 128.6 V before, 130.7 V at the most
+   as expected
+limit 0.075: idle after 3.47 s; sequencer 0x0306 idle  links [129.87, 129.51]  boost duty 0.096  dhb status 0x302 command +0.0547 phase 17  trips 0
+   idle: command +0.0377 .. +0.0618, mean +0.0468, at the limit in 0 % of 7 statuses; links 129.6 .. 132.4, 129.5 .. 130.2 V
+   captures 1, forced True, lost 0, downloaded True
+   start: sensor alive 1.37 s before the end; DHB current -1.13 .. +0.72 A, the largest 0.284 s before the capture's end; primary (single readings) at the most 138.6 V, secondary 129.6 V before, 130.7 V at the most
+   as expected
+limit 0.1: idle after 3.46 s; sequencer 0x0306 idle  links [129.57, 130.22]  boost duty 0.098  dhb status 0x302 command +0.0434 phase 14  trips 0
+   idle: command +0.0397 .. +0.0504, mean +0.0440, at the limit in 0 % of 7 statuses; links 129.5 .. 131.6, 129.5 .. 130.2 V
+   captures 1, forced True, lost 0, downloaded True
+   start: sensor alive 1.36 s before the end; DHB current -1.11 .. +0.75 A, the largest 0.292 s before the capture's end; primary (single readings) at the most 138.2 V, secondary 129.7 V before, 130.7 V at the most
+   as expected
+off: sequencer 0x0000 off  links [114.09, 129.51]  boost duty 0.098  dhb status 0x200 command +0.0000 phase 0  trips 1

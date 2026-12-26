@@ -1,0 +1,12 @@
+b4_75v_u115_sync_off.npz
+  output: amplitude 74.32 V, offset +0.02 V, residual 1.71 V rms, reading -79.1 .. 75.8 V
+  sec free: 107.7 .. 153.9 V, mean 129.55, sd 4.71, 2582 changes, longest without 87 us
+  sec sync: no readings
+  pri sync: no readings
+b4_75v_u115_sync_on.npz
+  output: amplitude 74.70 V, offset -0.09 V, residual 1.88 V rms, reading -79.1 .. 77.7 V
+  sec free: 110.3 .. 151.6 V, mean 130.52, sd 6.51, 2241 changes, longest without 812 us
+  sec sync: 129.3 .. 130.7 V, mean 130.01, sd 0.23, 689 changes, longest without 200 us
+  pri sync: 129.4 .. 130.6 V, mean 130.01, sd 0.18, 1873 changes, longest without 50 us
+
+STEP 75.0 V: as expected

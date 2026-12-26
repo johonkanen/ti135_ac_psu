@@ -1,0 +1,12 @@
+b4_50v_u89_sync_off.npz
+  output: amplitude 49.74 V, offset -0.03 V, residual 1.46 V rms, reading -50.4 .. 52.0 V
+  sec free: 110.8 .. 148.3 V, mean 129.62, sd 3.05, 2528 changes, longest without 63 us
+  sec sync: no readings
+  pri sync: no readings
+b4_50v_u89_sync_on.npz
+  output: amplitude 49.52 V, offset +0.08 V, residual 1.33 V rms, reading -50.4 .. 50.8 V
+  sec free: 110.5 .. 148.7 V, mean 128.89, sd 7.95, 1801 changes, longest without 1313 us
+  sec sync: 129.3 .. 130.7 V, mean 130.01, sd 0.23, 670 changes, longest without 250 us
+  pri sync: 129.3 .. 130.6 V, mean 130.01, sd 0.18, 1823 changes, longest without 51 us
+
+STEP 50.0 V: as expected

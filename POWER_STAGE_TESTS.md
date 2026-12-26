@@ -100,6 +100,33 @@ these to fail sets the next piece of work.
 
 **Not in this session:** more than 75 V (it needs a higher link), the grid's waveforms, the drivers' rebuild (PLAN.md, section 2).
 
+### Session B so far (2026-12-26, psud 31d834f, FPGA 03ec10b9, 800 MHz, no load)
+
+Captures and logs: `bringup/measurements/2026-12-26_power_stage`. No trip but the one asked for.
+
+- **B1 passed:** idle 130.0 V on both links; 0.5 held; 50 V sine 49.4 V, residual 1.4 V rms.
+- **B2 (bringup/bench/stops.py):** a script's stop, 0.5 s; the overvoltage trip with its limit at 125 V, at once; the script
+  killed, stopped 2.9 s later. **The panel's STOP is not tested yet.**
+- **B3 passed (bringup/bench/dhb_limit.py), the limit now 0.1 on the card:** the command at idle about 0.045 and off its limit
+  (at 0.05 it was on it 30 to 100 % of the time); the start's peak 1.1 A at 0.05, 0.075 and 0.1, with the secondary still charged
+  to 129 V from the run before. A start from an empty secondary is not measured.
+- **The sine to 100 V peak**, the bridge's voltage limit (control_u_max) raised from 89.3 to 115 V, link sync on:
+
+  | asked | limit | output | residual, rms | the largest current reading |
+  |---|---|---|---|---|
+  | 50 V | 89.3 V | 49.5 V | 1.3 V | 0.7 A |
+  | 75 V | 89.3 V | 74.6 V | 2.7 V | 2.2 A |
+  | 75 V | 115 V | 74.7 V | 1.9 V | 2.3 A |
+  | 90 V | 115 V | 89.3 V | 2.6 V | 3.6 A |
+  | 100 V | 115 V | 99.2 V | 3.5 V | 4.4 A |
+
+  Both links 129.3 to 130.9 V throughout. The reference reaches 107 to 115 V at 100 V: little is left. 100 V rms (141 V peak)
+  needs a link of about 155 V or more, over the 150 V trip and the boost's 140 V stop.
+- **To fix before a load: the output current's reading at the tops of the sine.** "sdm iac_out mid" jumps by up to 8 A from one
+  25 us period to the next, more the higher the duty; the 0.873 mH inductor would need over 200 V for that, so it is the reading,
+  not the current. The control follows it: the reference jitters by 5 to 10 V and the output is up to 11 V off at the tops.
+  Cause not known; the sample's place against the bridge's edges at a high duty is the first thing to look at.
+
 ## To settle before session B
 
 1. Which load resistors there are, with their power rating.

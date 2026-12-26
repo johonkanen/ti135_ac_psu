@@ -1,0 +1,8 @@
+idle:    sequencer 0x0306 idle  links [129.63, 129.75]  boost duty 0.091  dhb status 0x302 command +0.0493 phase 15  trips 0
+sine:    sequencer 0x0306 idle  links [129.98, 129.27]  boost duty 0.110  dhb status 0x302 command +0.0500 phase 16  trips 0 output [1, 42237]
+after 0.00 s: sequencer 0x1300 tripped  links [129.81, 129.98]  boost duty 0.106  dhb status 0x200 command +0.0000 phase 0  trips 2 output [2, 60311] dhb [512, 1, 490620] trip [2, 127.17656230926514, 129.50909614562988]
+off:     sequencer 0x1000 off  links [113.85, 129.51]  boost duty 0.106  dhb status 0x200 command +0.0000 phase 0  trips 3
+psud:    psud: start: the gate driver supplies, the boost to 130.0 V, then the DHB
+         psud: stopped by a page or a script
+         psud: the supply's run ended: a trip
+trip: as expected

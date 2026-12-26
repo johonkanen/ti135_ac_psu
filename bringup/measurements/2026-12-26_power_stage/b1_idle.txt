@@ -1,0 +1,7 @@
+  3.41 s  start: sequencer 0x0306 idle  links [129.63, 129.98]  boost duty 0.092  dhb status 0x302 command +0.0500 phase 16  trips 0
+  3.74 s  capture off: sequencer 0x0306 idle  links [127.37, 129.98]  boost duty 0.097  dhb status 0x302 command +0.0500 phase 16  trips 0
+  6.27 s  link sync 0x00010201 delay 0x00000151 requests 0x00029D39: sequencer 0x0306 idle  links [129.81, 129.98]  boost duty 0.090  dhb status 0x302 command +0.0458 phase 14  trips 0
+  6.60 s  capture on_0x010201: sequencer 0x0306 idle  links [130.1, 129.75]  boost duty 0.095  dhb status 0x302 command +0.0500 phase 16  trips 0
+  7.13 s  held: sequencer 0x0306 idle  links [130.1, 130.22]  boost duty 0.097  dhb status 0x302 command +0.0500 phase 16  trips 0
+  8.67 s  stopped: sequencer 0x0300 stopped  links [113.49, 129.75]  boost duty 0.095  dhb status 0x200 command +0.0000 phase 0  trips 0
+ 10.20 s  off: sequencer 0x0000 off  links [113.79, 129.27]  boost duty 0.095  dhb status 0x200 command +0.0000 phase 0  trips 1
