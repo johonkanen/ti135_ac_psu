@@ -8,6 +8,17 @@ library ieee;
 -- full_bridge's ports: the output bridge, complementary modulation from a duty.
 package full_bridge_pkg is
 
+    -- the mid samples' weights, eighths: the period's start sample (the middle of leg 2's part) has this, the
+    -- middles' (of leg 1's) the rest. Half each while both parts are wide; as one gets narrow the edges' spikes,
+    -- still decaying 5 us on, are in its sample (issues.md 32), so its weight goes down in steps to none
+    subtype mid_weight is natural range 0 to 8;
+    constant mid_weight_half : mid_weight := 4;
+    -- the narrow part's width, clock counts at 125 MHz: under it no weight (6.1 us: the filter's delay after its
+    -- middle is 4.4 us from its first edge), a step more every 128 counts, half from 1152 (9.2 us)
+    constant mid_no_weight_counts   : natural := 768;
+    constant mid_weight_step_counts : natural := 128;
+    function get_mid_weight(high_part, low_part : natural) return mid_weight;
+
     type full_bridge_in_record is record
         enable   : boolean;
         period   : dhb_count;   -- clock counts
@@ -28,6 +39,30 @@ package full_bridge_pkg is
         adc_after_rising : boolean;  -- with adc_request: after leg 1's rising edge (else its falling one)
         mid_request  : boolean;   -- each period's start and middle, a set time on (the current filter's delay)
         mid_is_middle : boolean;  -- with mid_request: the period's middle one (else its start's)
+        mid_start_weight : mid_weight;  -- with the middle one: the start's sample's weight, from the period's parts
     end record;
 
 end package full_bridge_pkg;
+
+package body full_bridge_pkg is
+
+    -- the narrow part's sample's weight, 0 .. 4
+    function narrow_weight(counts : natural) return mid_weight is
+    begin
+        for step in 0 to mid_weight_half - 1 loop
+            if counts < mid_no_weight_counts + step * mid_weight_step_counts then
+                return step;
+            end if;
+        end loop;
+        return mid_weight_half;
+    end function;
+
+    function get_mid_weight(high_part, low_part : natural) return mid_weight is
+    begin
+        if low_part <= high_part then
+            return narrow_weight(low_part);
+        end if;
+        return 8 - narrow_weight(high_part);
+    end function;
+
+end package body full_bridge_pkg;

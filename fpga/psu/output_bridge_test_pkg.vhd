@@ -5,6 +5,7 @@ library ieee;
     use work.scope_pkg.all;
     use work.fixed_format_pkg.all;
     use work.dhb_modulator_pkg.all;
+    use work.full_bridge_pkg.all;
 
 -- output_bridge_test's ports: the output bridge's driver (open loop steps, voltage mode, the closed loop and the
 -- waveform).
@@ -38,6 +39,7 @@ package output_bridge_test_pkg is
         timer_period_end  : boolean;        -- the 40 kHz sample timer's last clock of a period (the DHB's starts' mark)
         mid_request       : boolean;        -- the filtered currents' samples, twice a period (output_bridge_driver)
         mid_is_middle     : boolean;        -- with mid_request: the period's middle one
+        mid_start_weight  : mid_weight;     -- the start's sample's weight, eighths (full_bridge_pkg)
         running           : boolean;
         applied_reference : fixed_number;   -- the voltage reference the bridge applies now
         closed_loop       : boolean;        -- the closed loop running

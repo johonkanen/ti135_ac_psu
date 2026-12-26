@@ -3,6 +3,7 @@ library ieee;
 
     use work.fixed_format_pkg.all;
     use work.dhb_modulator_pkg.all;
+    use work.full_bridge_pkg.all;
 
 -- output_bridge_driver's ports: the output bridge (a full bridge at 40 kHz) armed, started, stopped and brought
 -- down, its duty or voltage reference, whatever drives it (output_bridge_test from its registers, the supply
@@ -71,6 +72,7 @@ package output_bridge_driver_pkg is
         adc_after_rising  : boolean;        -- with it: after leg 1's rising edge (else its falling one)
         mid_request       : boolean;        -- the period's start and middle and the current filter's delay, a timer's when off
         mid_is_middle     : boolean;        -- with mid_request: the period's middle one (else its start's)
+        mid_start_weight  : mid_weight;     -- the start's sample's weight, eighths (full_bridge); half when off
         period_start      : boolean;
         running           : boolean;        -- the bridge switching
         armed             : boolean;

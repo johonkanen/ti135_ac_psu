@@ -308,6 +308,7 @@ begin
                      sync_offset_rising => output_out.sync_offset_rising,
                      sync_offset_falling => output_out.sync_offset_falling,
                      mid_request => output_mid_request, mid_is_middle => output_mid_is_middle,
+                     mid_start_weight => output_out.mid_start_weight,
                      link_request => link_request, link_request_secondary => link_request_secondary,
                      link_blank => link_blank, link_recent_clocks => link_recent_clocks,
                      link_enabled => link_enabled);

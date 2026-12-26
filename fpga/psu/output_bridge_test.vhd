@@ -159,6 +159,7 @@ begin
     test_out.timer_period_end  <= driver_out.timer_period_end;
     test_out.mid_request       <= driver_out.mid_request;
     test_out.mid_is_middle     <= driver_out.mid_is_middle;
+    test_out.mid_start_weight  <= driver_out.mid_start_weight;
     test_out.running           <= output_is_running(driver_out);
     test_out.active            <= output_is_active(driver_out);
     test_out.applied_reference <= driver_out.applied_reference;

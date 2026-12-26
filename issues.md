@@ -608,7 +608,7 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    also have written past its buffer. Patch 0021 reads the 19 registers there are; it compiles for 7.3.8, and was
    run against a stand-in for the MAC, not on the card. **Not to be run on a bundle without it** (3a9597a and
    all before). The registers one by one: `devmem` at 0xe9100000 (0x70 the CRC errors, 0x88 the in-errors).
-32. **The output current's mid reading scatters at a high output voltage** (2026-12-26, no load, 130 V link): "sdm iac_out mid"
+32. (fixed in the source 2026-12-26, not on the card yet) **The output current's mid reading scatters at a high output voltage** (2026-12-26, no load, 130 V link): "sdm iac_out mid"
    is (a + 2 b + c) / 4 of samples in the middles of both parts of the bridge's period (beaecb9, issue 21), whatever their
    width. The shorter part is (1 - |u| / Vdc) / 2 of 25 us: its middle comes nearer its two edges with the voltage, and the
    edges' spikes (still decaying 5 us on) are in the sample. A reading against its two neighbours: 0.07 A rms with the
@@ -617,9 +617,11 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    each twice with 1/4. For a scatter independent from period to period this gives correlations of -0.67, 0.17, 0 (positive)
    and -0.25, -0.5, 0.25 (negative) at 1, 2, 3 periods; the captures above 75 V: -0.69, 0.25, -0.11 and -0.24, -0.53, 0.24.
    The sample itself scatters by about 3 A rms. The control follows it: the reference jitters 5 to 10 V, the output is
-   up to 11 V off at a 100 V sine's tops (how much of that is this reading: to be seen with it fixed). To do: the shorter part's
-   weight down to none as it gets narrow (whole from about 9 us, none under about 6), the longer part's sample(s) alone
-   then, as the sync voltage's requests already leave the shorter part out under 10 us. The protection's current is another
+   up to 11 V off at a 100 V sine's tops (how much of that is this reading: to be seen with it fixed). **Fixed in the
+   source, not on the card yet:** the bridge gives the start's sample's weight with the samples (full_bridge_pkg's
+   get_mid_weight): half each with both parts from 9.2 us, in steps to none for a part under 6.1 us. output_sine_tb, the
+   100 V sine in closed loop with the samples' errors by width as above: half each, the output 4.1 V rms off and the
+   reference's jitter 1.7 V rms (the card: 3.5 to 3.8 and 1.5); weighted, 1.0 and 0.2. The protection's current is another
    reading (the filtered stream): its spikes at these voltages are not measured.
 
 ## Bench setup (differs from the board repo's notes)

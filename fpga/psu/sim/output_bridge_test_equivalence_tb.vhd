@@ -59,6 +59,7 @@ begin
             new_out.adc_request := test_out_reference.adc_request;
             new_out.mid_request := test_out_reference.mid_request;
             new_out.mid_is_middle := test_out_reference.mid_is_middle;
+            new_out.mid_start_weight := test_out_reference.mid_start_weight;
             new_out.adc_after_edge := test_out_reference.adc_after_edge;
             new_out.adc_after_rising := test_out_reference.adc_after_rising;
             new_out.sync_offset_rising := test_out_reference.sync_offset_rising;

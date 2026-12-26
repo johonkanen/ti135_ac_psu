@@ -40,6 +40,7 @@ package ad_subsystem_pkg is
         sync_offset_falling : signed(15 downto 0);   -- after the falling edge
         mid_request      : boolean;     -- the filtered currents' samples, twice a period (output_bridge_driver)
         mid_is_middle    : boolean;     -- with mid_request: the period's middle one
+        mid_start_weight : natural range 0 to 8;   -- the start's sample's weight, eighths (full_bridge_pkg)
         link_request     : boolean;     -- the DC links' synchronous conversions (link_sync): the primary ADC's sync
                                         -- (vdc_in)
         link_request_secondary : boolean;  -- and the secondary ADC's second sync (vdc_out)
@@ -51,7 +52,7 @@ package ad_subsystem_pkg is
     constant ad_sync_init : ad_sync_record := (sdm_sample => false, sdm_marker => '0', sdm_period_start => false,
                                                adc_request => false, adc_after_edge => false, adc_after_rising => false,
                                                sync_offset_rising => (others => '0'), sync_offset_falling => (others => '0'),
-                                               mid_request => false, mid_is_middle => false,
+                                               mid_request => false, mid_is_middle => false, mid_start_weight => 4,
                                                link_request => false, link_request_secondary => false,
                                                link_blank => false, link_recent_clocks => 62500,
                                                link_enabled => false);

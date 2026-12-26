@@ -16,7 +16,8 @@ context vunit_lib.vunit_context;
 -- complement, the dead times, a duty change only at a period start, the duty's limits, disable,
 -- never both switches of a leg; the ADC requests 625 clocks after each of leg 1's edges (at 0.9
 -- the one starting the short part, under 1250 clocks, left out), the mid requests at the period's
--- start and middle and 300 clocks, the middle's flagged.
+-- start and middle and 300 clocks, the middle's flagged; the start's sample's weight with the middle's: half with both
+-- parts wide, down to none as leg 2's gets narrow, up to all as leg 1's does.
 entity full_bridge_tb is
   generic (runner_cfg : string);
 end;
@@ -170,6 +171,29 @@ begin
                     end loop;
                     enable <= false;
                     wait for 10 * clock_period;
+                end loop;
+
+            elsif run("the_mid_samples_weight") then
+                for d in 0 to 40 loop
+                    duty   <= to_fixed(real(d) / 40.0);
+                    enable <= true;
+                    wait for 3 * period * clock_period;
+                    wait until rising_edge(clock) and dut_out.mid_request and dut_out.mid_is_middle;
+                    width := get_switch_times(period, duty).leg1_off - get_switch_times(period, duty).leg1_on;
+                    check_equal(dut_out.mid_start_weight, get_mid_weight(width, period - width), "the period's parts' weight");
+                    if width >= 1152 and period - width >= 1152 then
+                        check_equal(dut_out.mid_start_weight, 4, "both parts wide: half");
+                    elsif period - width < 768 then
+                        check_equal(dut_out.mid_start_weight, 0, "leg 2's part narrow: the middles alone");
+                    elsif width < 768 then
+                        check_equal(dut_out.mid_start_weight, 8, "leg 1's part narrow: the start's alone");
+                    end if;
+                    enable <= false;
+                    wait for 10 * clock_period;
+                end loop;
+                -- a step at a time, over the output bridge's own period
+                for high in 1 to 3125 loop
+                    check(abs(get_mid_weight(high, 3125 - high) - get_mid_weight(high - 1, 3126 - high)) <= 1, "a step at a time");
                 end loop;
 
             elsif run("a_quarter_and_a_step") then

@@ -41,6 +41,9 @@ library ieee;
 --                       filter's delay later sees it. Like adc_request, each has an error flipping
 --                       with the part: the currents' users average them (sdm_adc).
 --   out  mid_is_middle - with mid_request: the period's middle one (else its start's)
+--   out  mid_start_weight - the start's sample's weight in their average, eighths (full_bridge_pkg's
+--                       get_mid_weight from this period's parts): half, less as leg 2's part gets narrow, more as
+--                       leg 1's does. Held from the period's start on
 entity full_bridge is
     generic(
         g_adc_request_counts : natural := 625;  -- 5 us at 125 MHz
@@ -74,6 +77,8 @@ architecture rtl of full_bridge is
     signal middle_mid_at    : natural := 0;
     signal mid_requesting   : boolean := false;
     signal mid_middle       : boolean := false;
+    signal start_weight     : mid_weight := mid_weight_half;
+    signal parts            : fb_switch_times := fb_switch_times_init;
     constant none           : natural := natural'high;
 
     -- dhb_deadtime's ports (u_deadtime)
@@ -107,6 +112,7 @@ begin
     bridge_out.adc_request          <= requesting;
     bridge_out.mid_request          <= mid_requesting;
     bridge_out.mid_is_middle        <= mid_middle;
+    bridge_out.mid_start_weight     <= start_weight;
     bridge_out.adc_after_rising     <= after_rising;
 
     -- the request's count in each period, from the times the carrier took at its start (the modulator's next
@@ -144,6 +150,7 @@ begin
                         carry_next <= off_at - switch_times.period;
                     end if;
                 end if;
+                parts         <= switch_times;
                 start_mid_at  <= bridge_in.mid_delay;
                 middle_mid_at <= switch_times.period / 2 + bridge_in.mid_delay;
             else
@@ -154,6 +161,8 @@ begin
                 mid_requesting <= carrier_out.counter + 1 = start_mid_at or carrier_out.counter + 1 = middle_mid_at;
                 mid_middle     <= carrier_out.counter + 1 = middle_mid_at;
             end if;
+            -- a clock after the period's start, long before its middle's sample
+            start_weight <= get_mid_weight(parts.leg1_off - parts.leg1_on, parts.period - (parts.leg1_off - parts.leg1_on));
         end if;
     end process;
     bridge_out.sample               <= carrier_out.sample;

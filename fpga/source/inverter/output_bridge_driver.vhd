@@ -45,6 +45,7 @@ architecture rtl of output_bridge_driver is
     signal timer_mid    : boolean := false;
     signal timer_mid_middle : boolean := false;
     signal mid_request  : boolean;
+    signal start_weight : mid_weight;
     -- the filtered currents' samples: the period's start and middle (the middles of its two parts) and the
     -- sigma-delta filter's delay (driver_in.mid_delay); the timer's at the same counts
     -- the board ADC's synchronous conversions: requested 5 us after each of leg 1's edges, converted 3 us
@@ -75,6 +76,7 @@ begin
                    sample => sample, adc_request => adc_request, mid_request => mid_request,
                    adc_after_edge => enable, adc_after_rising => bridge_out.adc_after_rising,
                    mid_is_middle => (bridge_out.mid_is_middle and enable) or (timer_mid_middle and not enable),
+                   mid_start_weight => start_weight,
                    period_start => bridge_out.period_start, running => enable, armed => armed,
                    active => armed or running, run_state => running, closed_loop => closed_loop,
                    ramping_down => ramping_down, applied_reference => applied_r,
@@ -83,6 +85,7 @@ begin
     sample <= bridge_out.sample when enable else timer_sample;
     adc_request <= bridge_out.adc_request when enable else timer_request;
     mid_request <= bridge_out.mid_request when enable else timer_mid;
+    start_weight <= bridge_out.mid_start_weight when enable else mid_weight_half;
 
     bridge_in <= (enable => enable, period => period, duty => duty, deadtime => driver_in.deadtime,
                   mid_delay => driver_in.mid_delay);

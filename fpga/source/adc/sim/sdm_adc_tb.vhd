@@ -16,7 +16,8 @@ context vunit_lib.vunit_context;
 -- output_delay_ns after the modulator clock's rising edge as the isolated modulators of the
 -- board. For 4 ns either side of a change the data is random, as a bit read near its edge.
 -- streams_every_bit: the filtered values at every bit (adc_out.stream, 20 MS/s); and taken at mid_sample:
--- at the middle's, (a + 2 b + c) / 4 of the last three.
+-- at the middle's, the last three's average with the start's weight (weighted_mid), every weight from 0 to 8;
+-- half: (a + 2 b + c) / 4.
 entity sdm_adc_tb is
   generic (runner_cfg : string; output_delay_ns : real := 20.0);
 end;
@@ -62,6 +63,7 @@ architecture vunit_simulation of sdm_adc_tb is
 
     signal mid_sample : boolean := false;
     signal mid_middle : boolean := false;
+    signal mid_start_weight : natural range 0 to 8 := 4;
     signal adc_in  : sdm_adc_in_record := sdm_adc_in_init;
     signal adc_out : sdm_adc_out_record;
 
@@ -75,7 +77,7 @@ begin
     port map(clock => clock, bus_in => bus_in, bus_out => bus_out, adc_clock => adc_clock, adc_in => adc_in,
              adc_out => adc_out);
     adc_in <= (sample => sample, marker => marker, period_start => period_start, mid_sample => mid_sample,
-               mid_middle => mid_middle, sdm_data => sdm_data);
+               mid_middle => mid_middle, mid_start_weight => mid_start_weight, sdm_data => sdm_data);
     results <= adc_out.results;  means <= adc_out.means;  is_new <= adc_out.is_new;
     sampled <= adc_out.sampled;  sampled_ready <= adc_out.sampled_ready;  raw_bits <= adc_out.raw_bits;
     midpoint <= adc_out.midpoint;  midpoint_ready <= adc_out.midpoint_ready;  sdm_clock <= adc_out.sdm_clock;
@@ -257,14 +259,19 @@ begin
                 end loop;
 
             elsif run("takes_the_stream_at_mid_samples") then
-                -- the stream at each pulse, a start's and a middle's in turn; at a middle's, ready the
-                -- clock after, (a + 2 b + c) / 4 of the last three pulses' values, rounded
+                -- the stream at each pulse, a start's and a middle's in turn; at a middle's, ready three
+                -- clocks on, the last three pulses' values with the start's weight, rounded: half first
+                check_equal(weighted_mid(100, 300, 200, 4), 225, "half: (a + 2 b + c) / 4");
+                check_equal(weighted_mid(100, 9000, 200, 0), 150, "none: the middles alone");
+                check_equal(weighted_mid(-9000, 300, 9100, 8), 300, "all: the start's alone");
+                check_equal(weighted_mid(-32768, -32768, -32768, 3), -32768, "the range's end");
                 wait for 20 us;
-                for n in 1 to 8 loop
+                for n in 1 to 24 loop
                     wait for 3.3 us;
                     wait until rising_edge(clock);
                     mid_sample <= true;
                     mid_middle <= n mod 2 = 0;
+                    if n > 4 then mid_start_weight <= (n / 2 - 3 + 9) mod 9; end if;
                     wait until rising_edge(clock);
                     mid_sample <= false;
                     mid_middle <= false;
@@ -273,13 +280,20 @@ begin
                         last(c)   := now_value(c);
                         now_value(c) := to_integer(signed(adc_out.stream(c)));
                     end loop;
-                    wait until rising_edge(clock);
-                    check(adc_out.mids_ready = (n mod 2 = 0), "mids ready the clock after a middle's pulse alone");
+                    for k in 1 to 3 loop
+                        wait until rising_edge(clock);
+                        check(adc_out.mids_ready = (n mod 2 = 0 and k = 3), "mids ready the third clock after a middle's pulse alone");
+                    end loop;
                     if n mod 2 = 0 and n > 2 then
                         for c in 0 to channels-1 loop
                             check_equal(to_integer(signed(adc_out.mids(c))),
-                                        integer(floor(real(before(c) + 2 * last(c) + now_value(c) + 2) / 4.0)),
-                                        "(a + 2 b + c) / 4 of the last three");
+                                        weighted_mid(before(c), last(c), now_value(c), mid_start_weight),
+                                        "the last three's average, the start's weight " & integer'image(mid_start_weight));
+                            if mid_start_weight = 4 then
+                                check_equal(to_integer(signed(adc_out.mids(c))),
+                                            integer(floor(real(before(c) + 2 * last(c) + now_value(c) + 2) / 4.0)),
+                                            "half: (a + 2 b + c) / 4 of the last three");
+                            end if;
                         end loop;
                     end if;
                 end loop;
