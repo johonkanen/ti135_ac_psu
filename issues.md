@@ -608,6 +608,19 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    also have written past its buffer. Patch 0021 reads the 19 registers there are; it compiles for 7.3.8, and was
    run against a stand-in for the MAC, not on the card. **Not to be run on a bundle without it** (3a9597a and
    all before). The registers one by one: `devmem` at 0xe9100000 (0x70 the CRC errors, 0x88 the in-errors).
+32. **The output current's mid reading scatters at a high output voltage** (2026-12-26, no load, 130 V link): "sdm iac_out mid"
+   is (a + 2 b + c) / 4 of samples in the middles of both parts of the bridge's period (beaecb9, issue 21), whatever their
+   width. The shorter part is (1 - |u| / Vdc) / 2 of 25 us: its middle comes nearer its two edges with the voltage, and the
+   edges' spikes (still decaying 5 us on) are in the sample. A reading against its two neighbours: 0.07 A rms with the
+   shorter part 12 us wide, 0.4 A at 7 us, 1.0 at 5.3, 2.0 at 3.4, 2.4 at 2.4 us (negative outputs less than half of these).
+   That it is the shorter part's sample: at positive outputs it is b, once with the weight 1/2, at negative ones a and c,
+   each twice with 1/4. For a scatter independent from period to period this gives correlations of -0.67, 0.17, 0 (positive)
+   and -0.25, -0.5, 0.25 (negative) at 1, 2, 3 periods; the captures above 75 V: -0.69, 0.25, -0.11 and -0.24, -0.53, 0.24.
+   The sample itself scatters by about 3 A rms. The control follows it: the reference jitters 5 to 10 V, the output is
+   up to 11 V off at a 100 V sine's tops (how much of that is this reading: to be seen with it fixed). To do: the shorter part's
+   weight down to none as it gets narrow (whole from about 9 us, none under about 6), the longer part's sample(s) alone
+   then, as the sync voltage's requests already leave the shorter part out under 10 us. The protection's current is another
+   reading (the filtered stream): its spikes at these voltages are not measured.
 
 ## Bench setup (differs from the board repo's notes)
 

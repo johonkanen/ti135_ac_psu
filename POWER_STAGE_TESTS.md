@@ -125,7 +125,7 @@ Captures and logs: `bringup/measurements/2026-12-26_power_stage`. No trip but th
 - **To fix before a load: the output current's reading at the tops of the sine.** "sdm iac_out mid" jumps by up to 8 A from one
   25 us period to the next, more the higher the duty; the 0.873 mH inductor would need over 200 V for that, so it is the reading,
   not the current. The control follows it: the reference jitters by 5 to 10 V and the output is up to 11 V off at the tops.
-  Cause not known; the sample's place against the bridge's edges at a high duty is the first thing to look at.
+  Cause: the sample in the bridge's shorter part sees the edges' spikes as that part gets narrow (issues.md 32).
 
 ## To settle before session B
 
