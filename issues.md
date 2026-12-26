@@ -432,9 +432,13 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    16 MB of room, so one such page can be enough. **A fourth time 2026-12-26** (start 549, right after an FPGA reload), and worse: with an image not confirmed yet a psud that
    ends lets the fallback timer run out, so a good image was marked failed and the golden one came back (its boot code
    slot A is without the CPU hang's fences). Uploaded again the image ran.
-   Nothing starts psud again when it ends: the card stood without its page
-   and the supply's control, its slot not marked good. To do: psud to try again, or be started again; its
-   memory taken before the filesystems are mounted.
+   **psud lives with it now** (2026-12-26, 31d834f, on the card in slot A): it asks three times, then for a ring of 256, 128 or
+   64 MB, and without any it runs without the scope and says so in its log ("NO SCOPE"); S01psud starts it again 2 s after
+   it ended by itself (longer if it goes on ending, 30 s at most). Forced on the card
+   (bringup/measurements/2026-12-26_psud_memory): killed, it was back in 2 s; with one MB held in the middle of the area it took
+   256 MB, a capture of 12,000,000 samples, a stream of 701 MB and four late triggers right in every record; with the
+   area full the page, /update and the supply's state were there, the scope, the stream and the measurement log not. Not tried:
+   an FPGA image confirmed while the memory is refused. The cause stays: what holds a page in the area is not known.
 
 15. **The DHB's secondary leg must be inverted** (2026-12-06): this transformer's winding is the other way round
    from dhb_test's old default. Not inverted, a run's first period at phase 0 drew -50 A (the current reading's

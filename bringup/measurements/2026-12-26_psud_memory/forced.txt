@@ -1,0 +1,72 @@
+== 1 psud killed (-9)
+  was 141, is 273
+  /update: application confirmed True linux A
+  sequencer 0x0000 off  links [113.73, 1.61]  boost duty 0.000  dhb status 0x0 command +0.0000 phase 0  trips 1
+  names ['sine', 'cosine', 'triangle'] capture: (60000, (60000, 8), 'lost', 0)
+psud: ENDED BY ITSELF (code 137): started again in 2 s
+psud: the capture ring: 512 MB at 0x1f400000, written by the FPGA's scope itself
+psud: serving 28.56 s after the SoC's reset
+== 2 one MB held in the middle of the area, psud restarted
+Stopping psud: OK
+took 524 MB, holding 1 MB
+Starting psud: OK
+CmaTotal:         540672 kB
+CmaFree:          272296 kB
+  /update: application confirmed True linux A
+  sequencer 0x0000 off  links [113.85, 1.85]  boost duty 0.000  dhb status 0x0 command +0.0000 phase 0  trips 1
+  names ['sine', 'cosine', 'triangle'] capture: (60000, (60000, 8), 'lost', 0)
+psud: ends (signal TERM)
+psud: no memory for a capture ring of 512 MB: 536870912 bytes from /dev/dma_heap/linux,cma: Cannot allocate memory (os error 12)
+psud: no memory for a capture ring of 512 MB: 536870912 bytes from /dev/dma_heap/linux,cma: Cannot allocate memory (os error 12)
+psud: no memory for a capture ring of 512 MB: 536870912 bytes from /dev/dma_heap/linux,cma: Cannot allocate memory (os error 12)
+psud: the capture ring: 256 MB at 0x1f400000, written by the FPGA's scope itself
+psud: serving 39.92 s after the SoC's reset
+  saved {'divider': 9, 'length': 60000, 'pre_percent': 10, 'trigger_channel': 0, 'trigger_edge': 0, 'trigger_level': 1, 'mode': 'normal', 'sources': [20, 11, 42, 37, 21, 15, 41, 19], 'generator_hz': 1000.0} True max_length 16777152
+== 2b the 256 MB ring: a capture of 12,000,000 samples (192 MB), the counter checked
+capture 2: 12000000 samples at 7.353 MS/s, taken in 1.74 s, downloaded from the ring in 1.65 s (116.4 MB/s); lost 0; the counter continuous through all of them; the trigger at sample 3000000
+== 2c a stream round the ring: 25 MB/s for 25 s
+701.3 MB in 25.01 s (28.0 MB/s): 669 messages, 43832880 records, the counter continuous through all of them
+  settings back: True max_length 16777152
+== 2d the 256 MB ring: captures forced after it has gone round (7.35 MS/s: 2.3 s a round)
+  waited 3.0 s: (200000, 8) pre 100000 forced True lost 0 counter steps other than 1: 0
+  waited 4.1 s: (200000, 8) pre 100000 forced True lost 0 counter steps other than 1: 0
+  waited 5.7 s: (200000, 8) pre 100000 forced True lost 0 counter steps other than 1: 0
+  waited 7.9 s: (200000, 8) pre 100000 forced True lost 0 counter steps other than 1: 0
+  settings back: True max_length 16777152
+== 3 no memory at all
+Stopping psud: OK
+took 525 MB, holding 525 MB
+Starting psud: OK
+psud 471
+  /update: application confirmed True linux A
+  sequencer 0x0000 off  links [113.91, 1.85]  boost duty 0.000  dhb status 0x0 command +0.0000 phase 0  trips 1
+  names ['-', '-', '-'] capture: None
+    first = counter[0] & 0xffff
+IndexError: array index out of range
+  stream_end: no scope
+psud: no memory for a capture ring of 512 MB: 536870912 bytes from /dev/dma_heap/linux,cma: Cannot allocate memory (os error 12)
+psud: no memory for a capture ring of 512 MB: 536870912 bytes from /dev/dma_heap/linux,cma: Cannot allocate memory (os error 12)
+psud: no memory for a capture ring of 512 MB: 536870912 bytes from /dev/dma_heap/linux,cma: Cannot allocate memory (os error 12)
+psud: no memory for a capture ring of 256 MB: 268435456 bytes from /dev/dma_heap/linux,cma: Cannot allocate memory (os error 12)
+psud: no memory for a capture ring of 128 MB: 134217728 bytes from /dev/dma_heap/linux,cma: Cannot allocate memory (os error 12)
+psud: no memory for a capture ring of 64 MB: 67108864 bytes from /dev/dma_heap/linux,cma: Cannot allocate memory (os error 12)
+psud: NO SCOPE until psud starts again: 67108864 bytes from /dev/dma_heap/linux,cma: Cannot allocate memory (os error 12)
+psud: no measurement log: 4194304 bytes from /dev/dma_heap/linux,cma: Cannot allocate memory (os error 12)
+psud: serving 143.24 s after the SoC's reset
+psud 471
+== 4 the memory free again, psud restarted, then the card
+Stopping psud: OK
+Starting psud: OK
+563
+  settings back: True max_length 32000000
+  /update: application confirmed True linux A
+  sequencer 0x0000 off  links [113.73, 1.85]  boost duty 0.000  dhb status 0x0 command +0.0000 phase 0  trips 1
+  names ['sine', 'cosine', 'triangle'] capture: (60000, (60000, 8), 'lost', 0)
+556
+psud 142 keeper 136
+psud: ends (signal TERM)
+psud: the capture ring: 512 MB at 0x1f100000, written by the FPGA's scope itself
+psud: ends (signal TERM)
+psud: the capture ring: 512 MB at 0x1f400000, written by the FPGA's scope itself
+  saved {'divider': 9, 'length': 60000, 'pre_percent': 10, 'trigger_channel': 0, 'trigger_edge': 0, 'trigger_level': 1, 'mode': 'normal', 'sources': [20, 11, 42, 37, 21, 15, 41, 19], 'generator_hz': 1000.0} True max_length 32000000
+  the scope's settings as before
