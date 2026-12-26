@@ -13,7 +13,8 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
   MAC; the bundle 3a9597a's own was 2649a7b6), both with our host
   beside Efinix's controller.
   The boot code's slot A (OpenSBI and U-Boot at 0x600000, which the golden image starts) is on Efinix's
-  controller, its slot B (crc32 05df05ec, which the application image starts) on our host. U-Boot's
+  controller, its slot B (which the application image starts) on our host: since 2026-12-26 crc32 4b5ff5df, OpenSBI with
+  the fences against the CPU hang (13, `CPU_HANG.md`), the U-Boot of 05df05ec before it. Slot A does not have them. U-Boot's
   environment at 0x780000 with a redundant copy at 0x790000.
 - **eMMC:** RAUC slots A and B (each a whole Linux with its kernel and FPGA image), data partition on /data.
   The card runs slot A (bundle 0a77aee: patches 0021 and 0022, FPGA image 8f06908), slot B (3a9597a's Linux, its
@@ -228,7 +229,8 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    Under the same load (two clients) the ring holds under 64 packets in 97 % of the looks, but now and then over 448
    (ring_baseline.card, ring_one.card). CPU 0 has both of the Ethernet's interrupts and all the packets' processing.
    Meant to be tried: other CPUs for it (transmit's interrupt, RPS, threaded NAPI); not measured yet, see next.
-   **A CPU hangs** (2026-12-23, four times, not explained): one CPU stands and does not answer the others' IPIs; RCU
+   **A CPU hangs** (2026-12-23, four times, not explained then; the cause and the way around it, found 2026-12-26, in
+   `CPU_HANG.md`): one CPU stands and does not answer the others' IPIs; RCU
    reports it after 21 s and the watchdog restarts the card. The first at about 15:21, CPU 0, 222 s after a start, the
    card idle with nothing changed (299b7b4 seed 3's image, ea66560's Linux; stall_start443.card); the second at 16:07:58,
    CPU 2, 2498 s after a start, as a transfer ended, with the transmit interrupt on CPU 1 for a minute (299b7b4 seed 1's
@@ -394,8 +396,13 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    **30 minutes with the firmware's fence** (pat=13 how=1 again, in the memory only; load_yocto_fw_fence30.txt): 16 cycles,
    23.7 GB, 80 downs and ups, no receive stop, no stall. With the first run 41 minutes under load; without the fence the same
    load hung 7 of 7 times, after 46 to 200 s.
-   To try next: the fence for good (OpenSBI is boot code: only when asked for); pat 11 cut down to the fewest loads and stores, then without
-   Linux, and the report to Efinix.
+   **The fences for good** (2026-12-26): OpenSBI with `fence iorw,iorw` before and after set_timer
+   (linux/meta-tz100/recipes-bsp/opensbi/files/0004), with the U-Boot the card had, installed over the network into the boot code's
+   slot B (crc32 4b5ff5df) and confirmed. The timer call's pattern, which stopped three CPUs in 0.1 s, goes 20 s twice, 2.4
+   million rounds a CPU (cured.txt). The full load for 30 minutes on it, without tz_pat: 16 cycles,
+   24.1 GB, 80 downs and ups, no receive stop, no stall (load_yocto_bootcode_fence.txt).
+   Left: longer use; pat 11 cut down to the fewest loads and stores, then without Linux, and the report to Efinix; the
+   recipe's first build in Yocto; the boot code's slot A at the bench.
    The logs yocto_second_restart.card (a hang on an idle card, the old psud) and yocto_third_restart.card (a restart with
    no report in it, not explained) are from the same evening (2026-12-23).
    **psud's memory after psud** (found 2026-12-23, corrected 2026-12-24): the FPGA wrote the scope's ring and the

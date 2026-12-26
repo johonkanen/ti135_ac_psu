@@ -9,7 +9,8 @@ Status (2026-12-05): the first card (Ti135N484C4) runs this design and Linux and
 only: updates (Linux A/B with RAUC, the FPGA's images, the boot code), SSH, the pages. The scope streams every
 sample at the link's speed (7.35 MS/s on eight channels, 117 MB/s) and captures up to 32,000,000 samples. The
 power stage is not yet run. See **[next.md](next.md)** for where it stands, **[issues.md](issues.md)** for the
-card's state and **[PLAN.md](PLAN.md)** for the plans and their results.
+card's state, **[PLAN.md](PLAN.md)** for the plans and their results and **[CPU_HANG.md](CPU_HANG.md)** for the CPU cores'
+hang and the fences in the firmware that avoid it.
 
 | Path | What |
 |---|---|

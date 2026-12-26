@@ -4,7 +4,7 @@ Subject: [PATCH] lib: sbi: a fence before and after set_timer
 The hardened VexRiscv cores of Efinix's Titanium: a core that sets its timer
 through the firmware can stand for good at its next fence, as if it waited for
 a write that never ends. The loads and stores of this call alone do it, without
-the firmware (bringup/CPU_HANG.md). With a full fence before and after the call
+the firmware (CPU_HANG.md). With a full fence before and after the call
 it has not been seen again.
 
 A fence by the caller, before the ecall, comes too early: the trap's own stores

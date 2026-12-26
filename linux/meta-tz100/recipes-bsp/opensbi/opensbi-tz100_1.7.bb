@@ -2,7 +2,7 @@ SUMMARY = "OpenSBI for the Tz100 card"
 DESCRIPTION = "1.7 is the newest that fits: the FPGA's boot loader puts U-Boot 256 kB after OpenSBI (0x02040000), and \
 from 1.8 on OpenSBI's code is over 128 kB, which moves its data to that address (tz100-boot-images checks). Efinix's \
 patches for 1.6 apply to it as they are; the card's platform is board/opensbi. files/0004 keeps the cores from hanging \
-(bringup/CPU_HANG.md)."
+(CPU_HANG.md)."
 HOMEPAGE = "https://github.com/riscv-software-src/opensbi"
 LICENSE = "BSD-2-Clause"
 LIC_FILES_CHKSUM = "file://COPYING.BSD;md5=42dd9555eb177f35150cf9aa240b61e5"
