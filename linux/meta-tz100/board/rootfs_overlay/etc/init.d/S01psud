@@ -11,8 +11,38 @@ LOG=/data/log/psud.log    # on the data partition, kept over starts (S01datalog)
 case "$1" in
 start)
 	printf "Starting psud: "
-	start-stop-daemon -S -q -b -m -p "$PIDFILE" -x /bin/sh -- -c "exec $DAEMON >> $LOG 2>&1" \
+	start-stop-daemon -S -q -b -m -p "$PIDFILE" -x /bin/sh -- "$0" keep \
 		&& echo "OK" || echo "FAIL"
+	;;
+keep)
+	# psud, and psud again when it ends by itself: without it there is no page and no supply control. In the
+	# background, its process in PIDFILE. The FPGA's watchdogs stop a running supply 1 s after psud's end, so not
+	# sooner than 2 s; longer each time it ends within a minute, 30 s at most.
+	ending=
+	child=
+	trap 'ending=1; [ -z "$child" ] || kill "$child" 2>/dev/null' TERM INT HUP
+	pause=2
+	while [ -z "$ending" ]; do
+		begun=$(cut -d. -f1 /proc/uptime)
+		"$DAEMON" >> "$LOG" 2>&1 &
+		child=$!
+		[ -z "$ending" ] || kill "$child" 2>/dev/null
+		wait "$child"
+		code=$?
+		# a signal to this script ends the wait before psud has ended
+		while kill -0 "$child" 2>/dev/null; do
+			wait "$child"
+			code=$?
+		done
+		child=
+		# 0: a signal asked it to end
+		[ -n "$ending" ] || [ "$code" = 0 ] && break
+		[ $(( $(cut -d. -f1 /proc/uptime) - begun )) -lt 60 ] || pause=2
+		echo "psud: ENDED BY ITSELF (code $code): started again in $pause s" >> "$LOG"
+		sleep "$pause" &
+		wait $!
+		pause=$(( pause * 2 > 30 ? 30 : pause * 2 ))
+	done
 	;;
 stop)
 	printf "Stopping psud: "

@@ -494,6 +494,17 @@ async fn run(stream: Stream, tcp: TcpStream) {
         capture.stream_start(&config);
         (capture.stream_ring_records(), capture.stream_ring_view())
     };
+    if ring == 0 {
+        // no memory for the scope's ring (capture.rs, NoCapture)
+        const END: &str = "no scope";
+        scope.set_streaming(false, Some(END));
+        let mut close = 1011u16.to_be_bytes().to_vec();
+        close.extend_from_slice(END.as_bytes());
+        let mut frame = frame_header(0x8, close.len());
+        frame.extend_from_slice(&close);
+        let _ = tokio::time::timeout(Duration::from_secs(1), write_all(&tcp, &frame)).await;
+        return;
+    }
     scope.set_streaming(true, None);
     let tcp = Arc::new(tcp);
     let closed = Arc::new(AtomicBool::new(false));

@@ -36,7 +36,7 @@ use std::process::exit;
 use std::sync::Arc;
 
 use bus::{RegisterBus, SimBus, UioMap};
-use capture::{Capture, HwCapture, SimCapture};
+use capture::{Capture, HwCapture, NoCapture, SimCapture};
 use fpga::Fpga;
 use tokio::signal::unix::{Signal, SignalKind, signal};
 
@@ -80,7 +80,15 @@ fn options() -> Options {
 fn open_card() -> std::io::Result<(Arc<dyn RegisterBus>, Box<dyn Capture>)> {
     let registers: Arc<dyn RegisterBus> = Arc::new(UioMap::open("psu", 0)?);
     let dma: Arc<dyn RegisterBus> = Arc::new(UioMap::open("psu", 1)?);
-    Ok((registers.clone(), Box::new(HwCapture::open(registers, dma)?)))
+    let capture: Box<dyn Capture> = match HwCapture::open(registers.clone(), dma) {
+        Ok(capture) => Box::new(capture),
+        Err(e) => {
+            // the supply, the pages, the updates and the confirmation of the FPGA image need no scope
+            eprintln!("psud: NO SCOPE until psud starts again: {e}");
+            Box::new(NoCapture)
+        }
+    };
+    Ok((registers, capture))
 }
 
 /// the FPGA's flash partitions as files, for --sim

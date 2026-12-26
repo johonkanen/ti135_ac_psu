@@ -173,6 +173,38 @@ const STREAM_MESSAGE_RECORDS: u64 = STREAM_SEGMENTS * STREAM_SEGMENT_RECORDS;
 /// the simulated capture's stream ring
 const SIM_STREAM_RING_RECORDS: u64 = 61 * STREAM_MESSAGE_RECORDS;
 
+/// the shortest ring worth having: 64 MB, the first images' length
+const SHORTEST_RING_RECORDS: u32 = 1 << 22;
+/// the longest ring is asked for this many times, this long apart, before a shorter one
+const RING_TRIES: u32 = 3;
+const RING_RETRY: Duration = Duration::from_millis(200);
+
+/// The longest ring there is memory for, and its records: `longest` or that halved until `shortest`. The kernel may
+/// refuse the 512 MB with nearly all of its contiguous area free, when a page that cannot be moved lies in the
+/// middle (issues.md 13): psud without its longest ring is better than no psud, which also serves the supply.
+fn longest_ring<R>(
+    longest: u32, shortest: u32, wait: Duration, mut allocate: impl FnMut(u32) -> std::io::Result<R>,
+) -> std::io::Result<(R, u32)> {
+    let mut records = longest;
+    let mut tries = RING_TRIES;
+    loop {
+        let e = match allocate(records) {
+            Ok(ring) => return Ok((ring, records)),
+            Err(e) => e,
+        };
+        eprintln!("psud: no memory for a capture ring of {} MB: {e}", (records as u64 * RECORD_BYTES as u64) >> 20);
+        tries -= 1;
+        if tries > 0 {
+            sleep(wait);
+        } else if records / 2 >= shortest {
+            records /= 2;
+            tries = 1;
+        } else {
+            return Err(e);
+        }
+    }
+}
+
 /// how long a writer of the FPGA's may take to stand still
 const STOP_WITHIN: Duration = Duration::from_millis(500);
 
@@ -296,7 +328,13 @@ impl HwCapture {
         if let Err(e) = left {
             eprintln!("psud: before the start: {e}");
         }
-        let ring = Ring::allocate(ring_bytes as usize)?;
+        // a scope that writes the ring itself takes a shorter one too: it counts its records modulo the longest, a
+        // power of two that every shorter power of two divides
+        let shortest = if writes_itself { SHORTEST_RING_RECORDS.min(ring_records) } else { ring_records };
+        let (ring, ring_records) = longest_ring(ring_records, shortest, RING_RETRY, |records| {
+            Ring::allocate(records as usize * RECORD_BYTES)
+        })?;
+        let ring_bytes = ring_records as u64 * RECORD_BYTES as u64;
         eprintln!(
             "psud: the capture ring: {} MB at {:#x}, {}",
             ring.len_bytes() >> 20,
@@ -539,6 +577,34 @@ impl Capture for HwCapture {
     }
 }
 
+/// The card without memory for the scope's ring: no captures and no stream, everything else of psud works.
+pub struct NoCapture;
+
+impl Capture for NoCapture {
+    fn source_names(&mut self) -> Vec<String> {
+        vec!["-".to_string(); SOURCES]
+    }
+
+    fn run(&mut self, _config: &ScopeConfig, _force: bool) -> Result<Captured, NotYet> {
+        Err(NotYet::Waiting)
+    }
+
+    fn stream_start(&mut self, _config: &ScopeConfig) {}
+
+    fn stream_stop(&mut self) {}
+
+    fn stream_written(&mut self) -> u64 {
+        0
+    }
+
+    fn stream_read(&mut self, _first: u64, _out: &mut [i16]) {}
+
+    /// none: the stream's port turns its clients away
+    fn stream_ring_records(&self) -> u64 {
+        0
+    }
+}
+
 // ------------------------------------------------------------------------------------------------- simulation
 
 const SINE_POINTS: usize = 1024;
@@ -750,6 +816,34 @@ mod tests {
     #[test]
     fn a_scope_that_does_not_stop_is_an_error() {
         assert!(stop_scope(&ScopeModel::new(u32::MAX, 0)).is_err());
+    }
+
+    /// longest_ring with room for `room` records from the `from`th question on: what it got, and what it asked for
+    fn asked(longest: u32, shortest: u32, room: u32, from: usize) -> (Option<u32>, Vec<u32>) {
+        let mut questions = Vec::new();
+        let got = longest_ring(longest, shortest, Duration::ZERO, |records| {
+            questions.push(records);
+            if records <= room && questions.len() > from { Ok(()) } else { Err(std::io::Error::other("no room")) }
+        });
+        (got.ok().map(|(_, records)| records), questions)
+    }
+
+    #[test]
+    fn the_ring_is_the_longest_there_is_memory_for() {
+        assert_eq!(asked(32, 4, 32, 0), (Some(32), vec![32]));
+        assert_eq!(asked(32, 4, 32, 2), (Some(32), vec![32; 3]), "asked again before a shorter one");
+        assert_eq!(asked(32, 4, 31, 0), (Some(16), vec![32, 32, 32, 16]));
+        assert_eq!(asked(32, 4, 4, 0), (Some(4), vec![32, 32, 32, 16, 8, 4]));
+        assert_eq!(asked(32, 4, 3, 0), (None, vec![32, 32, 32, 16, 8, 4]));
+        assert_eq!(asked(32, 32, 16, 0), (None, vec![32; 3]), "an image that needs its whole ring");
+    }
+
+    #[test]
+    fn without_a_ring_nothing_is_captured() {
+        let config = ScopeConfig::default();
+        assert_eq!(NoCapture.run(&config, true).err(), Some(NotYet::Waiting));
+        assert_eq!((NoCapture.source_names().len(), NoCapture.stream_ring_records()), (SOURCES, 0));
+        assert!(NoCapture.stream_ring_view().is_none());
     }
 
     #[test]
