@@ -30,6 +30,7 @@
  *          4  nothing    5  csrc mip (STIP), csrs mie (MTIE)    6  csrc mip    7  csrs mie    8  the three stores
  *          9  stores, csrc mip    10  stores, csrs mie    11  stores, csrc mip, csrs mie (as the firmware, without its frames)
  *          12  csrc mip, csrs mie, stores    13  stores, fence iorw,iorw, csrc mip, csrs mie
+ *   pat 13 no pattern: the firmware changed as for pat 12, how 1, 2 or 3, but for every such call, Linux' own too, until rmmod
  *   before, gap   turns of an empty loop right before and right after the ecall (pat 4)
  *   fence 0  fence w,w    1  fence rw,rw    2  fence rw,w    3  none
  *   mark 1   a store between the ecall or device writes and the fence, to see whether the CPU came back from them
@@ -107,13 +108,13 @@ static __always_inline void timer_put(u32 __iomem *c, u64 at)
 #define FW_START 0x7bd0		/* sbi_timer_event_start */
 #define FW_CALL 0xcd48		/* the jal to it in sbi_ecall_time_handler */
 #define FW_FREE 0x18c00		/* to 0x19000, zeros */
-extern const u32 tz_cave[], tz_cave_end[];
+extern const u32 tz_cave[], tz_cave_all[], tz_cave_end[];	/* at tz_cave_all: the variant for a call without the mark, 0 */
 asm(".pushsection .rodata\n.balign 4\n.option push\n.option norvc\n.option norelax\n"
     ".macro tzv n\nli t2, \\n\nbne t0, t2, 9f\n.endm\n"
     ".macro tz_stores\ncsrr t3, mhartid\nslli t3, t3, 3\nli t4, 0xf8b04000\nadd t3, t3, t4\nli t5, -1\nsw t5, 0(t3)\nsw a1, 4(t3)\nsw a0, 0(t3)\n.endm\n"
     ".macro tz_mip\nli a5, 32\ncsrc mip, a5\n.endm\n.macro tz_mie\nli a5, 128\ncsrs mie, a5\n.endm\n"
     ".macro tz_call\naddi sp, sp, -16\nsw ra, 12(sp)\nli t1, 0x02007bd0\njalr ra, 0(t1)\nlw ra, 12(sp)\naddi sp, sp, 16\n.endm\n"
-    "tz_cave:\nlw t0, 48(a2)\nsrli t1, t0, 16\nli t2, 0x545a\nbeq t1, t2, 8f\n"
+    "tz_cave:\nlw t0, 48(a2)\nsrli t1, t0, 16\nli t2, 0x545a\nbeq t1, t2, 8f\ntz_cave_all: li t0, 0\nj 8f\n"
     "7: li t1, 0x02007bd0\njr t1\n"
     "8: andi t0, t0, 0xff\nbeqz t0, 7b\n"
     "tzv 1\nfence iorw, iorw\ntz_call\nfence iorw, iorw\nret\n9:\n"
@@ -338,6 +339,7 @@ static int change(void)
 		if (fw[FW_FREE / 4 + k]) { pr_info("tz_pat: the firmware's free space is not free\n"); return -EBUSY; }
 	if (!may_write(fw + FW_FREE / 4, tz_cave[0])) { pr_info("tz_pat: the firmware cannot be written\n"); return -EACCES; }
 	for (k = 0; k < n; k++) WRITE_ONCE(fw[FW_FREE / 4 + k], tz_cave[k]);
+	if (pat == 13) WRITE_ONCE(fw[FW_FREE / 4 + (tz_cave_all - tz_cave)], tz_cave_all[0] | how << 20);	/* li t0, how */
 	mb(); flush_icache_all();
 	WRITE_ONCE(fw[FW_CALL / 4], (o >> 20 & 1) << 31 | (o >> 1 & 0x3ff) << 21 | (o >> 11 & 1) << 20 | (o >> 12 & 0xff) << 12 | 0xef);
 	changed = true;
@@ -377,8 +379,14 @@ static int __init pat_init(void)
 {
 	int cpu, r = 0;
 
-	if (pat < 1 || pat > 12 || how > (pat == 12 ? 13 : pat == 11 ? 3 : 5) || !pause || (cpus & BIT(watch)) || !cpu_online(watch))
+	if (pat < 1 || pat > 13 || (pat == 13 && (how < 1 || how > 3)) || how > (pat == 12 ? 13 : pat == 11 ? 3 : 5) || !pause || (cpus & BIT(watch)) || !cpu_online(watch))
 		return -EINVAL;
+	if (pat == 13) {
+		r = change();
+		if (r) { put_back(); return r; }
+		pr_info("tz_pat: every set_timer now has its fence, how %u (word %08x), until rmmod\n", how, fw[FW_FREE / 4 + (tz_cave_all - tz_cave)]);
+		return 0;
+	}
 	w = kcalloc(nr_cpu_ids, sizeof(*w), GFP_KERNEL); sh = kzalloc(sizeof(*sh), GFP_KERNEL);
 	if (pat == 6) {
 		prio = ioremap(plic + 4 * source, 4);
@@ -438,7 +446,7 @@ out:
 	kfree(w); kfree(sh);
 	return r;
 }
-static void __exit pat_exit(void) { }
+static void __exit pat_exit(void) { if (pat == 13) put_back(); }
 module_init(pat_init);
 module_exit(pat_exit);
 MODULE_LICENSE("GPL");

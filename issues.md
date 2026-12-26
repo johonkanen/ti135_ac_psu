@@ -380,10 +380,16 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    | the function itself | **stopped after 81 to 5224 rounds** |
    | the function with `fence iorw,iorw` before it, after it, or both | **no stop** |
 
-   So a fence at the firmware's set_timer may be a cure. Not known: whether it holds in Linux' own calls (these were
-   left as they were), for longer than 10 s, and why one before the call is enough when a pause after it does nothing.
-   To try next: the fence for Linux' calls too, in the memory only, with the load that hangs in 46 to 200 s; pat 11 cut
-   down to the fewest loads and stores, then without Linux, and the report to Efinix.
+   **The fence holds in Linux too** (2026-12-26, tz_pat pat=13 how=1: `fence iorw,iorw` before and after
+   sbi_timer_event_start for every call, in the running firmware's memory; measurements/2026-12-23_net_burst/
+   load_yocto_fw_fence1.txt, load_yocto_fw_nofence1.txt and .card): the usual full load on four CPUs at 800 MHz with the
+   1 ms module, which hung 6 of 6 times after 46 to 200 s, went 11 minutes, 6 cycles, 9.1 GB, 30 downs and ups, no stall.
+   Then the fence taken out, without a restart, and the same load again: CPU 1 stood after some 80 s, just woken from idle.
+   One run each way so far. Not known: how it holds over hours, why a fence before the call is enough (pat 12) when a
+   pause after it does nothing, and whether other calls of the firmware need one.
+   To try next: a longer run; a fence before the ecall in Linux itself (then the cure is a kernel patch and the boot code
+   stays as it is; one after the ecall is too late, pat 4 stands at it); pat 11 cut down to the fewest loads and stores,
+   then without Linux, and the report to Efinix.
    The logs yocto_second_restart.card (a hang on an idle card, the old psud) and yocto_third_restart.card (a restart with
    no report in it, not explained) are from the same evening (2026-12-23).
    **psud's memory after psud** (found 2026-12-23, corrected 2026-12-24): the FPGA wrote the scope's ring and the
