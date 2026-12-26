@@ -154,7 +154,7 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    scripts through psud_ws.py): pages stay open and show it, only the script counts as there, and of the pages' commands
    only the stops are done; the hold ends 4.5 s after the script. On the card since then (2ec0a2c), tried with the supply
    off: a page open sees the captures, its settings and the stream are refused, the card free again 5 s after the script was killed.
-   Left: a script killed with the supply up and a page open.
+   With the supply up, a 20 V sine and a page open the supply stopped 3.2 s after the script was killed.
    Again 2026-12-23 on db92578, 27 s into a sweep of held duties (link_sync_held.py, a capture of 1 MB each 1.3 s; a
    psud page was open in a browser when looked at after it): no ping, no ARP. **The cable out and in brought it back
    this time**, after about 5 minutes and without a restart, so the kernel's messages are kept: none of the network

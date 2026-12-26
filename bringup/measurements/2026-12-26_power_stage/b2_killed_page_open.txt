@@ -1,0 +1,28 @@
+Sat Dec 26 19:25:24 EET 2026
+browser connections: 1
+idle:    sequencer 0x0306 idle  links [128.98, 130.46]  boost duty 0.068  dhb status 0x302 command +0.0519 phase 16  trips 0
+sine:    sequencer 0x0306 idle  links [128.86, 130.22]  boost duty 0.106  dhb status 0x302 command +0.1000 phase 31  trips 0 output [3, 41013]
+RUNNING
+killed; before it: idle
+3.23 s after it: stopped
+off:     sequencer 0x0000 off  links [114.03, 129.75]  boost duty 0.074  dhb status 0x200 command +0.0000 phase 0  trips 1
+psud:    psud: the scope and the measurement log stopped
+         psud: start: the gate driver supplies, the boost to 130.0 V, then the DHB
+         psud: nothing heard from a page or a script for 3 s with the supply up: stopped
+killed: as expected
+page 19:25:25   0.1 s  off, held by None, output 0, links [113.8, 1.9]
+page 19:25:26   1.2 s  off, held by stops (1567921), output 0, links [113.8, 1.6]
+page 19:25:29   4.2 s  starting, held by stops (1567921), output 0, links [113.8, 1.9]
+page 19:25:31   6.3 s  idle, held by stops (1567921), output 0, links [129.8, 130.2]
+page 19:25:33   7.7 s  idle, held by stops (1567921), output 1, links [129.7, 130.0]
+page 19:25:37  12.6 s  stopped, held by stops (1567881), output 0, links [113.1, 130.2]
+page 19:25:39  14.1 s  off, held by stops (1567881), output 0, links [113.8, 130.0]
+page 19:25:45  20.1 s  off, held by None, output 0, links [113.9, 129.0]
+at the end: supply off start 564
+psud: the gateway answers: the network works
+psud: RAUC: the booted slot is marked good
+psud: held by sine_50hz (1558667): pages watch and can stop
+psud: held by stops (1567921): pages watch and can stop
+psud: start: the gate driver supplies, the boost to 130.0 V, then the DHB
+psud: nothing heard from a page or a script for 3 s with the supply up: stopped
+psud: held by stops (1567881): pages watch and can stop

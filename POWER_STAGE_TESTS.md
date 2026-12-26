@@ -110,6 +110,8 @@ Captures and logs: `bringup/measurements/2026-12-26_power_stage`. No trip but th
   killed, stopped 2.9 s later. **The panel's STOP** (13:21, b2_panel.txt): pressed as the
   sine began, the output off after 1284 periods (32 ms) of it, the DHB and the boost off, psud's log "stopped by the face panel's
   STOP button". Its delay from the press is not measured. B2 is done.
+  **The script killed with psud's page open** (19:25, 2ec0a2c, b2_killed_page_open.txt): stopped 3.2 s later, the page not counted.
+  It was also a start from an empty secondary (1.6 V) at the DHB's limit of 0.1: to idle in 2 s, no trip, its current not captured.
 - **B3 passed (bringup/bench/dhb_limit.py), the limit now 0.1 on the card:** the command at idle about 0.045 and off its limit
   (at 0.05 it was on it 30 to 100 % of the time); the start's peak 1.1 A at 0.05, 0.075 and 0.1, with the secondary still charged
   to 129 V from the run before. A start from an empty secondary is not measured.
