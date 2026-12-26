@@ -1,0 +1,88 @@
+# The next tests: the CPUs at 1 GHz, then the power stage with a load
+
+Written 2026-12-26. Two sessions, in this order. The first needs no power stage; the second runs at 800 MHz, the clock everything
+so far was tried at, whatever the first one gives, so that only one thing changes at a time.
+
+## Where the power stage is
+
+| Works on this card, no load | When |
+|---|---|
+| Gate supplies, DHB precharge and run | 2026-12-06 |
+| Output bridge open loop and closed loop, +-10 V, then +-50 V with `control_i_max` 3.3 A | 12-07, 12-08 |
+| Boost 110 to 130 V, the whole start to idle with the bypass relay | 12-08 |
+| 50 Hz sines of 50, 75 and 100 V peak; 100 V clips at about 95 V from a 130 V link | 12-15 |
+| The links' synchronous reading right at every duty (`link_sync`, off by default) | 12-23 |
+
+**Not done:** any load; each way of stopping during a run; a run longer than seconds; readings checked against a meter; a changed
+control law loaded while running.
+
+**What a load meets first:** at idle the DHB's command is at its limit already (+0.05, phase 16 of 16), so it has nothing left
+to carry a load with. Raising that limit (B3) comes before the first load (B5).
+
+The settings on the card: boost 130 V (stops at 140 V, duty 0.2 at most); DHB command +-0.05, trips at 5 A and at 150 V for 8
+readings in a row; the output's current 3.3 A and voltage 89.3 V at most.
+
+## Session A: 1 GHz, the power stage off
+
+1000 MHz is the most a C4 chip is allowed (`gen_ips.py`, Efinix' generator). `SYS_FREQ=1000 ./build.sh peri` gives it exactly: the
+system PLL at 4000 MHz, divided by 4 (2400 by 3 at 800 MHz); the memory clock (200 MHz), the DDR and the other PLLs stay.
+
+The user near the card: a card that stands may need a power cycle, and four cores at 1 GHz draw more from the 5 V supply, whose
+current limit has frozen the card before (issues.md 7). Its current is to be read off at 800 MHz and at 1 GHz.
+
+| | Step | Passes |
+|---|---|---|
+| A1 | At 800 MHz: `stress-ng` on the cores and on the memory with `--verify`, 5 min each | no failure: the reference |
+| A2 | The 1 GHz image in, with `try_image.sh` (the slot's bundled image kept: psud would put it back otherwise) | confirmed; the measured clock 1.25 times that at 800 MHz |
+| A3 | The same `stress-ng`, 10 min each | no failure, no restart |
+| A4 | The hang's patterns, 20 s each (`tz_pat`: the timer call; 64 and 128 stores with the fence) | no stop |
+| A5 | The full network load with the scope, 30 min | no hang, no restart |
+| A6 | The 800 MHz image back | confirmed, version 03ec10b9 |
+
+At the first failure: A6 at once. If all pass, whether 1 GHz stays is decided after session B. There is no temperature sensor on the
+card that Linux reads, and 40 minutes in a room say nothing about a warm cabinet.
+
+**Yocto's U-Boot** can go in the same session (A7): the boot code 527b13cb in boot slot B, a restart, a Linux update through it. If it
+does not start, the golden image takes over by itself and a power cycle is needed.
+
+## Session B: the power stage, 800 MHz, the user at the bench throughout
+
+**Before:** the source at 120 V with its current limit set; a hand near its switch and the panel's STOP; no page of psud open in a
+browser (it counts as someone there); the kernel's messages followed over SSH. Nobody touches the power stage: **the links stay
+charged after "off"** (the secondary still 130 V after the last run, the primary at 114 V from the source).
+
+**Stop at once:** a trip not asked for, a link more than 10 V from 130 V, a sound, a smell, or the card gone from the network. The
+panel's STOP, then the source.
+
+| | Step | Passes |
+|---|---|---|
+| B1 | **As before**, on today's software: idle, duty 0.5 held, a 50 V sine, `link_sync` on (LINK_SYNC_BENCH.md, runs 1, 2 and 4) | links 129 to 131 V, amplitude 49 to 50 V, residual under 2 V rms, no trip |
+| B2 | **The stops**, each during a 20 V sine, no load: a script's stop; the panel's STOP; the script killed; the DHB's trip with its limit lowered under the link's voltage | the output and the DHB off each time, psud's log says why; after a lost script within about 3 s |
+| B3 | **The DHB's reserve:** command limit 0.05, 0.075, 0.1, a start to idle and a capture at each | the command off its limit at idle, the start's current peak under 4 A |
+| B4 | **The readings against a meter:** both links, the output at 0 and +-50 V held | within 1 %, or the scaling corrected in psud |
+| B5 | **The first load**, a resistor on the output: held +10 V, then 50 Hz sines of 10, 25, 50, 75 V peak, 1 s each | below |
+| B6 | **Longer:** 50 V for 1 min and 10 min, then 75 V for 10 min | no trip, the links steady, nothing gets too hot |
+| B7 | **Steps** into the load, +-10 to +-50 V square | no trip, the current under its 3.3 A limit |
+| B8 | **A changed control law** loaded, first at no load; the waveform table played | as B1 |
+
+B5 passes with the secondary within 5 V of 130 V, the amplitude within 2 %, no trip and the DHB's command off its limit. The first of
+these to fail sets the next piece of work.
+
+**The load**, by 50 Hz sine (peak current; mean power):
+
+| | 47 ohm | 100 ohm |
+|---|---|---|
+| 25 V | 0.53 A; 6.6 W | 0.25 A; 3.1 W |
+| 50 V | 1.06 A; 27 W | 0.5 A; 12.5 W |
+| 75 V | 1.6 A; 60 W | 0.75 A; 28 W |
+
+100 ohm first, then 47 ohm; rated for at least twice the power, and for the full link voltage.
+
+**Not in this session:** more than 75 V (it needs a higher link), the grid's waveforms, the drivers' rebuild (PLAN.md, section 2).
+
+## To settle before session B
+
+1. Which load resistors there are, with their power rating.
+2. The source's highest current limit at 120 V.
+3. The trip limits above: right for a loaded DHB, or others?
+4. The baseboard's revision (it sets the voltage scaling, B4).

@@ -26,19 +26,12 @@ RISC-V. What has been done, with its measurements, is in this file's history: `g
 
 ## 1. The power stage at the bench (with the user)
 
+`POWER_STAGE_TESTS.md`: what has run (all of it without a load, up to 50 Hz sines of 100 V), and the next tests: the CPUs at 1 GHz with
+the power stage off, then the stops, the DHB's reserve and the first load.
+
 Before connecting: the pin check passes (check_card_pins.py, 49 pins); the J3 static check is skipped (the gate
-supplies' series capacitors, BRINGUP.md step 9). The face panel is connected, its touch calibrated, STOP counted
-(2026-12-06; STOP ends a DHB run at once). To settle with the user: the protection limits and the scaling (the Ti60 baseboard's defaults; the baseboard's
-revision), and the reference image for task 5 step 1's comparison (20737c1's code with the ring writer's fix).
-
-Done 2026-12-06 (issues.md, Proven): gate supplies; DHB precharge, run and voltage control at no load, the
-secondary inverted (issues.md 15). Next for the DHB: wider command limits (+-0.1, +-0.2: the switch-on transient
-grows with them), a 500 ms run, a load on the secondary.
-
-In the Ti60's order: gate supplies, DHB precharge and run, input boost, output bridge open loop, observer, closed
-loop, sequencer start and stop, trips. Recalibrate the measurements for this card's chain (the baseboard revision
-to be confirmed; the scaling is psud's: the scope page's table or /scaling). Try a changed control law loaded at
-run time and the waveform table played. The face panel's LCD is not connected yet.
+supplies' series capacitors, BRINGUP.md step 9). The reference image for task 5 step 1's comparison is 20737c1's code with the
+ring writer's fix.
 
 ## 2. The overlaps in driving the power stage (proposal for the user's review; nothing built)
 
