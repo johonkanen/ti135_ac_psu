@@ -9,16 +9,17 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
 (2026-12-23, all of it installed over the network. "Our host" is the eMMC host of `EMMC_HOST_PLAN.md`.)
 
 - **Flash:** golden FPGA image at 0 (build 36ff1bf, crc32 9d013df1, started from at a power cycle), application
-  image at 0x800000 (build 03ec10b9, crc32 e5e445d6; 8f06908 of 2026-12-23 was the first with hVHDL_gigabit_ethernet's
+  image at 0x800000 (build 06cb823c, crc32 d36a8f5a, since 2026-12-26; 03ec10b9, crc32 e5e445d6, before; 8f06908 of 2026-12-23 was the first with hVHDL_gigabit_ethernet's
   MAC; the bundle 3a9597a's own was 2649a7b6), both with our host
   beside Efinix's controller.
   The boot code's slot A (OpenSBI and U-Boot at 0x600000, which the golden image starts) is on Efinix's
   controller, its slot B (which the application image starts) on our host: since 2026-12-26 crc32 527b13cb, all of it built
-  by Yocto: OpenSBI with the fences against the CPU hang (13, `CPU_HANG.md`) and U-Boot. Slot A does not have them. U-Boot's
+  by Yocto: OpenSBI with the fences against the CPU hang (13, `CPU_HANG.md`) and U-Boot. Slot A has the same OpenSBI since
+  2026-12-26 (written from Linux into /dev/mtd1; its U-Boot of before). U-Boot's
   environment at 0x780000 with a redundant copy at 0x790000.
 - **eMMC:** RAUC slots A and B (each a whole Linux with its kernel and FPGA image), data partition on /data.
-  Since 2026-12-26 both slots have Yocto's bundle 4b6aa43 with the FPGA image 03ec10b9 (crc32 e5e445d6), on our host in HS400;
-  the card runs slot B.
+  Since 2026-12-26 slot A, which the card runs, has Yocto's bundle 31d834f with the FPGA image 06cb823c put in its own's place, slot B
+  the bundle 4b6aa43 with 03ec10b9 (crc32 e5e445d6: a start of slot B puts that image back); on our host in HS400.
 - **To mind:** an application image without our host (any build from before it) must not meet the boot code in
   slot B, whose U-Boot needs it: the boot code of before goes back first (`EMMC_HOST_PLAN.md`). A golden image
   without our host cannot start a Linux slot that is on it.
@@ -412,7 +413,7 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    Yocto bundle 4b6aa43 in Linux slot A, both over the network. The full load on them: 30 and 21 minutes, 27 cycles, 38.8 GB,
    135 downs and ups, no stall; 4 receive stops, which the driver's watchdog cured; for 31 minutes the scope started and stopped beside it,
    3368 times (load_fence2_30.txt, load_fence2_scope20.txt).
-   Left: longer use; the report to Efinix; the boot code's slot A at the bench. 1 GHz and Yocto's boot code tried the
+   Left: longer use; the report to Efinix (the boot code's slot A has the fences since 2026-12-26). 1 GHz and Yocto's boot code tried the
    same day: `POWER_STAGE_TESTS.md`, session A.
    The logs yocto_second_restart.card (a hang on an idle card, the old psud) and yocto_third_restart.card (a restart with
    no report in it, not explained) are from the same evening (2026-12-23).
@@ -431,7 +432,7 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    them (0x3ed1e, 0x3ee5e, 0x3ee5f) in every place the ring can take: suspects, not proven. The ring leaves the area only
    16 MB of room, so one such page can be enough. **A fourth time 2026-12-26** (start 549, right after an FPGA reload), and worse: with an image not confirmed yet a psud that
    ends lets the fallback timer run out, so a good image was marked failed and the golden one came back (its boot code
-   slot A is without the CPU hang's fences). Uploaded again the image ran.
+   slot A was without the CPU hang's fences then). Uploaded again the image ran.
    **psud lives with it now** (2026-12-26, 31d834f, on the card in slot A): it asks three times, then for a ring of 256, 128 or
    64 MB, and without any it runs without the scope and says so in its log ("NO SCOPE"); S01psud starts it again 2 s after
    it ended by itself (longer if it goes on ending, 30 s at most). Forced on the card

@@ -1,0 +1,17 @@
+13:34:53
+{"ok":true,"kind":"boot","size":1155544,"crc32":"527b13cb","changed":true,"message":"trying"}
+
+13:35:20 application fell_back False boot {"slot": "B", "slots": 2, "trial": "527b13cb"} confirmed False linux A [('rootfs.1', 'good'), ('rootfs.0', 'good')]
+13:35:24 application fell_back False boot {"slot": "B", "slots": 2, "trial": null} confirmed True linux A [('rootfs.1', 'good'), ('rootfs.0', 'good')]
+560
+psud: the capture ring: 512 MB at 0x1f100000, written by the FPGA's scope itself
+psud: boot code: slot B, crc32 527b13cb
+psud: FPGA application image 65 confirmed
+psud: boot code crc32 527b13cb (slot B) confirmed
+81fc3402ce3adc112024d7519df2fbce02a2625990d6607e567b787368f27ec7  /dev/mtd0
+fc6648d03d0cc24819f20a25655742eed4cc9a950ade9e40a6adbffbf6c03856  /dev/mtd1
+daede4c5a10bdca5697c77c662b2af2f2348133c30d277a036369218c8de00d8  /dev/mtd2
+0
+BOOT_ORDER=A B
+BOOT_A_LEFT=3
+BOOT_B_LEFT=3

@@ -1,0 +1,14 @@
+13:34:29
+sa_new.bin: OK
+sa_old.bin: OK
+69.54
+sa_new.bin written and read back, try 1
+RESULT new
+71.83
+DONE
+81fc3402ce3adc112024d7519df2fbce02a2625990d6607e567b787368f27ec7  /dev/mtd0
+fc6648d03d0cc24819f20a25655742eed4cc9a950ade9e40a6adbffbf6c03856  /dev/mtd1
+daede4c5a10bdca5697c77c662b2af2f2348133c30d277a036369218c8de00d8  /dev/mtd2
+fc6648d03d0cc24819f20a25655742eed4cc9a950ade9e40a6adbffbf6c03856  /tmp/claude-1000/s/183966904565/scratchpad/slota/expect_mtd1.bin
+daede4c5a10bdca5697c77c662b2af2f2348133c30d277a036369218c8de00d8  /home/jari/.claude/projects/-home-jari-dev-tz100-ac-psu/memory/hang_tools/slot_a_before/mtd2_uboot.bin
+slot A read back to the PC: every byte as meant

@@ -106,7 +106,9 @@ Captures and logs: `bringup/measurements/2026-12-26_power_stage`. No trip but th
 
 - **B1 passed:** idle 130.0 V on both links; 0.5 held; 50 V sine 49.4 V, residual 1.4 V rms.
 - **B2 (bringup/bench/stops.py):** a script's stop, 0.5 s; the overvoltage trip with its limit at 125 V, at once; the script
-  killed, stopped 2.9 s later. **The panel's STOP is not tested yet.**
+  killed, stopped 2.9 s later. **The panel's STOP** (13:21, b2_panel.txt): pressed as the
+  sine began, the output off after 1284 periods (32 ms) of it, the DHB and the boost off, psud's log "stopped by the face panel's
+  STOP button". Its delay from the press is not measured. B2 is done.
 - **B3 passed (bringup/bench/dhb_limit.py), the limit now 0.1 on the card:** the command at idle about 0.045 and off its limit
   (at 0.05 it was on it 30 to 100 % of the time); the start's peak 1.1 A at 0.05, 0.075 and 0.1, with the secondary still charged
   to 129 V from the run before. A start from an empty secondary is not measured.

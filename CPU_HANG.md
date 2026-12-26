@@ -171,9 +171,12 @@ The timer call's pattern, which stopped three cores within about 0.1 s, ran 20 s
 - **Boot slot B** (the one it starts from): Yocto's OpenSBI with the fences of 4b6aa43 and Yocto's U-Boot, `boot_update.bin` with
   CRC-32 527b13cb, installed over the network, confirmed and read back on 2026-12-26. The long load above ran on the same
   OpenSBI source built with Buildroot's compiler (CRC-32 77aeffae).
-- **Both Linux slots:** Yocto's bundle 4b6aa43 with the new psud and the FPGA image 03ec10b9.
-- **Boot slot A**, which only the golden FPGA image uses, is as it was, **without the fences**. A card that has fallen
-  back to its golden image can still hang.
+- **Both Linux slots** have a psud with the fence: slot A 31d834f with the FPGA image 06cb823c, slot B 4b6aa43 with 03ec10b9.
+- **Boot slot A**, which the golden FPGA image starts, at every power-up and after a fallback: the same OpenSBI with the fences
+  since 2026-12-26, beside its U-Boot of before (2025.01, on Efinix's eMMC controller). Written over the network: the two
+  together first tried in slot B (CRC-32 aa7561ce, two starts), then OpenSBI alone into `/dev/mtd1` from Linux, 2 s, read back
+  byte for byte (`bringup/measurements/2026-12-26_boot_slot_a`: write.sh, the logs). A power cycle after it (start 561) went through
+  the golden image and slot A to the application image as before. Not tried: Linux staying on the golden image with it.
 
 To see which boot code runs: `grep "boot code" /data/log/psud.log` on the card.
 
@@ -190,6 +193,5 @@ the card; do it only with the power stage off.
 2. **Other code with the same mix**, brought in later: the rule at the top. The fence does not help where an interrupt that
    does not go through the firmware comes between a driver's fence and its store and does some 60 stores itself; Linux' own
    interrupt entry has not been counted.
-3. **Boot slot A** without the fences (above). It is written at the bench only.
-4. **A report to Efinix**, with the code above. A program without Linux around it, and the overrun shown in a simulation of the
+3. **A report to Efinix**, with the code above. A program without Linux around it, and the overrun shown in a simulation of the
    public source, would make it stronger.

@@ -1,0 +1,40 @@
+13:32:29
+{"ok":true,"kind":"boot","size":1136464,"crc32":"aa7561ce","changed":true,"message":"trying"}
+
+13:32:55 application fell_back False boot {"slot": "B", "slots": 2, "trial": "aa7561ce"} confirmed False linux A
+13:33:00 application fell_back False boot {"slot": "B", "slots": 2, "trial": null} confirmed True linux A
+558
+psud: the capture ring: 256 MB at 0x1f100000, written by the FPGA's scope itself
+psud: boot code: slot B, crc32 aa7561ce
+psud: serving 8.72 s after the SoC's reset
+psud: FPGA application image 65 confirmed
+psud: boot code crc32 aa7561ce (slot B) confirmed
+[    0.000000] Machine model: Tz100 AC PSU card
+[    0.000000] SBI specification v3.0 detected
+[    0.000000] SBI implementation ID=0x1 Version=0x10007
+[    0.000000] Kernel command line: rootwait console=ttySL0,115200 earlycon root=/dev/mmcblk0p1 rauc.slot=A init=/sbin/init uio_pdrv_genirq.of_id=generic-uio
+[    0.329515] 0x000000680000-0x000000780000 : "u-boot"
+[    0.336121] 0x000000780000-0x000000790000 : "u-boot-env"
+[    0.342659] 0x000000790000-0x0000007a0000 : "u-boot-env-redund"
+[    0.581514] sdhci-tz100 e9500000.mmc: HS400 tuning: the strobe HHHHLLLLLLL---- (steps -7 to 7), its falling edge at -3.5: clock shift 5, point 15 (step 14), the probe at 1
+4
+[    0.000000] OF: reserved mem: 0x1ee00000..0x1eefffff (1024 KiB) map non-reusable ramoops@1ee00000
+[    0.098684] printk: legacy console [ramoops-1] enabled
+[    0.110984] pstore: Registered ramoops as persistent store backend
+[    0.111212] ramoops: using 0x100000@0x1ee00000, ecc: 16
+---
+/usr/sbin/flashcp
+/usr/sbin/flash_erase
+/usr/sbin/flash_eraseall
+/usr/sbin/mtd_debug
+/usr/sbin/nandwrite
+/usr/bin/cmp
+/usr/bin/sha256sum
+/usr/bin/dd
+tmpfs                   510032         4    510028   0% /tmp
+13:33:36 application boot {"slot": "B", "slots": 2, "trial": null} confirmed True linux A
+559
+psud: boot code: slot B, crc32 aa7561ce
+psud: serving 7.41 s after the SoC's reset
+879d93b2a1305960dcb6f06236c2a0889055a8342ca361bc8cfba2751203b03d  /dev/mtd1
+Mem:        1020064      552084      447160          92       20820      454548

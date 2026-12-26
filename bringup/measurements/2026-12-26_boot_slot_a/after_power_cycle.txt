@@ -1,0 +1,29 @@
+13:36:51
+application fell_back False 06cb823c {"slot": "B", "slots": 2, "trial": null} {"sequence": 65, "size": 2308721, "crc32": "d36a8f5a", "tried": true, "confirmed": true, "failed": false} linux A [('rootfs.1', 'good'), ('rootfs.0', 'good')]
+supply off start 561 uptime 15.99
+psud: serving 5.48 s after the SoC's reset
+psud: FPGA fallback timer stopped, 16 s left
+psud: boot code crc32 527b13cb (slot B) confirmed
+psud: the capture ring: 512 MB at 0x1f100000, written by the FPGA's scope itself
+psud: the golden FPGA image is for the Ti135N484
+psud: boot code: slot B, crc32 527b13cb
+psud: FPGA fallback timer stopped, 25 s left
+psud: serving 5.62 s after the SoC's reset
+81fc3402ce3adc112024d7519df2fbce02a2625990d6607e567b787368f27ec7  /dev/mtd0
+fc6648d03d0cc24819f20a25655742eed4cc9a950ade9e40a6adbffbf6c03856  /dev/mtd1
+daede4c5a10bdca5697c77c662b2af2f2348133c30d277a036369218c8de00d8  /dev/mtd2
+[    0.577545] sdhci-tz100 e9500000.mmc: HS400 tuning: the strobe HHHHLLLLLLL---- (steps -7 to 7), its falling edge at -3.5: clock shift 5, point 15 (step 14), the probe 
+[    0.587822] sdhci-tz100 e9500000.mmc: HS400 tuning: latency 4
+[    0.635538] EXT4-fs (mmcblk0p1): INFO: recovery required on readonly filesystem
+[    0.635736] EXT4-fs (mmcblk0p1): write access will be enabled during recovery
+[    0.705107] EXT4-fs (mmcblk0p1): recovery complete
+[    1.341909] EXT4-fs (mmcblk0p3): recovery complete
+start-000558
+start-000559
+ls: /data/log/starts/start-000560: No such file or directory
+ls: /data/log/starts/start-000561: No such file or directory
+BOOT_ORDER=A B
+BOOT_A_LEFT=3
+BOOT_B_LEFT=3
+0x52550001
+0x00000000
