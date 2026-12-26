@@ -1,0 +1,26 @@
+[    1.565333] efinix_tsemac e9100000.ethernet eth0: PHY [tsemac-e9100000:01] driver [RTL8211F Gigabit Ethernet] (irq=POLL)
+[    1.565757] efinix_tsemac e9100000.ethernet eth0: configuring for phy/rgmii-txid link mode
+[    1.599587] net eth0: Promiscuous mode disabled.
+[    1.600171] net eth0: Promiscuous mode enabled.
+[    1.601573] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[    1.603718] net eth0: Promiscuous mode enabled.
+[    1.849024] net eth0: Promiscuous mode enabled.
+[    1.877567] random: crng init done
+[    1.960817] net eth0: Promiscuous mode enabled.
+[    2.455930] net eth0: Promiscuous mode enabled.
+[    6.486414] net eth0: Promiscuous mode enabled.
+[    6.487043] net eth0: Promiscuous mode enabled.
+[   28.128030] tz_pat_run 6472_1798259940
+[   28.149174] tz_pat: loading out-of-tree module taints kernel.
+[   28.153263] tz_pat: how 0 pause 100, hart 1's compare register 0000000000000000, the time 0000000171ae0799
+[   28.157390] tz_pat: a fence before the ecall
+[   28.158111] tz_pat: pat 11 fence 0 cpus e quiet 4000 noise 4, 20 s
+[   50.151436] tz_pat: CPU 1 2649773 rounds
+[   50.151999] tz_pat: CPU 2 2642677 rounds
+[   50.159115] tz_pat: CPU 3 2626979 rounds
+[   50.159511] tz_pat: pat 11 how 0 fence 0 DONE, no stop in 20 s
+[   51.966616] tz_pat_run 28027_1798259963
+[   51.993073] tz_pat: a fence before the ecall
+[   51.993295] tz_pat: pat 4 fence 0 cpus e quiet 4000 noise 4, 20 s
+
+ECC: No errors detected

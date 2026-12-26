@@ -32,6 +32,7 @@
  *          12  csrc mip, csrs mie, stores    13  stores, fence iorw,iorw, csrc mip, csrs mie
  *   pat 13 no pattern: the firmware changed as for pat 12, how 1, 2 or 3, but for every such call, Linux' own too, until rmmod
  *   before, gap   turns of an empty loop right before and right after the ecall (pat 4)
+ *   pre 1    pat 4 and 11: a fence iorw,iorw from here right before the ecall (before all the stores and loads of pat 11)
  *   fence 0  fence w,w    1  fence rw,rw    2  fence rw,w    3  none
  *   mark 1   a store between the ecall or device writes and the fence, to see whether the CPU came back from them
  *   stores 0 without the 32 stores
@@ -47,10 +48,10 @@
 #include <linux/uaccess.h>
 #include <asm/cacheflush.h>
 
-static uint pat = 1, secs = 60, cpus = 0xe, watch, fence, quiet = 4000, noise = 4, fake, mark, stores = 1, dev = 3, hold = 3, how, pause = 100, before, gap, clint = 0xf8b00000, plic = 0xf8c00000, source = 31;
+static uint pat = 1, secs = 60, cpus = 0xe, watch, fence, quiet = 4000, noise = 4, fake, mark, stores = 1, dev = 3, hold = 3, how, pause = 100, before, gap, pre, clint = 0xf8b00000, plic = 0xf8c00000, source = 31;
 module_param(pat, uint, 0444); module_param(secs, uint, 0444); module_param(mark, uint, 0444); module_param(stores, uint, 0444);
 module_param(dev, uint, 0444); module_param(hold, uint, 0444); module_param(how, uint, 0444);
-module_param(pause, uint, 0444); module_param(before, uint, 0444); module_param(gap, uint, 0444); module_param(clint, uint, 0444); module_param(plic, uint, 0444); module_param(source, uint, 0444); module_param(cpus, uint, 0444); module_param(watch, uint, 0444);
+module_param(pause, uint, 0444); module_param(before, uint, 0444); module_param(gap, uint, 0444); module_param(pre, uint, 0444); module_param(clint, uint, 0444); module_param(plic, uint, 0444); module_param(source, uint, 0444); module_param(cpus, uint, 0444); module_param(watch, uint, 0444);
 module_param(fence, uint, 0444); module_param(quiet, uint, 0444); /* the longest quiet, turns of an empty loop */
 module_param(noise, uint, 0444); /* in 1 of so many rounds stores and loads over 64 kB instead of the quiet; 0: never */
 module_param(fake, uint, 0444);  /* a check of the watcher: CPU `fake` stops by itself after 20000 rounds */
@@ -242,6 +243,7 @@ static int run(void *arg)
 				arch_spin_unlock(l); break;
 			case 4: case 5: case 6: case 7: case 8: case 9: case 10: case 11: case 12:
 				if (stores) burst(me->burst, n);
+				if (pre && (pat == 4 || pat == 11)) asm volatile("fence iorw,iorw" : : : "memory");
 				if (pat == 4) { turns(before); set_timer(get_cycles64() + 400000); turns(gap); }
 				else if (pat == 5) ask_version();
 				else if (pat == 7) ipi_self(hart);
@@ -423,6 +425,7 @@ static int __init pat_init(void)
 	if (pat == 6) pr_info("tz_pat: %u writes of %u to the priority of source %u\n", dev, prio_value, source);
 	hold *= 10;	/* looks */
 	if (before || gap) pr_info("tz_pat: before %u gap %u\n", before, gap);
+	if (pre) pr_info("tz_pat: a fence before the ecall\n");
 	pr_info("tz_pat: pat %u fence %u cpus %x quiet %u noise %u, %u s\n", pat, fence, cpus, quiet, noise, secs);
 	hrtimer_setup(&look, looking, CLOCK_MONOTONIC, HRTIMER_MODE_REL_PINNED_HARD);
 	for_each_online_cpu(cpu) if (w[cpu].t) wake_up_process(w[cpu].t);

@@ -1,0 +1,16 @@
+06:38:02 pat=4 pre=1 mark=1: NO ANSWER
+06:38:59 the card started again, 529 -> 530
+[  201.544531] tz_pat: pat 4 fence 0 cpus e quiet 4000 noise 4, 20 s
+[  201.844992] tz_pat: CPU 1 has not moved for 0.2 s, look 3
+[  201.845301] tz_pat: CPU 2 has not moved for 0.2 s, look 3
+[  202.044993] tz_pat: CPU 3 has not moved for 0.2 s, look 5
+06:39:23 pat=11 how=0 pre=1 mark=1: no stop in 20 s; rounds 2649773 rounds 2642677 rounds 2626979 rounds 
+06:39:58 pat=4 pre=1 stores=0: NO ANSWER
+06:40:55 the card started again, 530 -> 531
+  (by hand: the lines below but the last are the run before; this one, begun at 51.99 s, sent no report: CPU 0, which watches, stood too)
+[   28.158111] tz_pat: pat 11 fence 0 cpus e quiet 4000 noise 4, 20 s
+[   50.151436] tz_pat: CPU 1 2649773 rounds
+[   50.151999] tz_pat: CPU 2 2642677 rounds
+[   50.159115] tz_pat: CPU 3 2626979 rounds
+[   50.159511] tz_pat: pat 11 how 0 fence 0 DONE, no stop in 20 s
+[   51.993295] tz_pat: pat 4 fence 0 cpus e quiet 4000 noise 4, 20 s

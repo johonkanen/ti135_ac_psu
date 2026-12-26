@@ -387,9 +387,15 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
    Then the fence taken out, without a restart, and the same load again: CPU 1 stood after some 80 s, just woken from idle.
    One run each way so far. Not known: how it holds over hours, why a fence before the call is enough (pat 12) when a
    pause after it does nothing, and whether other calls of the firmware need one.
-   To try next: a longer run; a fence before the ecall in Linux itself (then the cure is a kernel patch and the boot code
-   stays as it is; one after the ecall is too late, pat 4 stands at it); pat 11 cut down to the fewest loads and stores,
-   then without Linux, and the report to Efinix.
+   **A fence in Linux before the ecall is no cure** (2026-12-26, tz_pat's pre=1, pre.txt): the three CPUs with the pattern
+   stood at once, and without the 32 stores the card stood too, before a report. After the ecall is too late as well (pat
+   4 stands at its fence). So the fence has to be in the firmware, after the trap has stored its registers. The copy
+   of the loads and stores (pat 11), which stops after 2 to 137 rounds, goes 2.6 million rounds with a fence before it.
+   **30 minutes with the firmware's fence** (pat=13 how=1 again, in the memory only; load_yocto_fw_fence30.txt): 16 cycles,
+   23.7 GB, 80 downs and ups, no receive stop, no stall. With the first run 41 minutes under load; without the fence the same
+   load hung 7 of 7 times, after 46 to 200 s.
+   To try next: the fence for good (OpenSBI is boot code: only when asked for); pat 11 cut down to the fewest loads and stores, then without
+   Linux, and the report to Efinix.
    The logs yocto_second_restart.card (a hang on an idle card, the old psud) and yocto_third_restart.card (a restart with
    no report in it, not explained) are from the same evening (2026-12-23).
    **psud's memory after psud** (found 2026-12-23, corrected 2026-12-24): the FPGA wrote the scope's ring and the
