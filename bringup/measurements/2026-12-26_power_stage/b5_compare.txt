@@ -1,0 +1,16 @@
+b4_50v_u89    sync off current -0.70..+0.35 A, scatter 0.16, jump 0.71; u_ref jitter 0.25 V, max 52; output error 1.46 V rms, 200 us mean 3.1 V
+b5_50v        sync off current -0.63..+0.40 A, scatter 0.09, jump 0.45; u_ref jitter 0.16 V, max 51; output error 1.32 V rms, 200 us mean 2.9 V; trip's current -7.08..+5.58 A, three in a row over 1.06
+b4_50v_u89    sync on  current -0.67..+0.38 A, scatter 0.11, jump 0.62; u_ref jitter 0.18 V, max 51; output error 1.33 V rms, 200 us mean 3.0 V
+b5_50v        sync on  current -0.62..+0.36 A, scatter 0.08, jump 0.39; u_ref jitter 0.13 V, max 49; output error 1.45 V rms, 200 us mean 3.2 V; trip's current -7.01..+4.95 A, three in a row over 0.90
+b4_75v_u115   sync off current -1.81..+1.58 A, scatter 0.42, jump 3.04; u_ref jitter 0.68 V, max 80; output error 1.71 V rms, 200 us mean 5.8 V
+b5_75v        sync off current -0.82..+0.51 A, scatter 0.10, jump 0.62; u_ref jitter 0.17 V, max 76; output error 1.57 V rms, 200 us mean 3.8 V; trip's current -9.34..+6.22 A, three in a row over 2.31
+b4_75v_u115   sync on  current -2.18..+1.62 A, scatter 0.34, jump 3.21; u_ref jitter 0.56 V, max 81; output error 1.88 V rms, 200 us mean 4.7 V
+b5_75v        sync on  current -0.76..+0.54 A, scatter 0.08, jump 0.43; u_ref jitter 0.14 V, max 74; output error 1.30 V rms, 200 us mean 3.2 V; trip's current -9.09..+6.07 A, three in a row over 2.05
+b4_90v_u115   sync off current -2.87..+2.30 A, scatter 0.63, jump 4.62; u_ref jitter 1.01 V, max 100; output error 2.83 V rms, 200 us mean 9.3 V
+b5_90v        sync off current -0.89..+0.76 A, scatter 0.10, jump 0.61; u_ref jitter 0.18 V, max 87; output error 1.40 V rms, 200 us mean 3.9 V; trip's current -10.95..+7.76 A, three in a row over 3.04
+b4_90v_u115   sync on  current -3.14..+3.30 A, scatter 0.78, jump 5.60; u_ref jitter 1.25 V, max 104; output error 2.64 V rms, 200 us mean 7.8 V
+b5_90v        sync on  current -0.95..+0.56 A, scatter 0.09, jump 0.57; u_ref jitter 0.17 V, max 88; output error 1.54 V rms, 200 us mean 3.7 V; trip's current -10.43..+7.04 A, three in a row over 2.69
+b4_100v_u115  sync off current -4.35..+4.18 A, scatter 1.01, jump 7.77; u_ref jitter 1.64 V, max 115; output error 3.77 V rms, 200 us mean 10.0 V
+b5_100v       sync off current -0.89..+0.77 A, scatter 0.10, jump 0.62; u_ref jitter 0.18 V, max 99; output error 1.81 V rms, 200 us mean 4.0 V; trip's current -10.88..+7.92 A, three in a row over 2.88
+b4_100v_u115  sync on  current -4.43..+4.04 A, scatter 0.91, jump 8.47; u_ref jitter 1.48 V, max 111; output error 3.49 V rms, 200 us mean 11.0 V
+b5_100v       sync on  current -0.95..+0.69 A, scatter 0.08, jump 0.70; u_ref jitter 0.16 V, max 98; output error 1.62 V rms, 200 us mean 3.6 V; trip's current -13.50..+7.66 A, three in a row over 3.43

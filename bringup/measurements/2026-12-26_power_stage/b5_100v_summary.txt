@@ -1,0 +1,12 @@
+b5_100v_sync_off.npz
+  output: amplitude 98.59 V, offset -0.03 V, residual 1.81 V rms, reading -102.3 .. 99.1 V
+  sec free: 108.6 .. 158.5 V, mean 129.39, sd 4.28, 2662 changes, longest without 88 us
+  sec sync: no readings
+  pri sync: no readings
+b5_100v_sync_on.npz
+  output: amplitude 99.07 V, offset -0.11 V, residual 1.62 V rms, reading -101.6 .. 97.1 V
+  sec free: 111.0 .. 158.2 V, mean 131.31, sd 5.78, 2479 changes, longest without 588 us
+  sec sync: 129.3 .. 130.7 V, mean 130.00, sd 0.24, 652 changes, longest without 225 us
+  pri sync: 129.4 .. 130.6 V, mean 129.99, sd 0.19, 1856 changes, longest without 51 us
+
+STEP 100.0 V: as expected

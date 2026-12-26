@@ -1,0 +1,40 @@
+before: application False 64 e5e445d6 True True False A   image to try: crc32 d36a8f5a
+12:50:51 192.168.1.116 | 
+12:51:02 192.168.1.116 | 
+12:51:13 192.168.1.116 | 
+12:51:29 not found
+12:51:41 192.168.1.116 | application False 65 d36a8f5a True True False A
+RESULT: confirmed, role application
+557
+141
+psud: no memory for a capture ring of 512 MB: 536870912 bytes from /dev/dma_heap/linux,cma: Cannot allocate memory (os error 12)
+psud: the capture ring: 256 MB at 0x1f100000, written by the FPGA's scope itself
+psud: FPGA application image 65 confirmed
+[    0.305613] spinal-lib,spi-1.1 e8030000.spi: error -ENXIO: IRQ index 0 not found
+[    0.519139] sdhci-tz100 e9500000.mmc: tuning: points 1100001111111111, point 11 (10 steps from one that fails), latency 4
+[    2.829466] efinix_tsemac e9100000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[    3.504734] cma: __cma_alloc_frozen: linux,cma: alloc failed, req-size: 131072 pages, ret: -16
+[    3.865112] cma: __cma_alloc_frozen: linux,cma: alloc failed, req-size: 131072 pages, ret: -16
+[    4.205770] cma: __cma_alloc_frozen: linux,cma: alloc failed, req-size: 131072 pages, ret: -16
+"dhb_limit_high":0.1
+"dhb_limit_low":-0.1
+"dhb_overcurrent":5.0
+"dhb_overvoltage":150.0
+"dhb_overvoltage_readings":8
+"control_u_max":115.0
+"boost_limit":140.0}
+fpga 06cb823c supply off start 557
+  saved {'divider': 9, 'length': 60000, 'pre_percent': 10, 'trigger_channel': 0, 'trigger_edge': 0, 'trigger_level': 1, 'mode': 'normal', 'sources': [20, 11, 42, 37, 21, 15, 41, 19], 'generator_hz': 1000.0} True max_length 16777152
+  1.80 s  duty 0.5: sequencer 0x0000 off  links [113.97, 71.37]  boost duty 0.000  dhb status 0x0 command +0.0000 phase 0  trips 1
+        duty 0.5: requests 0/s, conversions 0/s, 60000 samples
+  3.84 s  stopped: sequencer 0x0000 off  links [113.91, 71.37]  boost duty 0.000  dhb status 0x0 command +0.0000 phase 0  trips 1
+  5.35 s  off: sequencer 0x0000 off  links [113.85, 71.37]  boost duty 0.000  dhb status 0x0 command +0.0000 phase 0  trips 1
+1420, 1428 back: 0x10200 6250
+all as expected
+capture 2: 4000000 samples at 7.353 MS/s, taken in 0.64 s, downloaded from the ring in 0.59 s (107.7 MB/s); lost 0; the counter continuous through all of them; the trigger at sample 1000000
+257.6 MB in 10.00 s (25.8 MB/s): 245 messages, 16052400 records, the counter continuous through all of them
+  settings back: True max_length 16777152
+0
+0
+27
+557

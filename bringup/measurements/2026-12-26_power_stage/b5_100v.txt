@@ -1,0 +1,9 @@
+  3.02 s  start: sequencer 0x0306 idle  links [129.92, 129.98]  boost duty 0.084  dhb status 0x302 command +0.0407 phase 13  trips 0 out [0, 40001] control [0.0, 0.0, 0.0, 0.080230712890625, 0, 241200
+  4.10 s  sine sync_off captured: sequencer 0x0306 idle  links [130.04, 130.22]  boost duty 0.092  dhb status 0x302 command +0.1000 phase 31  trips 0 out [3, 29771] control [0.0012617111206054688, -3.
+  4.88 s  sine sync_off ended: sequencer 0x0306 idle  links [128.74, 129.75]  boost duty 0.099  dhb status 0x302 command +0.0595 phase 19  trips 0 out [0, 40001] control [0.0, 0.0, 0.0, -0.20147514343
+  6.89 s  link sync 0x00010201: sequencer 0x0306 idle  links [130.16, 129.98]  boost duty 0.093  dhb status 0x302 command +0.0419 phase 13  trips 0 out [0, 40001] control [0.0, 0.0, 0.0, -0.2014751434
+  7.97 s  sine sync_on captured: sequencer 0x0306 idle  links [130.1, 129.98]  boost duty 0.100  dhb status 0x302 command +0.0488 phase 15  trips 0 out [3, 27320] control [0.09424114227294922, -1.4426
+  8.77 s  sine sync_on ended: sequencer 0x0306 idle  links [130.22, 129.98]  boost duty 0.098  dhb status 0x302 command +0.0411 phase 13  trips 0 out [0, 40001] control [0.0, 0.0, 0.0, 0.1201505661010
+ 10.49 s  stopped: sequencer 0x0300 stopped  links [113.31, 129.75]  boost duty 0.096  dhb status 0x200 command +0.0000 phase 0  trips 0 out [0, 40001] control [0.0, 0.0, 0.0, 0.12015056610107422, 0, 
+ 12.01 s  off: sequencer 0x0000 off  links [113.97, 129.75]  boost duty 0.096  dhb status 0x200 command +0.0000 phase 0  trips 1 out [0, 40001] control [0.0, 0.0, 0.0, 0.12015056610107422, 0, 321600]
+1420 back: 0x00010200

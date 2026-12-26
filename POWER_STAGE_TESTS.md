@@ -127,6 +127,23 @@ Captures and logs: `bringup/measurements/2026-12-26_power_stage`. No trip but th
   not the current. The control follows it: the reference jitters by 5 to 10 V and the output is up to 11 V off at the tops.
   Cause: the sample in the bridge's shorter part sees the edges' spikes as that part gets narrow (issues.md 32).
 
+- **With the current's mid samples weighted (6cb823c, image d36a8f5a, start 557), the same sines again:** no trip, both links
+  as before (b5_*, sine_compare.py; the worse of link sync off and on):
+
+  | asked | current reading's scatter, before -> now | the reference's jitter | the output's error, rms | 200 us mean, at most |
+  |---|---|---|---|---|
+  | 50 V | 0.16 -> 0.09 A | 0.25 -> 0.16 V | 1.5 -> 1.5 V | 3.1 -> 3.2 V |
+  | 75 V | 0.42 -> 0.10 A | 0.68 -> 0.17 V | 1.9 -> 1.6 V | 5.8 -> 3.8 V |
+  | 90 V | 0.78 -> 0.10 A | 1.25 -> 0.18 V | 2.8 -> 1.5 V | 9.3 -> 3.9 V |
+  | 100 V | 1.01 -> 0.10 A | 1.64 -> 0.18 V | 3.8 -> 1.8 V | 11.0 -> 4.0 V |
+
+  The reference stays under 100 V at 100 V now, 15 V from its limit.
+- **The trip's current (sdm iac_out) at these voltages:** single readings to 13.5 A; it takes three in a row over 5 A, and the
+  most three in a row had was 1.1 A at 50 V, 2.3 at 75, 3.0 at 90, 3.4 at 100. A load's current comes on top: up to 75 V
+  into 47 ohm (1.6 A) about 3.9 A; above that a false trip is near.
+- **A start with the DHB's limit at 0.1 from 53 V on the secondary:** 3.3 A at the most (1.1 A from 129 V), under the 4 A. From an
+  empty secondary not measured at 0.1.
+
 ## To settle before session B
 
 1. Which load resistors there are, with their power rating.

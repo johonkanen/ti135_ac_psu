@@ -1,0 +1,6 @@
+limit 0.1: idle after 3.34 s; sequencer 0x0306 idle  links [129.39, 129.75]  boost duty 0.093  dhb status 0x302 command +0.0670 phase 21  trips 0
+   idle: command +0.0442 .. +0.0670, mean +0.0532, at the limit in 0 % of 7 statuses; links 129.4 .. 130.8, 129.5 .. 130.0 V
+   captures 1, forced True, lost 0, downloaded True
+   start: sensor alive 1.36 s before the end; DHB current -1.12 .. +3.26 A, the largest 0.158 s before the capture's end; primary (single readings) at the most 140.6 V, secondary 52.9 V before, 131.4 V at the most
+   as expected
+off: sequencer 0x0000 off  links [114.09, 129.27]  boost duty 0.108  dhb status 0x200 command +0.0000 phase 0  trips 1
