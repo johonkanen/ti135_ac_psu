@@ -206,6 +206,10 @@ With the PSU logic in the design (PLAN.md phase 6), before the power stage is co
   scope page: `send({type: 'touch_calibrate'})`), touch and hold each "+", the result in
   pixels of error; then the touch row in pixels, START green with the supply off. STOP pressed: "stopped
   (panel)", the presses counter in the status's touch (its last number) up.
+  [OUTPUT] in the title's row opens the output view (needs the calibration; psud alone, no FPGA image of its own): the
+  shape, a 50 Hz sine or DC, and the AC (V rms) and DC levels, 1 V a touch, held repeated. At most 100 V peak, or
+  the control's bridge voltage limit. OUT ON there puts these on the output, from 0 V at 100 V/s; with the output on it
+  follows the levels. Not yet tried on the card.
 - The supply's tests one at a time on a current-limited source, as on the Ti60 card (ti60_ac_inout_psu's
   OPEN_ITEMS.md): gate supplies, DHB precharge, boost, output. The leg mapping follows the Ti60 card's schematic;
   check the output's polarity against the measured current before closing the loop.

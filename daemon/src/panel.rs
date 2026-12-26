@@ -6,6 +6,11 @@
 //! 200 ms, a line that changed rewritten and the screen redrawn. Under the title the network, once a second: the
 //! link, its speed and the /ws clients.
 //!
+//! The output view, by a touch on [OUTPUT] in the title's row and left by [MAIN]: the output's shape (a 50 Hz sine or
+//! DC) and its levels, AC in V rms and DC, each with [-] and [+]: 1 V a touch, held repeated, 5 V each after a while.
+//! The levels are Scope's (set_levels: limited, kept, refused while a script or a page's waveform has the output), and with
+//! the output on it follows them. The buttons under it stay.
+//!
 //! The touch screen's calibration: its controller reads 0..4095 on two axes that need not be the screen's
 //! (swapped, mirrored, offset), so screen pixels are an affine map of the raw readings,
 //!   px = a rx + b ry + c,  py = d rx + e ry + f
@@ -19,9 +24,10 @@
 //! is given to touch_reader in raw readings, through the calibration (touch_reader's defaults are the panel's),
 //! and a press is shown.
 //!
-//! START and OUTPUT, lcd_display's buttons 1 and 2 left of it, are psud's: START from off or stopped starts the
-//! supply as a page's Start (the boost to its reference, then the DAB: idle), OUTPUT switches the output on from
-//! idle and off when running; each grey when it would do nothing. A press: the touch inside the button (through
+//! START and OUT ON, lcd_display's buttons 1 and 2 left of it, are psud's: START from off or stopped starts the
+//! supply as a page's Start (the boost to its reference, then the DAB: idle), OUT ON switches the output on from
+//! idle and off when running; each grey when it would do nothing. In the output view it is the view's levels that go
+//! on, else the waveform loaded last, the levels' or a page's. A press: the touch inside the button (through
 //! the calibration: none, no buttons) in two looks 50 ms apart, then a release before the next. A start from the
 //! panel keeps the watchdogs kicked until the supply is stopped (Scope::panel_command), no page needed.
 //!
@@ -34,6 +40,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+use crate::levels::{FREQUENCY_HZ, Levels, Shape};
 use crate::scope::Scope;
 use crate::update::FpgaUpdate;
 
@@ -45,20 +52,47 @@ const TICK: Duration = Duration::from_millis(50);
 const LINE_MAX_COLS: usize = 24;
 const ROWS: u32 = 10;
 
-const LINK_ROW: u32 = 1;
-const ADDRESS_ROW: u32 = 2;
-const STATE_ROW: u32 = 3;
-const TOUCH_ROW: u32 = 4; // a press's message instead for a while
-const FIRMWARE_ROW: u32 = 5;
-const FPGA_ROW: u32 = 6;
-const BUTTON_ROW: u32 = 8; // the buttons' labels; rows 7 and 9 kept clear under them
-const LINES: usize = 9;
+const TITLE_ROW: usize = 0; // and the way to the other view
+// the main view
+const LINK_ROW: usize = 1;
+const ADDRESS_ROW: usize = 2;
+const STATE_ROW: usize = 3;
+const TOUCH_ROW: usize = 4; // a press's message instead for a while
+const FIRMWARE_ROW: usize = 5;
+const FPGA_ROW: usize = 6;
+// the output view: a row of keys, the row over it empty but for the first
+const NOTE_ROW: usize = 1;
+const SHAPE_ROW: usize = 2;
+const AC_ROW: usize = 4;
+const DC_ROW: usize = 6;
+const BUTTON_ROW: usize = 8; // the buttons' labels; rows 7 and 9 kept clear under them
 
 /// the STOP button's area, pixels, as lcd_display's defaults: x from, x to, y from, y to
 const STOP_AREA: [u32; 4] = [330, 469, 236, 309];
-/// START and OUTPUT (lcd_display's buttons 1 and 2), pixels
+/// START and OUT ON (lcd_display's buttons 1 and 2), pixels
 const START_AREA: [u32; 4] = [10, 159, 236, 309];
 const OUTPUT_AREA: [u32; 4] = [170, 319, 236, 309];
+/// the views' keys, pixels: psud's alone, text on the screen, each area two rows high round its text
+const VIEW_AREA: [u32; 4] = [300, 479, 0, 47];
+const SINE_AREA: [u32; 4] = [100, 259, 48, 111];
+const DC_SHAPE_AREA: [u32; 4] = [260, 419, 48, 111];
+const AC_DOWN_AREA: [u32; 4] = [300, 389, 112, 175];
+const AC_UP_AREA: [u32; 4] = [390, 479, 112, 175];
+const DC_DOWN_AREA: [u32; 4] = [300, 389, 176, 231];
+const DC_UP_AREA: [u32; 4] = [390, 479, 176, 231];
+const MAIN_KEYS: &[(Key, [u32; 4])] =
+    &[(Key::Start, START_AREA), (Key::Output, OUTPUT_AREA), (Key::View(View::Output), VIEW_AREA)];
+const OUTPUT_KEYS: &[(Key, [u32; 4])] = &[
+    (Key::Start, START_AREA), (Key::Output, OUTPUT_AREA), (Key::View(View::Main), VIEW_AREA),
+    (Key::Shape(Shape::Sine), SINE_AREA), (Key::Shape(Shape::Dc), DC_SHAPE_AREA),
+    (Key::Ac(-1.0), AC_DOWN_AREA), (Key::Ac(1.0), AC_UP_AREA),
+    (Key::Dc(-1.0), DC_DOWN_AREA), (Key::Dc(1.0), DC_UP_AREA),
+];
+// a level's key held: again after half a second, then slower than a screen is drawn (0.3 s), so that what it does is seen
+const REPEAT_AFTER: u32 = 10;
+const REPEAT_EVERY: u32 = 8;
+const REPEATS_FAST: u32 = 5; // after this many
+const FAST: f64 = 5.0; // V each
 const MESSAGE_TICKS: u64 = 100; // 5 s
 const GREY: u32 = 0x404040;
 const GREEN: u32 = 0x008000;
@@ -177,9 +211,27 @@ struct Calibration {
     message_until: u64, // the result shown until then
 }
 
-/// a touch on START or OUTPUT: the one held, its looks, a release awaited
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum View {
+    Main,
+    Output,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Key {
+    Start,
+    Output,
+    View(View),
+    Shape(Shape),
+    /// the level's change, V
+    Ac(f64),
+    Dc(f64),
+}
+
+/// a touch on a key: the one touched, its looks, a release awaited
+#[derive(Default)]
 struct Press {
-    button: Option<usize>,
+    key: Option<Key>,
     ticks: u32,
     released_awaited: bool,
     untouched: u32,
@@ -190,8 +242,10 @@ pub struct Panel {
     update: Option<Arc<FpgaUpdate>>,
     calibration_file: PathBuf,
     net: fn() -> Net,
+    net_seen: Net,
     ticks: u64,
-    shown: [String; LINES],
+    view: View,
+    shown: [String; ROWS as usize],
     presses_seen: u32,
     message: String,
     message_until: u64,
@@ -206,13 +260,15 @@ impl Panel {
         let presses_seen = scope.fpga.touch_presses();
         let panel = Panel {
             scope, update, calibration_file, net,
+            net_seen: Net::default(),
             ticks: 0,
+            view: View::Main,
             shown: Default::default(),
             presses_seen,
             message: String::new(),
             message_until: 0,
             button_colours: [None, None],
-            press: Press { button: None, ticks: 0, released_awaited: false, untouched: 0 },
+            press: Press::default(),
             cal: Calibration::default(),
         };
         panel.load_calibration();
@@ -257,14 +313,14 @@ impl Panel {
         self.shown = Default::default(); // every line written again
     }
 
-    /// a line of the normal screen, written when it is not what is shown
-    fn normal_line(&mut self, which: usize, row: u32, text: &str) -> bool {
+    /// a row of the view, written when it is not what is shown
+    fn show_row(&mut self, row: usize, text: &str) -> bool {
         let line = self.padded(text);
-        if line == self.shown[which] {
+        if line == self.shown[row] {
             return false;
         }
-        self.scope.fpga.lcd_text(row * self.cols() as u32, &line);
-        self.shown[which] = line;
+        self.scope.fpga.lcd_text((row * self.cols()) as u32, &line);
+        self.shown[row] = line;
         true
     }
 
@@ -296,12 +352,12 @@ impl Panel {
         self.message_until = self.ticks + MESSAGE_TICKS;
     }
 
-    /// START and OUTPUT as the supply's state allows; their labels; true when a colour changed
+    /// START and OUT ON as the supply's state allows; their labels; true when a colour changed
     fn show_buttons(&mut self, state: &str) -> (String, bool) {
         let can_start = state == "off" || state == "stopped";
         let colours = [if can_start { GREEN } else { GREY },
                        match state { "idle" => BLUE, "running" => ORANGE, _ => GREY }];
-        let labels = format!("  START  {:<7}  STOP", if state == "running" { "OUT OFF" } else { "OUTPUT" });
+        let labels = format!("  START  {:<7}  STOP", if state == "running" { "OUT OFF" } else { "OUT ON" });
         if self.scope.touch.get().is_none() {
             return (labels, false); // no calibration: no buttons but STOP
         }
@@ -327,33 +383,19 @@ impl Panel {
         format!("fpga {:07x}{}{role}", version & 0x0fff_ffff, if version & 1 << 31 != 0 { "+" } else { "" })
     }
 
-    fn show_normal(&mut self) {
+    /// the main view's rows over the buttons
+    fn main_rows(&self, state: &str, rows: &mut [String; ROWS as usize]) {
         let f = &self.scope.fpga;
-        let presses = f.touch_presses();
         let touch = f.touch_state();
-        let state = self.scope.supply_state();
-        let dc = (f.scaled(crate::fpga::SCALER_PRI_VDC_IN), f.scaled(crate::fpga::SCALER_SEC_VDC_OUT));
-        let mut changed = false;
-
-        // the network, once a second
-        if self.ticks % 20 == 1 {
-            let n = (self.net)();
-            let link = format!("link {} {} ws {}", if n.link_up { "up" } else { "DOWN" }, n.mbps,
-                               self.scope.client_count());
-            changed |= self.normal_line(6, LINK_ROW, &link);
-            let address = format!("IP {}", n.address.as_deref().unwrap_or("..."));
-            changed |= self.normal_line(0, ADDRESS_ROW, &address);
-        }
-
+        rows[TITLE_ROW] = if self.scope.touch.get().is_some() { format!("{TITLE}    [OUTPUT]") } else { TITLE.into() };
+        let n = &self.net_seen;
+        rows[LINK_ROW] = format!("link {} {} ws {}", if n.link_up { "up" } else { "DOWN" }, n.mbps,
+                                 self.scope.client_count());
+        rows[ADDRESS_ROW] = format!("IP {}", n.address.as_deref().unwrap_or("..."));
         // the supply: its state, the DC links
-        changed |= self.normal_line(5, STATE_ROW, &format!("{state:<8} {:5.1}/{:5.1} V", dc.0, dc.1));
-
-        if presses != self.presses_seen {
-            eprintln!("psud: stopped by the face panel's STOP button");
-            self.show_message("stopped (panel)");
-            self.presses_seen = presses;
-        }
-        let text = if self.ticks < self.message_until {
+        let dc = (f.scaled(crate::fpga::SCALER_PRI_VDC_IN), f.scaled(crate::fpga::SCALER_SEC_VDC_OUT));
+        rows[STATE_ROW] = format!("{state:<8} {:5.1}/{:5.1} V", dc.0, dc.1);
+        rows[TOUCH_ROW] = if self.ticks < self.message_until {
             self.message.clone()
         } else if touch[0] == 0 {
             "touch -".into()
@@ -362,70 +404,151 @@ impl Panel {
         } else {
             format!("touch raw {} {}", touch[1], touch[2])
         };
-        changed |= self.normal_line(1, TOUCH_ROW, &text);
+        rows[FIRMWARE_ROW] = format!("psud {GIT_HASH}{}", if GIT_DIRTY { "+" } else { "" });
+        rows[FPGA_ROW] = self.fpga_line();
+    }
 
-        changed |= self.normal_line(2, FIRMWARE_ROW, &format!("psud {GIT_HASH}{}", if GIT_DIRTY { "+" } else { "" }));
-        let fpga = self.fpga_line();
-        changed |= self.normal_line(3, FPGA_ROW, &fpga);
+    /// the output view's
+    fn output_rows(&self, state: &str, rows: &mut [String; ROWS as usize]) {
+        let levels = self.scope.levels();
+        let sine = levels.shape == Shape::Sine;
+        rows[TITLE_ROW] = format!("OUTPUT {state:<8}   [MAIN]");
+        rows[NOTE_ROW] = if self.ticks < self.message_until {
+            self.message.clone()
+        } else if self.scope.output_by_a_page() {
+            "a page's waveform is on".into()
+        } else {
+            format!("peak {:.1} V", levels.peak())
+        };
+        rows[SHAPE_ROW] = if sine { format!("     [SINE {FREQUENCY_HZ}Hz]   DC") } else { format!("      SINE {FREQUENCY_HZ}Hz   [DC]") };
+        rows[AC_ROW] = if sine { format!("AC  {:4.0} V rms   [-] [+]", levels.ac) } else { "AC     -".into() };
+        rows[DC_ROW] = format!("DC  {:4.0} V       [-] [+]", levels.dc + 0.0);
+    }
 
+    fn show_view(&mut self) {
+        let presses = self.scope.fpga.touch_presses();
+        if presses != self.presses_seen {
+            eprintln!("psud: stopped by the face panel's STOP button");
+            self.show_message("stopped (panel)");
+            self.presses_seen = presses;
+        }
+        // the network, once a second
+        if self.ticks % 20 == 1 {
+            self.net_seen = (self.net)();
+        }
+        let state = self.scope.supply_state();
+        let mut rows: [String; ROWS as usize] = Default::default();
+        match self.view {
+            View::Main => self.main_rows(state, &mut rows),
+            View::Output => self.output_rows(state, &mut rows),
+        }
         // the buttons' labels (STOP's in its columns 18..21), the rows above and below clear
-        let (labels, colours) = self.show_buttons(state);
-        changed |= colours;
-        changed |= self.normal_line(4, BUTTON_ROW, &labels);
-        changed |= self.normal_line(7, BUTTON_ROW - 1, "");
-        changed |= self.normal_line(8, BUTTON_ROW + 1, "");
-
+        let (labels, mut changed) = self.show_buttons(state);
+        rows[BUTTON_ROW] = labels;
+        for (row, text) in rows.iter().enumerate() {
+            changed |= self.show_row(row, text);
+        }
         if changed {
             self.scope.fpga.lcd_draw();
         }
     }
 
-    /// every tick: a press on START or OUTPUT (two looks inside, then a release before the next)
-    fn buttons_tick(&mut self) {
+    /// every tick: a press on a key (two looks inside, then a release before the next, but the levels' keys held repeat);
+    /// true when one was taken
+    fn keys_tick(&mut self) -> bool {
         let touch = self.scope.fpga.touch_state();
-        let button = if touch[0] != 0 {
-            self.scope.touch.pixels(touch).and_then(|p| {
-                if inside(START_AREA, p) { Some(0) } else if inside(OUTPUT_AREA, p) { Some(1) } else { None }
-            })
+        let keys = if self.view == View::Main { MAIN_KEYS } else { OUTPUT_KEYS };
+        let key = if touch[0] != 0 {
+            self.scope.touch.pixels(touch)
+                .and_then(|p| keys.iter().find(|(_, area)| inside(*area, p)).map(|(key, _)| *key))
         } else {
             None
         };
         let press = &mut self.press;
         if press.released_awaited {
             // lifted for 200 ms (the controller's touch flickers)
-            press.untouched = if touch[0] != 0 { 0 } else { press.untouched + 1 };
-            if press.untouched >= LIFTED {
-                press.released_awaited = false;
+            if touch[0] == 0 {
+                press.untouched += 1;
+                if press.untouched >= LIFTED {
+                    *press = Press::default();
+                }
+                return false;
             }
-            return;
+            press.untouched = 0;
+            if key != press.key {
+                press.key = None; // slid off: no more repeats
+            }
+            let Some(key @ (Key::Ac(_) | Key::Dc(_))) = press.key else { return false };
+            press.ticks += 1;
+            if press.ticks < REPEAT_AFTER || (press.ticks - REPEAT_AFTER) % REPEAT_EVERY != 0 {
+                return false;
+            }
+            let fast = (press.ticks - REPEAT_AFTER) / REPEAT_EVERY >= REPEATS_FAST;
+            self.pressed(key, if fast { FAST } else { 1.0 });
+            return true;
         }
-        if button.is_none() || button != press.button {
-            press.button = button;
-            press.ticks = button.map_or(0, |_| 1);
-            return;
+        if key.is_none() || key != press.key {
+            press.key = key;
+            press.ticks = key.map_or(0, |_| 1);
+            return false;
         }
         press.ticks += 1;
         if press.ticks < 2 {
-            return;
+            return false;
         }
         press.released_awaited = true;
         press.untouched = 0;
-        press.button = None;
-        let state = self.scope.supply_state();
-        match (button, state) {
-            (Some(0), "off" | "stopped") => {
+        press.ticks = 0;
+        if let Some(key) = key {
+            self.pressed(key, 1.0);
+        }
+        true
+    }
+
+    /// a key's doing; a level's step times `times`
+    fn pressed(&mut self, key: Key, times: f64) {
+        let levels = self.scope.levels();
+        match (key, self.scope.supply_state()) {
+            (Key::Start, "off" | "stopped") => {
                 self.scope.panel_command("supply_run");
                 self.show_message("start (panel)");
             }
-            (Some(1), "idle") => {
+            // from the output view what it shows goes on, not a waveform that a page has loaded since
+            (Key::Output, "idle") if self.view == View::Main || self.set_levels(levels) => {
                 self.scope.panel_command("output_on");
                 self.show_message("output on (panel)");
             }
-            (Some(1), "running") => {
+            (Key::Output, "running") => {
                 self.scope.panel_command("output_off");
                 self.show_message("output off (panel)");
             }
+            (Key::View(view), _) => self.view = view,
+            (Key::Shape(shape), _) if shape != levels.shape => {
+                self.set_levels(Levels { shape, ..levels });
+            }
+            (Key::Ac(step), _) if levels.shape == Shape::Sine => {
+                self.set_levels(Levels { ac: levels.ac + step * times, ..levels });
+            }
+            (Key::Dc(step), _) => {
+                self.set_levels(Levels { dc: levels.dc + step * times, ..levels });
+            }
             _ => {}
+        }
+    }
+
+    /// the output view's levels to the scope; why not, in the view's note
+    fn set_levels(&mut self, levels: Levels) -> bool {
+        match self.scope.set_levels(levels) {
+            Ok(()) => {
+                if self.scope.levels() != levels {
+                    self.show_message("at the peak's limit");
+                }
+                true
+            }
+            Err(why) => {
+                self.show_message(why);
+                false
+            }
         }
     }
 
@@ -555,12 +678,11 @@ impl Panel {
             }
             self.cal.message_until = 0;
             self.clear_screen();
-            self.write_row(0, TITLE);
         }
-        // the buttons looked at every tick, the screen every fourth
-        self.buttons_tick();
-        if self.ticks % 4 == 1 {
-            self.show_normal();
+        // the keys looked at every tick, the screen every fourth and after a press
+        let pressed = self.keys_tick();
+        if pressed || self.ticks % 4 == 1 {
+            self.show_view();
         }
     }
 }
@@ -711,13 +833,13 @@ mod tests {
         let (mut panel, bus) = panel(&dir);
         panel.tick();
         assert_eq!(bus.row(0), TITLE);
-        assert_eq!(bus.row(LINK_ROW as usize), "link up 1000 ws 0");
-        assert_eq!(bus.row(ADDRESS_ROW as usize), "IP 192.168.20.11");
-        assert!(bus.row(STATE_ROW as usize).starts_with("off"), "{}", bus.row(STATE_ROW as usize));
-        assert_eq!(bus.row(TOUCH_ROW as usize), "touch -");
-        assert!(bus.row(FIRMWARE_ROW as usize).starts_with("psud "));
-        assert_eq!(bus.row(FPGA_ROW as usize), "fpga 0000000");
-        assert_eq!(bus.row(BUTTON_ROW as usize), "  START  OUTPUT   STOP");
+        assert_eq!(bus.row(LINK_ROW), "link up 1000 ws 0");
+        assert_eq!(bus.row(ADDRESS_ROW), "IP 192.168.20.11");
+        assert!(bus.row(STATE_ROW).starts_with("off"), "{}", bus.row(STATE_ROW));
+        assert_eq!(bus.row(TOUCH_ROW), "touch -");
+        assert!(bus.row(FIRMWARE_ROW).starts_with("psud "));
+        assert_eq!(bus.row(FPGA_ROW), "fpga 0000000");
+        assert_eq!(bus.row(BUTTON_ROW), "  START  OUT ON   STOP");
         let draws = *bus.draws.lock().unwrap();
         assert_eq!(draws, 1);
         for _ in 0..8 {
@@ -728,7 +850,7 @@ mod tests {
         for _ in 0..4 {
             panel.tick();
         }
-        assert_eq!(bus.row(TOUCH_ROW as usize), "touch raw 1234 567", "no calibration: raw");
+        assert_eq!(bus.row(TOUCH_ROW), "touch raw 1234 567", "no calibration: raw");
     }
 
     /// calibrates by touching the targets as a hand would: held, with a flicker, then lifted
@@ -772,8 +894,8 @@ mod tests {
         for _ in 0..RESULT_TICKS + 1 {
             panel.tick();
         }
-        assert_eq!(bus.row(0), TITLE);
-        assert_eq!(bus.row(TOUCH_ROW as usize), "touch -");
+        assert_eq!(bus.row(0), "Ti135 AC PSU    [OUTPUT]");
+        assert_eq!(bus.row(TOUCH_ROW), "touch -");
         assert_eq!(r.get(&1365).copied(), None, "no buttons before the calibration");
         assert_eq!(bus.read(1360 + 5), GREEN, "START: the supply is off");
         assert_eq!(bus.read(1366 + 5), GREY, "OUTPUT: nothing to switch");
@@ -830,5 +952,146 @@ mod tests {
         }
         assert_eq!(bus.read(sequencer), 0, "outside the buttons: nothing");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// a calibrated panel, its result gone from the screen
+    fn calibrated(name: &str) -> (Panel, Arc<PanelBus>, PathBuf) {
+        let dir = temp_dir(name);
+        let (mut panel, bus) = panel(&dir);
+        calibrate(&mut panel, &bus);
+        for _ in 0..RESULT_TICKS + 1 {
+            panel.tick();
+        }
+        (panel, bus, dir)
+    }
+
+    /// a finger at x, y for some ticks (two are a press), then lifted for long enough
+    fn touch_at(panel: &mut Panel, bus: &PanelBus, (x, y): (u32, u32), ticks: u32) {
+        bus.touch(Some(raw_of(x as f64, y as f64)));
+        for _ in 0..ticks {
+            panel.tick();
+        }
+        bus.touch(None);
+        for _ in 0..LIFTED {
+            panel.tick();
+        }
+    }
+
+    /// the middle of what a row of the screen has written at `text`: where a finger goes for it
+    fn middle_of(bus: &PanelBus, row: usize, text: &str) -> (u32, u32) {
+        let line = bus.row(row);
+        let col = line.find(text).unwrap_or_else(|| panic!("no {text} in {line}"));
+        ((20 * col + 10 * text.len()) as u32, 32 * row as u32 + 16)
+    }
+
+    fn press_text(panel: &mut Panel, bus: &PanelBus, row: usize, text: &str) {
+        let at = middle_of(bus, row, text);
+        touch_at(panel, bus, at, 2);
+    }
+
+    #[test]
+    fn the_output_view_sets_the_shape_and_the_levels() {
+        let (mut panel, bus, dir) = calibrated("levels");
+        press_text(&mut panel, &bus, TITLE_ROW, "[OUTPUT]");
+        assert_eq!(bus.row(TITLE_ROW), "OUTPUT off        [MAIN]");
+        assert_eq!(bus.row(NOTE_ROW), "peak 0.0 V");
+        assert_eq!(bus.row(SHAPE_ROW), "     [SINE 50Hz]   DC");
+        assert_eq!(bus.row(AC_ROW), "AC     0 V rms   [-] [+]");
+        assert_eq!(bus.row(DC_ROW), "DC     0 V       [-] [+]");
+        assert_eq!(bus.row(BUTTON_ROW), "  START  OUT ON   STOP");
+        for _ in 0..3 {
+            press_text(&mut panel, &bus, AC_ROW, "[+]");
+        }
+        press_text(&mut panel, &bus, AC_ROW, "[-]");
+        press_text(&mut panel, &bus, DC_ROW, "[-]");
+        assert_eq!(bus.row(AC_ROW), "AC     2 V rms   [-] [+]");
+        assert_eq!(bus.row(DC_ROW), "DC    -1 V       [-] [+]");
+        assert_eq!(bus.row(NOTE_ROW), "peak 3.8 V");
+        press_text(&mut panel, &bus, SHAPE_ROW, "DC");
+        assert_eq!(bus.row(SHAPE_ROW), "      SINE 50Hz   [DC]");
+        assert_eq!(bus.row(AC_ROW), "AC     -");
+        assert_eq!(panel.scope.levels(), Levels { shape: Shape::Dc, ac: 2.0, dc: -1.0 });
+        touch_at(&mut panel, &bus, (430, 144), 2);
+        assert_eq!(panel.scope.levels().ac, 2.0, "no AC key in DC");
+        press_text(&mut panel, &bus, SHAPE_ROW, "SINE");
+        assert_eq!(bus.row(AC_ROW), "AC     2 V rms   [-] [+]", "the AC level is kept");
+        press_text(&mut panel, &bus, TITLE_ROW, "[MAIN]");
+        assert_eq!(bus.row(LINK_ROW), "link up 1000 ws 0");
+        assert_eq!(bus.row(FPGA_ROW), "fpga 0000000");
+        touch_at(&mut panel, &bus, (430, 144), 2);
+        assert_eq!(panel.scope.levels().ac, 2.0, "the output view's keys only in it");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_level_key_held_repeats_up_to_the_limit() {
+        let (mut panel, bus, dir) = calibrated("repeat");
+        panel.view = View::Output;
+        let up = (430, 208);
+        let at = |repeats: u32| 2 + REPEAT_AFTER + REPEAT_EVERY * repeats;
+        touch_at(&mut panel, &bus, up, at(0) - 1);
+        assert_eq!(panel.scope.levels().dc, 1.0, "half a second: one press");
+        touch_at(&mut panel, &bus, up, at(REPEATS_FAST - 1));
+        assert_eq!(panel.scope.levels().dc, 2.0 + REPEATS_FAST as f64);
+        touch_at(&mut panel, &bus, up, at(REPEATS_FAST + 1));
+        assert_eq!(panel.scope.levels().dc, 8.0 + REPEATS_FAST as f64 + 2.0 * FAST);
+        touch_at(&mut panel, &bus, up, at(40));
+        // (the bridge's voltage limit of the default settings, 89.3 V)
+        assert_eq!(panel.scope.levels().dc, 89.0);
+        assert_eq!(bus.row(NOTE_ROW), "at the peak's limit");
+        // slid off the key: no more repeats
+        bus.touch(Some(raw_of(350.0, 208.0)));
+        panel.tick();
+        panel.tick();
+        assert_eq!(panel.scope.levels().dc, 88.0);
+        bus.touch(Some(raw_of(200.0, 208.0)));
+        panel.tick();
+        touch_at(&mut panel, &bus, (350, 208), at(3));
+        assert_eq!(panel.scope.levels().dc, 88.0, "not without a release");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_output_views_levels_go_on_and_a_pages_waveform_from_the_main_view() {
+        let (mut panel, bus, dir) = calibrated("output_on");
+        const OUTPUT_ON: u32 = 8;
+        let output_button = (245, 272);
+        let page = r#"{"type":"waveform_load","points":[[10,40],[-10,40]],"passes":0}"#;
+        panel.scope.handle_command(0, page);
+        bus.write(1340, 6); // the supply idle
+        touch_at(&mut panel, &bus, output_button, 2);
+        assert_eq!((bus.read(1340), bus.read(1200)), (OUTPUT_ON, 2), "the page's two points");
+        bus.write(1340, 6);
+        press_text(&mut panel, &bus, TITLE_ROW, "[OUTPUT]");
+        touch_at(&mut panel, &bus, output_button, 2);
+        assert_eq!((bus.read(1340), bus.read(1200)), (OUTPUT_ON, 400), "the view's sine");
+        // another shape not while it is on
+        bus.write(1340, 7);
+        bus.write(1140, 1);
+        press_text(&mut panel, &bus, SHAPE_ROW, "DC");
+        assert_eq!(bus.row(NOTE_ROW), "output off first");
+        assert_eq!(panel.scope.levels().shape, Shape::Sine);
+        // a script's card is left alone
+        bus.write(1140, 0);
+        bus.write(1340, 6);
+        let script = panel.scope.client();
+        panel.scope.handle_command(script.id, r#"{"type":"hold","name":"sine"}"#);
+        touch_at(&mut panel, &bus, output_button, 2);
+        assert_eq!(bus.read(1340), 6);
+        assert_eq!(bus.row(NOTE_ROW), "a script has the card");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_keys_are_apart_from_each_other_and_from_stop() {
+        for keys in [MAIN_KEYS, OUTPUT_KEYS] {
+            let mut areas: Vec<[u32; 4]> = keys.iter().map(|k| k.1).collect();
+            areas.push(STOP_AREA);
+            for (n, a) in areas.iter().enumerate() {
+                for b in &areas[n + 1..] {
+                    assert!(a[1] < b[0] || b[1] < a[0] || a[3] < b[2] || b[3] < a[2], "{a:?} {b:?}");
+                }
+            }
+        }
     }
 }

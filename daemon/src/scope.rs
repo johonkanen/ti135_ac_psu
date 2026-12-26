@@ -28,6 +28,7 @@ use tokio::sync::broadcast;
 use crate::capture::{CLOCK_HZ, Capture, InRing, NotYet};
 use crate::config::{CHANNELS, Mode, ScopeConfig};
 use crate::fpga::{self, ADCS, Fpga};
+use crate::levels::Levels;
 use crate::panel::Touch;
 use crate::scaling::Scaling;
 use crate::tunables::Tunables;
@@ -74,12 +75,14 @@ pub enum Out {
 
 /// What a restart would otherwise lose, kept on the data partition beside the settings (.session.json) and
 /// taken up again at psud's start: whether the scope ran, the output's loaded waveform (written to the FPGA
-/// again) and the last parameters of the tests (for the pages' fields). Nothing of the supply: a restart
-/// leaves it off.
+/// again), the face panel's levels and the last parameters of the tests (for the pages' fields). Nothing of the
+/// supply: a restart leaves it off.
 #[derive(Clone, Default, PartialEq)]
 struct Session {
     running: bool,
     waveform: Option<(Vec<(f64, u32)>, u32)>, // the points (volts, periods) and the passes
+    levels: Levels, // the output as the face panel sets it
+    levels_loaded: bool, // the loaded waveform is the levels', not a page's or a script's
     tests: serde_json::Map<String, Value>,
 }
 
@@ -96,6 +99,8 @@ impl Session {
         });
         Session {
             running: v.get("running").and_then(Value::as_bool).unwrap_or(false),
+            levels: Levels::from_json(v.get("levels").unwrap_or(&Value::Null)),
+            levels_loaded: waveform.is_some() && v.get("levels_loaded").and_then(Value::as_bool).unwrap_or(false),
             waveform,
             tests: v.get("tests").and_then(Value::as_object).cloned().unwrap_or_default(),
         }
@@ -106,6 +111,8 @@ impl Session {
             "running": self.running,
             "waveform": self.waveform.as_ref().map(|(points, passes)| json!({
                 "points": points.iter().map(|(v, n)| json!([v, n])).collect::<Vec<_>>(), "passes": passes})),
+            "levels": self.levels.to_json(),
+            "levels_loaded": self.levels_loaded,
             "tests": self.tests,
         })
     }
@@ -143,6 +150,8 @@ struct State {
     forced: bool,
     state: &'static str,
     waveform_loaded: u32,
+    /// the levels in the FPGA's table while the levels' waveform runs, on their way to the session's
+    levels_applied: Levels,
     adc_at: Option<Instant>,
     adc_conversions: [u32; ADCS],
     adc_rates: [u32; ADCS],
@@ -249,6 +258,7 @@ impl Scope {
                 forced: false,
                 state: "stopped",
                 waveform_loaded: session.waveform.as_ref().map_or(0, |(points, _)| points.len() as u32),
+                levels_applied: session.levels,
                 session,
                 adc_at: None,
                 adc_conversions: [0; ADCS],
@@ -588,8 +598,80 @@ impl Scope {
             self.fpga.waveform_load(&[0.0], &[40], 0);
             s.waveform_loaded = 1;
         }
+        self.levels_from_zero(s);
         self.fpga.output_waveform_prepare(0);
         self.fpga.sequencer_output_on();
+    }
+
+    // the face panel's levels (levels.rs)
+
+    pub fn levels(&self) -> Levels {
+        self.state.lock().unwrap().session.levels
+    }
+
+    /// a waveform other than the levels' is on the output, or armed
+    fn output_not_levels(&self, s: &State) -> bool {
+        !s.session.levels_loaded && self.fpga.output_status() & 5 != 0
+    }
+
+    /// the same for the face panel to show
+    pub fn output_by_a_page(&self) -> bool {
+        self.output_not_levels(&self.state.lock().unwrap())
+    }
+
+    /// The output's shape and levels from the face panel, limited, and their waveform the loaded one in place of a
+    /// page's: the next output on starts it, and with it running already the output goes to the new levels
+    /// (levels_step). Not done, with why in the panel's 24 columns: a level raised over the peak's limit, anything
+    /// while a script holds the card or another waveform runs, and another shape while the output is on.
+    pub fn set_levels(&self, levels: Levels) -> Result<(), &'static str> {
+        let mut s = self.state.lock().unwrap();
+        if s.holder.is_some() {
+            return Err("a script has the card");
+        }
+        if self.output_not_levels(&s) {
+            return Err("a page's waveform is on");
+        }
+        let on = self.fpga.output_status() & 5 != 0;
+        if on && levels.shape != s.session.levels.shape {
+            return Err("output off first");
+        }
+        let limited = levels.limited(s.config.control_u_max);
+        // (one level raised never takes from the other; a shape or a limit changed since does)
+        if limited != levels && levels.shape == s.session.levels.shape && levels.peak() > s.session.levels.peak() {
+            return Err("at the peak's limit");
+        }
+        let levels = limited;
+        let points = levels.points();
+        s.waveform_loaded = points.len() as u32;
+        s.session.waveform = Some((points, 0));
+        s.session.levels = levels;
+        s.session.levels_loaded = true;
+        self.levels_from_zero(&mut s);
+        s.session_save_at = Some(Instant::now() + Duration::from_secs(2));
+        Ok(())
+    }
+
+    fn load_points(&self, points: &[(f64, u32)]) {
+        let (volts, periods): (Vec<f64>, Vec<u32>) = points.iter().copied().unzip();
+        self.fpga.waveform_load(&volts, &periods, 0);
+    }
+
+    /// with the output off: the levels' waveform, if it is the loaded one, will begin at 0 V
+    fn levels_from_zero(&self, s: &mut State) {
+        if s.session.levels_loaded && self.fpga.output_status() & 5 == 0 {
+            s.levels_applied = s.session.levels.zero();
+            self.load_points(&s.levels_applied.points());
+        }
+    }
+
+    /// The housekeeping's, every 20 ms: the levels' waveform, while it runs, a step nearer to the levels set. The table is
+    /// written under the player: each point is written whole, so the output goes over to the new points within a cycle.
+    fn levels_step(&self, s: &mut State) {
+        if !s.session.levels_loaded || s.levels_applied == s.session.levels || self.fpga.output_status() & 1 == 0 {
+            return;
+        }
+        s.levels_applied = s.levels_applied.toward(s.session.levels);
+        self.load_points(&s.levels_applied.points());
     }
 
     /// The housekeeping's look at the supply, every WATCHDOG_KICK: the FPGA's watchdogs kicked while someone is
@@ -735,10 +817,14 @@ impl Scope {
                     f.waveform_load(&volts, &periods, passes);
                 }
                 s.waveform_loaded = volts.len() as u32;
+                s.session.levels_loaded = false;
                 s.session.waveform = (!volts.is_empty())
                     .then(|| (volts.iter().copied().zip(periods.iter().copied()).collect(), passes));
             }
-            "waveform_run" => f.output_waveform_test(number("periods", 4000.0).clamp(0.0, 1073741824.0) as u32),
+            "waveform_run" => {
+                self.levels_from_zero(&mut s);
+                f.output_waveform_test(number("periods", 4000.0).clamp(0.0, 1073741824.0) as u32)
+            }
             "boost_start" | "boost_set" => {
                 // each given setting limited; the prefilter follows the PI's zero (ki / kp) when the gains are
                 // given without it
@@ -860,6 +946,7 @@ impl Scope {
                     last_kick = now;
                     self.supply_watch(&mut s, now);
                 }
+                self.levels_step(&mut s);
                 if s.power_off_at.is_some_and(|at| now >= at) {
                     s.power_off_at = None;
                     s.config.gate_power = 0;
@@ -1257,6 +1344,118 @@ mod tests {
         scope.handle_command(script.id, r#"{"type":"release"}"#);
         scope.handle_command(page.id, r#"{"type":"hold","name":"another"}"#);
         assert_eq!(scope.state.lock().unwrap().holder.as_ref().unwrap().name, "another");
+    }
+
+    /// the voltages written to the waveform player's table by `run`, in order
+    fn table_writes(scope: &Scope, log: &LogBus, run: impl FnOnce(&Scope)) -> Vec<f64> {
+        log.volts.lock().unwrap().clear();
+        run(scope);
+        log.volts.lock().unwrap().clone()
+    }
+
+    /// registers, with the voltages written to the waveform player's table kept
+    #[derive(Default)]
+    struct LogBus {
+        registers: SimBus,
+        volts: Mutex<Vec<f64>>,
+    }
+
+    impl RegisterBus for LogBus {
+        fn read(&self, register: u32) -> u32 {
+            self.registers.read(register)
+        }
+
+        fn write(&self, register: u32, value: u32) {
+            if register == 1203 {
+                self.volts.lock().unwrap().push(fpga::from_fixed(value, 20));
+            }
+            self.registers.write(register, value);
+        }
+    }
+
+    fn levels_scope(name: &str) -> (Arc<Scope>, Arc<LogBus>, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("psud-levels-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let bus = Arc::new(LogBus::default());
+        let scope = Scope::new(Fpga::new(bus.clone()), Box::new(SimCapture::default()), dir.join(".scope_settings.json"));
+        (scope, bus, dir)
+    }
+
+    #[test]
+    fn the_panels_levels_start_at_zero_and_are_approached_in_steps() {
+        let (scope, bus, dir) = levels_scope("ramp");
+        let dc = |v| Levels { shape: crate::levels::Shape::Dc, ac: 0.0, dc: v };
+        let step = || table_writes(&scope, &bus, |s| s.levels_step(&mut s.state.lock().unwrap()));
+        assert_eq!(table_writes(&scope, &bus, |s| s.set_levels(dc(5.0)).unwrap()), [0.0], "0 V while the output is off");
+        assert!(step().is_empty(), "nothing while the output is off");
+        scope.fpga.write(1340, 6); // idle
+        assert_eq!(table_writes(&scope, &bus, |s| s.handle_command(0, r#"{"type":"output_on"}"#)), [0.0]);
+        assert_eq!(scope.fpga.read(1340), 8, "the sequencer's output on");
+        assert_eq!((scope.fpga.read(1200), scope.fpga.read(1201)), (1, 0), "one point, until stopped");
+        assert!(step().is_empty(), "not running yet");
+        scope.fpga.write(1140, 1); // running
+        assert_eq!([step(), step(), step(), step()], [vec![2.0], vec![4.0], vec![5.0], vec![]]);
+        // a new level while it runs, from where the output is
+        assert!(table_writes(&scope, &bus, |s| s.set_levels(dc(2.0)).unwrap()).is_empty(), "no jump");
+        assert_eq!([step(), step(), step()], [vec![3.0], vec![2.0], vec![]]);
+        // stopped and on again: from 0 V again
+        scope.fpga.write(1140, 0);
+        scope.fpga.write(1340, 6);
+        assert_eq!(table_writes(&scope, &bus, |s| s.panel_command("output_on")), [0.0]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_panels_levels_leave_a_scripts_and_a_pages_output_alone() {
+        use crate::levels::Shape;
+        let (scope, bus, dir) = levels_scope("refused");
+        let sine = Levels { shape: Shape::Sine, ac: 10.0, dc: 0.0 };
+        let nothing_written = |why| {
+            assert!(table_writes(&scope, &bus, |s| assert_eq!(s.set_levels(sine), Err(why))).is_empty());
+            assert_eq!(scope.levels(), Levels::default());
+        };
+        let script = scope.client();
+        scope.handle_command(script.id, r#"{"type":"hold","name":"sine"}"#);
+        nothing_written("a script has the card");
+        scope.handle_command(script.id, r#"{"type":"release"}"#);
+        scope.state.lock().unwrap().holder = None;
+        scope.handle_command(0, r#"{"type":"waveform_load","points":[[10,40]],"passes":0}"#);
+        scope.fpga.write(1140, 1); // running
+        assert!(scope.output_by_a_page());
+        nothing_written("a page's waveform is on");
+        scope.fpga.write(1140, 0);
+        scope.set_levels(sine).unwrap();
+        scope.fpga.write(1140, 1);
+        assert!(!scope.output_by_a_page());
+        assert_eq!(scope.set_levels(Levels { shape: Shape::Dc, ..sine }), Err("output off first"));
+        // a page's waveform takes the table: no more steps into it
+        scope.handle_command(0, r#"{"type":"waveform_load","points":[[10,40]],"passes":0}"#);
+        assert!(table_writes(&scope, &bus, |s| s.levels_step(&mut s.state.lock().unwrap())).is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_panels_levels_are_limited_and_kept_over_a_restart() {
+        use crate::levels::Shape;
+        let (scope, _, dir) = levels_scope("kept");
+        scope.handle_command(0, r#"{"type":"config","config":{"control_u_max":60}}"#);
+        let sine = Levels { shape: Shape::Sine, ac: 30.0, dc: 17.0 };
+        scope.set_levels(sine).unwrap();
+        assert!(scope.set_levels(Levels { dc: 18.0, ..sine }).is_err(), "over the bridge's voltage limit");
+        assert!(scope.set_levels(Levels { ac: 31.0, ..sine }).is_err());
+        assert_eq!(scope.levels(), sine, "neither level takes from the other");
+        scope.set_levels(Levels { shape: Shape::Dc, ac: 30.0, dc: 60.0 }).unwrap();
+        scope.set_levels(Levels { shape: Shape::Sine, ac: 30.0, dc: 60.0 }).unwrap();
+        assert_eq!(scope.levels(), Levels { shape: Shape::Sine, ac: 0.0, dc: 60.0 }, "no room for the AC level");
+        scope.set_levels(Levels { shape: Shape::Dc, ac: 0.0, dc: 60.0 }).unwrap();
+        scope.flush_session();
+        let bus = Arc::new(LogBus::default());
+        let scope = Scope::new(Fpga::new(bus.clone()), Box::new(SimCapture::default()), dir.join(".scope_settings.json"));
+        assert_eq!(scope.levels(), Levels { shape: Shape::Dc, ac: 0.0, dc: 60.0 });
+        scope.fpga.write(1340, 6);
+        assert_eq!(table_writes(&scope, &bus, |s| s.panel_command("output_on")), [0.0], "from 0 V after a restart too");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

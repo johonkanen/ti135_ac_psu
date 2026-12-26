@@ -19,6 +19,7 @@ mod bus;
 mod capture;
 mod config;
 mod fpga;
+mod levels;
 mod measurement_log;
 mod panel;
 mod programs;
