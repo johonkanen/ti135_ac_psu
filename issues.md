@@ -18,8 +18,8 @@ State on 2026-12-05 (the tables as of 2026-12-04, the DDR, stream and issues 7, 
   2026-12-26 (written from Linux into /dev/mtd1; its U-Boot of before). U-Boot's
   environment at 0x780000 with a redundant copy at 0x790000.
 - **eMMC:** RAUC slots A and B (each a whole Linux with its kernel and FPGA image), data partition on /data.
-  Since 2026-12-26 slot B, which the card runs, has Yocto's bundle 2ec0a2c with the FPGA image 06cb823c, slot A the bundle 31d834f
-  with the same image put in its own's place; on our host in HS400.
+  Since 2026-12-26 20:10 slot A, which the card runs, has Yocto's bundle bf12794 (the face panel's output view, branch
+  lcd_upgrade), slot B 2ec0a2c, both with the FPGA image 06cb823c; on our host in HS400.
 - **To mind:** an application image without our host (any build from before it) must not meet the boot code in
   slot B, whose U-Boot needs it: the boot code of before goes back first (`EMMC_HOST_PLAN.md`). A golden image
   without our host cannot start a Linux slot that is on it.
