@@ -212,7 +212,7 @@ begin
     dhb_primary_gates   <= dhb_out.primary_gates;
     dhb_secondary_gates <= dhb_out.secondary_gates;
 
-    output_in <= (allowed => dhb_running or sequencer_out.output.discharge, trip => dhb_trip, dc_voltage => dhb_secondary_filtered,
+    output_in <= (allowed => (dhb_running and sequencer_out.output_allowed) or sequencer_out.output.discharge, trip => dhb_trip, dc_voltage => dhb_secondary_filtered,
                   control_u => control_u, control_ready => control_ready, waveform_ref => waveform_ref,
                   waveform_finished => waveform_finished, stop => panel_stop or sequencer_out.output.stop,
                   arm => sequencer_out.output.arm, discharge => sequencer_out.output.discharge,
@@ -578,7 +578,7 @@ u_output_control : entity work.output_control_processor
     pins_out.input_leg2.low         <= input_leg2.low;
     -- the precharge resistor's bypass relay, the sequencer's
     pins_out.precharge_bypass_relay <= '1' when sequencer_out.bypass_relay else '0';
-    -- the output filter's to the terminal, closed in a discharge only
+    -- the output filter's to the terminal, closed for the output and in a discharge
     pins_out.output_relay           <= '1' when sequencer_out.output_relay else '0';
 
     -- the J3 translators enabled once every gate drive has been driven (low) for 10 ms

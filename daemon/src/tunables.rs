@@ -26,8 +26,9 @@ pub struct Tunable {
     pub help: &'static str,
 }
 
-/// fpga/psu: dhb_test.vhd (780 + 9), output_bridge_test.vhd (1140 + 15, 16), link_sync.vhd (1420, 1421)
-pub const TUNABLES: [Tunable; 5] = [
+/// fpga/psu: dhb_test.vhd (780 + 9), output_bridge_test.vhd (1140 + 15, 16), link_sync.vhd (1420, 1421),
+/// supply_sequencer.vhd (1340 + 8)
+pub const TUNABLES: [Tunable; 6] = [
     Tunable { name: "dhb_start", register: 789, min: 0, max: 8191, signed16: false,
               help: "the DHB's start in the 40 kHz period: 4096 (aligned) + an offset of 0..3124 clocks; \
                      under 4096: a start at once" },
@@ -35,6 +36,9 @@ pub const TUNABLES: [Tunable; 5] = [
               help: "taken off the sync voltage reading after leg 1's rising edge, board ADC counts" },
     Tunable { name: "output_sync_offset_falling", register: 1156, min: -32768, max: 32767, signed16: true,
               help: "the same after its falling edge" },
+    Tunable { name: "output_relay_ms", register: 1348, min: 0, max: 1000, signed16: false,
+              help: "the output relay's time to close before the output starts, ms (50); 0: left open, the terminals \
+                     without the output" },
     Tunable { name: "link_sync_control", register: 1420, min: 0, max: 0xff_ffff, signed16: false,
               help: "the DC links read synchronously to the DHB: bit 0 on, bits 15:8 the primary's every n-th \
                      period, bits 23:16 the secondary's (66049: on, every second and every period)" },

@@ -57,12 +57,13 @@ package supply_sequencer_pkg is
         output     : sequencer_output_command;
         stop       : boolean;     -- a clock's pulse: everything stopped
         bypass_relay : boolean;   -- a level: the input's precharge resistor bypassed (the relay closed)
+        output_allowed : boolean;  -- a level: the output relay closed (or not used), an armed output may start
         output_relay : boolean;   -- a level: the relay between the output filter and the terminal closed
     end record;
 
     constant supply_sequencer_out_init : supply_sequencer_out_record :=
         (gates_on => false, clear_trip => false, boost => (others => false), dhb => (others => false),
          output => (others => false), stop => false, bypass_relay => false,
-         output_relay => false);
+         output_allowed => false, output_relay => false);
 
 end package supply_sequencer_pkg;

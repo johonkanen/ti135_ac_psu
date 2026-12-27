@@ -34,7 +34,7 @@ package psu_core_pkg is
         input_leg2             : dhb_leg_gates;
         -- the relays, '1' closed: the one over the input's precharge resistor (gpio_bypass_rly_isolated: found on
         -- the bench, 2026-12-08), and the one between the output filter and the terminal ACOUT1 (gpio_bypass_rly_iso, the
-        -- baseboard's R79): closed by the supply sequencer in a discharge only, else open
+        -- baseboard's R79): closed by the supply sequencer for an output on and in a discharge
         precharge_bypass_relay : std_logic;
         output_relay           : std_logic;
         gate_power_pwm         : std_logic_vector(1 to 6);   -- the gate driver supplies' transformer drives

@@ -24,6 +24,9 @@ context vunit_lib.vunit_context;
 -- later and the DHB only after it is at its reference again; kept closed through a stop (the next
 -- start straight from the boost to the DHB), opened at power off once everything has stopped; not
 -- used with relay_ms 0; a boost that does not stop for it ends the start.
+-- The output relay for an ordinary output: closed at an arm, the sequencer's or one of the software's own, before the
+-- output runs (held armed until output_relay_ms after it), opened at its end, a stop and a trip; not without the DHB;
+-- register 8 at 0 not used, and a write to it while the output is on does nothing to that run.
 -- The secondary's discharge: from off (the supplies on for it and let go after it) and from running (all of it
 -- stopped first), the output relay closed only with the output at 0 V and opened before the bridge stops, no DHB
 -- and no boost in it; its time limit, a stop, a power off and a trip.
@@ -56,6 +59,9 @@ architecture vunit_simulation of supply_sequencer_tb is
     signal boost_fails   : boolean := false;   -- the boost stops by itself
     signal dhb_never     : boolean := false;   -- the DHB does not come to run
     signal finish_output : boolean := false;   -- the output's waveform ends
+    signal direct_arm, disarm : boolean := false;       -- the software's own, at the output bridge's registers
+    signal relay_unused, run_without_relay : boolean := false;
+    signal t_terminal, t_running : time := 0 ns;        -- the output relay closed, the output let run
     signal secondary : real := 130.0;          -- the link, down 1 V a sim_ms with the bridge discharging it
     signal output_discharges, at_zero, output_relay, relay_wrong, beside_discharge : boolean := false;
     signal t_gates, t_clear, t_boost, t_reference, t_dhb, t_arm : time := 0 ns;
@@ -82,8 +88,24 @@ begin
     boost_hold_off <= sequencer_out.boost.hold_off;  bypass_relay <= sequencer_out.bypass_relay;
     output_discharges <= sequencer_out.output.discharge;  output_relay <= sequencer_out.output_relay;
 
+    -- the output relay closed and the output run, for their order
+    terminal_watch : process(clock)
+        variable before : boolean := false;
+    begin
+        if rising_edge(clock) then
+            if output_relay and not before and not output_discharges then
+                t_terminal <= now;
+            end if;
+            before := output_relay;
+            if output_running and dhb_running and not output_relay and not relay_unused then
+                run_without_relay <= true;
+            end if;
+        end if;
+    end process;
+
     -- the link's voltage, and what must never be in a discharge
     link : process(clock)
+        variable no_dhb : natural := 0;
     begin
         if rising_edge(clock) then
             if output_discharges and output_running then
@@ -91,7 +113,9 @@ begin
             elsif dhb_running then
                 secondary <= 130.0;
             end if;
-            if output_relay and not (at_zero and output_running) then
+            -- (an ordinary output's relay opens a clock or two after the DHB stops)
+            no_dhb := 0 when dhb_running else minimum(no_dhb + 1, 10);
+            if output_relay and no_dhb > 3 and not (at_zero and output_running) then
                 relay_wrong <= true;
             end if;
             if output_discharges and (dhb_start or boost_start) then
@@ -189,9 +213,19 @@ begin
     output : process
         variable discharged : boolean;
     begin
-        wait until rising_edge(clock) and output_arm;
-        t_arm <= now;
-        output_active <= true;
+        loop
+            wait until rising_edge(clock) and (output_arm or direct_arm);
+            t_arm <= now;
+            output_active <= true;
+            wait until rising_edge(clock);
+            discharged := output_discharges;
+            exit when discharged;
+            -- armed until allowed, as output_bridge_driver; a stop or a trip disarms it
+            wait until rising_edge(clock) and ((sequencer_out.output_allowed and dhb_running) or stop_out or output_stop or trip or disarm);
+            exit when sequencer_out.output_allowed and dhb_running and not (stop_out or output_stop or trip);
+            output_active <= false;
+        end loop;
+        t_running <= now;
         wait for 1 * sim_ms;
         output_running <= true;
         discharged := output_discharges;
@@ -279,8 +313,10 @@ begin
         procedure output_on is
         begin
             bus_write(base, 8);
-            wait_state(8, 10 * sim_ms);
+            wait_state(8, 70 * sim_ms);
             check(output_running and dhb_running and boost_running, "running: the output on the DHB, the boost");
+            check(output_relay or relay_unused, "the output relay closed");
+            check(not run_without_relay, "never running with the relay open");
         end procedure;
 
         procedure nothing_left(what : string) is
@@ -293,6 +329,7 @@ begin
 
         variable v : integer;
         variable boost_starts_before : natural;
+        variable state_now, why_now : natural;
     begin
         test_runner_setup(runner, runner_cfg);
         wait for 100 ns;
@@ -427,6 +464,93 @@ begin
                 wait_state(0, 600 * sim_ms);
                 check_why(3, "the DHB not running in time");
                 check(t_arm = 0 ns and not boost_running, "the output never armed, the boost stopped");
+
+            elsif run("the_output_relay_closes_before_the_output_runs") then
+                start_to_idle;
+                check(not output_relay, "idle: the relay open");
+                output_on;
+                check(t_running - t_terminal >= 50 * sim_ms and t_running - t_terminal < 52 * sim_ms,
+                      "50 ms closed before the output runs: " & time'image(t_running - t_terminal));
+                bus_read(base, v);
+                check_equal((v / 2048) mod 2, 1, "the register: closed");
+                -- a write while it runs changes nothing in this run
+                bus_write(base + 8, 0);
+                wait for 5 * sim_ms;
+                check(output_relay and output_running, "register 8 at 0 while running: the relay kept");
+                bus_write(base + 8, 20);
+                bus_write(base, 16);
+                wait_state(6, 10 * sim_ms);
+                check(not output_relay and dhb_running, "the output off: the relay open, still idle");
+                output_on;
+                check(t_running - t_terminal >= 20 * sim_ms and t_running - t_terminal < 22 * sim_ms, "the new time, 20 ms");
+                -- a stop, then a start and a trip
+                bus_write(base, 2);
+                wait_state(0, 20 * sim_ms);
+                check(not output_relay, "stopped: open");
+                start_to_idle;
+                output_on;
+                real_trip <= true;
+                wait until rising_edge(clock) and not output_relay for 4 * 8 ns;
+                check(not output_relay, "a trip: open at once");
+                real_trip <= false;
+                check(not relay_wrong, "closed only for an output on the DHB");
+
+            elsif run("the_output_relay_with_the_softwares_own_arm") then
+                -- in a start, without the DHB: armed, the relay left open
+                dhb_never <= true;
+                bus_write(base, 1);
+                wait_state(5, 500 * sim_ms);
+                wait until rising_edge(clock);
+                direct_arm <= true;
+                wait until rising_edge(clock);
+                direct_arm <= false;
+                wait for 80 * sim_ms;
+                check(output_active and not output_relay and not output_running, "no DHB: armed, the relay open");
+                wait until rising_edge(clock);
+                disarm <= true;
+                wait until rising_edge(clock);
+                disarm <= false;
+                bus_write(base, 2);
+                wait_state(0, 20 * sim_ms);
+                dhb_never <= false;
+                -- at idle, the sequencer not told
+                start_to_idle;
+                for k in 1 to 2 loop
+                    wait until rising_edge(clock);
+                    direct_arm <= true;
+                    wait until rising_edge(clock);
+                    direct_arm <= false;
+                    wait until rising_edge(clock) and output_running for 70 * sim_ms;
+                    check(output_running and output_relay, "running, the relay closed");
+                    check(t_running - t_terminal >= 50 * sim_ms, "50 ms before");
+                    read_state(state_now, why_now);
+                    check_equal(state_now, 6, "the sequencer at idle");
+                    finish_output <= true;
+                    wait until rising_edge(clock) and not output_active for 5 * sim_ms;
+                    finish_output <= false;
+                    wait for 5 * 8 ns;
+                    check(not output_relay and dhb_running, "ended: the relay open");
+                end loop;
+                -- stopped while the relay closes
+                direct_arm <= true;
+                wait until rising_edge(clock);
+                direct_arm <= false;
+                wait for 10 * sim_ms;
+                check(output_relay and not output_running, "closing");
+                bus_write(base, 2);
+                wait_state(0, 20 * sim_ms);
+                check(not output_relay and not output_active, "stopped: open, the output never run");
+                check(not run_without_relay and not relay_wrong, "never otherwise");
+
+            elsif run("the_output_relay_not_used") then
+                relay_unused <= true;
+                bus_write(base + 8, 0);
+                start_to_idle;
+                output_on;
+                check(t_running - t_arm < 1 * sim_ms and t_terminal = 0 ns, "the output not held, the relay never closed");
+                bus_write(base + 8, 50);
+                wait for 60 * sim_ms;
+                check(output_running and not output_relay, "a write while running: this run as it was");
 
             elsif run("a_discharge_from_off") then
                 bus_write(base, 32);

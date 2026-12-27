@@ -188,9 +188,21 @@ banner's Discharge button, shown only with an FPGA image that has it).
   most, the relay closed on 0.4 V or less, 3125 clocks a period throughout.
 - **Not known: how long it takes.** By the ripple current's loss in the filter's 0.83 ohm alone (0.24 W at 130 V) and 400 uF, some
   70 s from 130 to 10 V; the switching's and the core's losses come on top and shorten it.
-- **Not covered:** a link over the trip's voltage (150 V): the trip comes again, so it is not discharged. The relay is not closed
-  for an ordinary output yet (B4, B5).
+- **Not covered:** a link over the trip's voltage (150 V): the trip comes again, so it is not discharged. The relay for an ordinary output:
+  below.
 
 **First on the card,** nothing on the output terminals, the source off: (1) 1347 at 0, a discharge from what is left on the link, the
 panel's STOP in the middle of it, then to its end, its time and the current read; (2) 1347 at 1, the relay heard, `vac_out` following
 the filter; (3) from idle.
+
+## The output relay for an ordinary output (written 2026-12-27, simulated, not built, not on the card)
+
+Up to 6cb823c the FPGA held the output relay (R79, between the output filter and ACOUT1) open always: nothing after it, a load or
+a scope, sees the output. Now the sequencer closes it when the output is armed with the DHB running, whoever arms it (the panel, a
+page, a script's `waveform_run` or `output_test`); the bridge stays armed until register 1348's time later (50 ms), and the relay
+opens when the output is off or at a trip. 1348 at 0: left open, as before (psud's kept setting `output_relay_ms`).
+
+- **Simulated:** `supply_sequencer_tb`, and `output_relay_tb` with the real sequencer and bridge driver: no gate high before the
+  relay's time, the relay open within a few clocks of the output's end.
+- **First on the card,** nothing on the terminals: (1) the supply off, 1348 read back as 50; (2) 0 V on, the relay heard on and off;
+  (3) a 14 V rms sine, `vac_out` following `vfilt_out`; then the scope.

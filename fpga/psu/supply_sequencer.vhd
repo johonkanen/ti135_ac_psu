@@ -33,6 +33,11 @@ library ieee;
 --          brought down, then the DHB stopped, the boost held off, as the panel's stop does);
 --          the supplies stay on.
 --   power off: the supplies let go (with a stop first).
+--   the output relay (between the output filter and the terminal), whoever arms the output (the output on, or the
+--          software's tests and waveforms at the output bridge's own registers): closed once the output is armed with
+--          the DHB running, and the output held armed (output_allowed) until output_relay_ms later, so that the
+--          contacts close before the bridge switches; opened as soon as the output is no longer active, or at a
+--          trip. Register 8 at 0: left open, and the output not held. Its value is taken with the output off.
 --   discharge: the secondary DC link emptied by the output bridge's own losses. What is up is stopped first; the
 --          supplies held on, settled and the trip cleared as in a start; then, the DHB and the boost kept off
 --          (output.discharge), the output bridge switches at its constant 40 kHz with an output of 0 V
@@ -44,7 +49,7 @@ library ieee;
 --          discharged: the trip comes again when it is cleared.
 --
 -- A trip in a start or while up ends it (the trip itself stops everything); so does a step not
--- done in its time (the supplies 2 s, the boost boost_ms, the DHB dhb_ms, the output 100 ms), and
+-- done in its time (the supplies 2 s, the boost boost_ms, the DHB dhb_ms, the output 100 ms and its relay's time), and
 -- the boost or the DHB stopping by itself while up (the boost's watchdog or overvoltage stop),
 -- stopping what had started. Why the last start ended is kept.
 --
@@ -69,6 +74,7 @@ library ieee;
 --   5  RW the discharge's end, V on the secondary DC link, 20 fractional bits (10.0)
 --   6  RW its longest time, ms, 20 bits (120000)
 --   7  RW bit0 the output relay closed during a discharge (1)
+--   8  RW the output relay's time to close, ms (50), 10 bits; 0: the relay not used for the output
 entity supply_sequencer is
     generic(
         g_base_address : natural := 1340;
@@ -116,7 +122,13 @@ architecture rtl of supply_sequencer is
     signal discharge_relay_r : std_logic_vector(31 downto 0) := to_slv(1);
     signal discharging       : boolean := false;   -- asked or going on
     signal release_after     : boolean := false;   -- the discharge brought the supplies on: let go after it
-    signal output_relay_on   : boolean := false;
+    signal output_relay_on   : boolean := false;   -- a discharge's
+    signal output_relay_ms_r : std_logic_vector(31 downto 0) := to_slv(50);
+    signal terminal_used     : boolean := false;   -- the output's: used in this run (register 8, taken with the output off)
+    signal terminal_on       : boolean := false;   -- closed
+    signal terminal_ready    : boolean := false;   -- and its contacts too, or it is not used
+    signal terminal_clocks   : natural range 0 to g_clocks_a_ms - 1 := 0;
+    signal terminal_ms       : natural range 0 to 1023 := 0;
     signal bridge_discharges : boolean;
     signal discharge_time    : natural range 0 to 2**20 - 1 := 0;       -- ms of the discharge
     signal low_count         : natural range 0 to discharged_ms := 0;   -- ms under the discharge's end in a row
@@ -137,7 +149,8 @@ begin
                       boost => (start => boost_start, hold_off => boost_hold_off),
                       dhb => (start => dhb_start, hold => dhb_hold),
                       output => (arm => output_arm, stop => output_stop, discharge => bridge_discharges), stop => stop_out,
-                      bypass_relay => relay_on, output_relay => output_relay_on);
+                      bypass_relay => relay_on, output_allowed => terminal_ready,
+                      output_relay => output_relay_on or terminal_on);
 
     gates_on    <= hold;
     clear_trip  <= pulse_clear;
@@ -199,7 +212,7 @@ begin
         if rising_edge(clock) then
             init_bus(bus_out);
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 0,
-                x"0000" & std_logic_vector(to_unsigned(why, 4)) & bit_of(output_relay_on) & bit_of(discharging) & bit_of(relay_on) & bit_of(hold)
+                x"0000" & std_logic_vector(to_unsigned(why, 4)) & bit_of(output_relay_on or terminal_on) & bit_of(discharging) & bit_of(relay_on) & bit_of(hold)
                 & x"0" & std_logic_vector(to_unsigned(state_type'pos(state), 4)));
             connect_data_to_address(bus_in, bus_out, g_base_address + 1, settle_r);
             connect_data_to_address(bus_in, bus_out, g_base_address + 2, dhb_ms_r);
@@ -208,6 +221,27 @@ begin
             connect_data_to_address(bus_in, bus_out, g_base_address + 5, discharge_end_r);
             connect_data_to_address(bus_in, bus_out, g_base_address + 6, discharge_ms_r);
             connect_data_to_address(bus_in, bus_out, g_base_address + 7, discharge_relay_r);
+            connect_data_to_address(bus_in, bus_out, g_base_address + 8, output_relay_ms_r);
+
+            -- the output relay for an output armed or running, not for a discharge
+            if not sequencer_in.output.active or sequencer_in.trip or bridge_discharges then
+                terminal_used   <= unsigned(output_relay_ms_r(9 downto 0)) /= 0;
+                terminal_on     <= false;
+                terminal_ready  <= unsigned(output_relay_ms_r(9 downto 0)) = 0;
+                terminal_clocks <= 0;
+                terminal_ms     <= 0;
+            elsif terminal_used and not terminal_on then
+                terminal_on <= sequencer_in.dhb.running;
+            elsif terminal_on and not terminal_ready then
+                if terminal_ms >= to_integer(unsigned(output_relay_ms_r(9 downto 0))) then
+                    terminal_ready <= true;
+                elsif terminal_clocks < g_clocks_a_ms - 1 then
+                    terminal_clocks <= terminal_clocks + 1;
+                else
+                    terminal_clocks <= 0;
+                    terminal_ms     <= terminal_ms + 1;
+                end if;
+            end if;
 
             pulse_clear       <= false;
             pulse_boost       <= false;
@@ -371,7 +405,7 @@ begin
                         fail_up;
                     elsif sequencer_in.output.running then
                         go(s_running);
-                    elsif elapsed >= 100 then
+                    elsif elapsed >= 100 + to_integer(unsigned(output_relay_ms_r(9 downto 0))) then
                         fail(4);
                     end if;
 
