@@ -1,0 +1,15 @@
+link sync, 1420: 0x00010201
+  4.10 s  off: sequencer 0x0000 off  links [113.91, 129.75]  boost duty 0.097  dhb status 0x200 command +0.0000 phase 0  trips 1
+  7.50 s  started: sequencer 0x0306 idle  links [130.22, 129.75]  boost duty 0.094  dhb status 0x302 command +0.0482 phase 15  trips 0
+ 10.15 s  7 V rms done: sequencer 0x0306 idle  links [129.87, 130.22]  boost duty 0.104  dhb status 0x302 command +0.0650 phase 20  trips 0
+ 12.32 s  14 V rms done: sequencer 0x0306 idle  links [130.1, 129.75]  boost duty 0.104  dhb status 0x302 command +0.0652 phase 20  trips 0
+ 14.48 s  35 V rms done: sequencer 0x0306 idle  links [129.98, 129.98]  boost duty 0.103  dhb status 0x302 command +0.0500 phase 16  trips 0
+ 16.57 s  50 V rms done: sequencer 0x0306 idle  links [129.87, 129.98]  boost duty 0.105  dhb status 0x302 command +0.0421 phase 13  trips 0
+ 18.65 s  64 V rms done: sequencer 0x0306 idle  links [130.04, 130.22]  boost duty 0.102  dhb status 0x302 command +0.0404 phase 13  trips 0
+ 22.45 s  off: sequencer 0x0000 off  links [113.91, 129.98]  boost duty 0.097  dhb status 0x200 command +0.0000 phase 0  trips 1
+   start: 2.0 s recorded, i_dab -1.17 .. 127.25 A, sec link 129.6 V before, 128.8 .. 130.7 V, at its end 130.0 V; pri 109.8 .. 130.6 V
+     7 V:   6.98 V rms, offset -0.00 V, THD  1.34 %, harmonics 2: 0.01 3: 0.01 4: 0.01 5: 0.00 6: 0.03 7: 0.00 V, rest 1.37 V rms | sec link 129.0 .. 130.7 V | i_dab -1.9 .. 2.1 A
+    14 V:  13.96 V rms, offset +0.00 V, THD  0.90 %, harmonics 2: 0.01 3: 0.02 4: 0.03 5: 0.01 6: 0.02 7: 0.05 V, rest 1.25 V rms | sec link 129.3 .. 130.7 V | i_dab -2.2 .. 2.1 A
+    35 V:  34.89 V rms, offset +0.01 V, THD  1.33 %, harmonics 2: 0.07 3: 0.03 4: 0.04 5: 0.11 6: 0.11 7: 0.16 V, rest 1.28 V rms | sec link 129.3 .. 130.7 V | i_dab -3.5 .. 2.6 A
+    50 V:  49.85 V rms, offset +0.01 V, THD  0.92 %, harmonics 2: 0.11 3: 0.04 4: 0.02 5: 0.02 6: 0.03 7: 0.10 V, rest 1.27 V rms | sec link 129.3 .. 130.9 V | i_dab -4.7 .. 3.3 A
+    64 V:  63.82 V rms, offset +0.00 V, THD  0.81 %, harmonics 2: 0.16 3: 0.04 4: 0.09 5: 0.04 6: 0.13 7: 0.05 V, rest 1.21 V rms | sec link 129.3 .. 130.7 V | i_dab -6.2 .. 4.0 A
