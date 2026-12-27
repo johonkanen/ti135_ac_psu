@@ -772,6 +772,40 @@ begin
                 real_trip <= false;
                 check(not output_relay and not held_wrongly and not closed_on_voltage and not run_without_relay, "never otherwise");
 
+            elsif run("the_output_off_while_its_relay_closes") then
+                bus_write(base + 8, 200);
+                start_to_idle;
+                for way in 0 to 1 loop            -- the output off, the software's stop at the bridge
+                    -- before the relay closes, and with it closed
+                    for closed in 0 to 1 loop
+                        bus_write(base, 8);
+                        if closed = 1 then
+                            wait until rising_edge(clock) and output_relay for 100 * sim_ms;
+                        end if;
+                        if closed = 0 then
+                            wait for 10 * sim_ms;
+                        else
+                            wait for 50 * sim_ms;
+                        end if;
+                        check(output_active and not output_running and output_relay = (closed = 1), "armed, waiting");
+                        if way = 0 then
+                            bus_write(base, 16);
+                        else
+                            disarm <= true;
+                            wait for 100 ns;
+                            disarm <= false;
+                        end if;
+                        wait_state(6, 3 * sim_ms);
+                        check(not output_active and not output_relay and not sequencer_out.output.hold_low, "off, open, let go");
+                        wait for 900 * sim_ms;
+                        check(not output_running and dhb_running and boost_running and gates_on, "nothing more, the supply at idle");
+                        check_why(0, "nothing ended");
+                    end loop;
+                end loop;
+                bus_write(base + 8, 50);
+                output_on;
+                check(output_running and output_relay, "on again after them");
+
             elsif run("an_output_that_ends_by_itself") then
                 start_to_idle;
                 output_on;

@@ -219,6 +219,14 @@ does; the sequencer's register 0 bit 4), 25 ms later both sides are looked at, t
 let go the bridge may start. ACOUT2 is then on the link's negative side instead of floating, so a scope's earthed ground on it no
 longer moves it against the open terminal. Never with more in the filter: they short it through the inductor (5 V: 0.7 A; 100 V: 13 A).
 They do not empty the link. A discharge does not use them: with the scope connected it runs with the relay open.
+On the card (2026-12-27, f6e69a7, the scope plugged in, the link at 130 V, register 1348 at 1000 ms and the supply stopped before
+the bridge started): the 50 Hz gone with the low sides on, 1.3 V on the open terminal by the scope, the relay closed 31 ms later and
+0.0 V until it opened 0.44 s after; no trip, no current over the reading's noise.
+
+**The output off while the relay closes**: the sequencer ignored it until the bridge ran, some 0.1 s after the output on (0.6 s when it
+is refused), and the output came on after an off. Now it disarms the output, the relay opens, the low sides are let go, the supply stays
+at idle; so too the page's own stop of the output, which had the supply stopped by a time-out. `output_off_tb` has the off at 61
+moments of the start with the bridge itself.
 
 - **The open terminal at idle** (2026-12-27, 72a2ef0, the scope's probe on ACOUT1 and its ground on ACOUT2, nothing else): a 50 Hz
   waveform, -10.9 to -0.5 V on the scope, -0.8 to 10.6 V as the card reads it (the signs differ: not explained); -3.2 to 1.9 V with

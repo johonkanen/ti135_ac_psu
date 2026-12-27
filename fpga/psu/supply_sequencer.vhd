@@ -28,7 +28,8 @@ library ieee;
 --   output on (from idle): the output bridge armed (as output_bridge_test's registers have it);
 --          once it runs: running. Output off: the output stopped (a closed loop brought down
 --          first, output_stop), back to idle once it is no longer active; so too when it finishes
---          by itself (its waveform's end).
+--          by itself (its waveform's end). Also while the output still waits for its relay: it never runs then. So
+--          too the software's stop at the output bridge's own registers.
 --   stop:  the bus's stop, or stop_in (the face panel's STOP): stop_out pulsed (the output
 --          brought down, then the DHB stopped, the boost held off, as the panel's stop does);
 --          the supplies stay on.
@@ -142,6 +143,7 @@ architecture rtl of supply_sequencer is
     signal terminal_ready    : boolean := false;   -- and its contacts too, or it is not used
     signal terminal_clocks   : natural range 0 to g_clocks_a_ms - 1 := 0;
     signal terminal_ms       : natural range 0 to 1023 := 0;    -- ms of the closing, before it of the wait for no voltage
+    signal output_armed      : boolean := false;   -- seen active since the output on
     signal terminal_blocked  : boolean := false;   -- a clock: given up
     signal bridge_discharges : boolean;
     signal discharge_time    : natural range 0 to 2**20 - 1 := 0;       -- ms of the discharge
@@ -455,13 +457,21 @@ begin
                     elsif command = "001000" then
                         why       <= 0;
                         pulse_arm <= true;
+                        output_armed <= false;
                         go(s_output);
                     end if;
 
                 when s_output =>
+                    output_armed <= output_armed or sequencer_in.output.active;
                     if failed then
                         fail_up;
                     elsif terminal_blocked then
+                        go(s_idle);
+                    elsif command = "010000" then
+                        -- off before it runs: disarmed, or, on the clock it starts, brought down; s_running sees it end
+                        pulse_output_stop <= true;
+                        go(s_running);
+                    elsif output_armed and not sequencer_in.output.active then
                         go(s_idle);
                     elsif sequencer_in.output.running then
                         go(s_running);
