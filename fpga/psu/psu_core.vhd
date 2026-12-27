@@ -126,6 +126,8 @@ architecture rtl of psu_core is
     signal panel_stop, panel_stopping, panel_stop_dhb : boolean := false;
     signal touch_stop           : boolean;
     signal bus_from_sequencer   : fpga_interconnect_record := init_fpga_interconnect;
+    signal bus_from_relay_guard : fpga_interconnect_record := init_fpga_interconnect;
+    signal relay_quiet          : boolean;
     signal bus_from_memory      : fpga_interconnect_record := init_fpga_interconnect;
     signal bus_from_log         : fpga_interconnect_record := init_fpga_interconnect;
     signal bus_from_update      : fpga_interconnect_record := init_fpga_interconnect;
@@ -238,7 +240,7 @@ begin
                      boost => (running => boost_running, at_reference => boost_at_reference),
                      dhb => (running => dhb_running),
                      output => (running => output_running, active => output_active,
-                                discharge_at_zero => output_out.discharge_at_zero),
+                                relay_quiet => relay_quiet, discharge_at_zero => output_out.discharge_at_zero),
                      secondary_voltage => dhb_secondary_filtered, stop => touch_stop);
     scope_probes <= (status => status_in, adc => adc_scope, observer_probes => observer_probes,
                      control_probes => control_probes, dhb_probe => dhb_probe, output_probe => output_probe,
@@ -264,7 +266,7 @@ begin
                        and bus_from_protection and bus_from_output and bus_from_output_control
                        and bus_from_waveform and bus_from_boost
                        and bus_from_lcd and bus_from_touch and bus_from_version
-                       and bus_from_sequencer and bus_from_update and bus_from_memory
+                       and bus_from_sequencer and bus_from_relay_guard and bus_from_update and bus_from_memory
                        and bus_from_log and bus_from_link_sync;
 ------------------------------------------------------------------------
     u_scope : entity work.scope_subsystem
@@ -475,6 +477,13 @@ u_touch : entity work.touch_reader
         ,touch_in => touch_in
         ,touch_out => touch_out
     );
+
+    -- no voltage over the output relay: vfilt_out and vac_out as the board ADC reads them (ad_subsystem's channels)
+    u_relay_guard : entity work.relay_guard
+    generic map(g_base_address => relay_guard_registers.base)
+    port map(clock => clock, bus_in => bus_to_slaves, bus_out => bus_from_relay_guard, bridge_running => output_running,
+             filter => adc_measurements.values(2), filter_ready => adc_measurements.ready(2),
+             terminal => adc_measurements.values(1), terminal_ready => adc_measurements.ready(1), quiet => relay_quiet);
 
     u_sequencer : entity work.supply_sequencer
     generic map(g_base_address => sequencer_registers.base)

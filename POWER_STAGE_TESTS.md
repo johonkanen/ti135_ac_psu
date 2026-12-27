@@ -178,14 +178,15 @@ off, the bridge switching at its constant 40 kHz with 0 V out, the output relay 
 closed. The FPGA's sequencer does all of it (`supply_sequencer.vhd`); psud gives the command (`supply_discharge` on `/ws`, the
 banner's Discharge button, shown only with an FPGA image that has it).
 
-- **In order:** what is up is stopped; the gate supplies on, settled, the trip cleared; the bridge started at the voltage the filter
-  has (a trip leaves it charged) and brought to 0 V at 2 V/ms; the relay closed; the link under 10 V for 50 ms; the relay opened,
+- **In order:** what is up is stopped; the gate supplies on, settled, the trip cleared; the output relay closed if it has no
+  voltage over it (below; the filter still charged after a trip: left open for this discharge); the bridge started at the voltage the
+  filter has and brought to 0 V at 2 V/ms; the link under 10 V for 50 ms; the relay opened,
   20 ms later the bridge off; the gate supplies off if the discharge brought them on.
 - **It ends early** on a trip, a stop (the panel's STOP too), a power off, or after 120 s (why 10). It needs no page or script to stay.
 - **Registers:** 1345 the end's voltage (20 fractional bits), 1346 the longest time in ms, 1347 bit 0 the relay closed during it
   (0: left open; to be tried without rebuilding).
-- **Simulated** (`secondary_discharge_tb`, the bench's filter, the filter at 0 and +-100 V before it): the current 0.95 A at the
-  most, the relay closed on 0.4 V or less, 3125 clocks a period throughout.
+- **Simulated** (`secondary_discharge_tb`, the bench's filter, the filter at 0 and +-100 V before it): 3125 clocks a period
+  throughout, the current under 3 A; the relay closed before the bridge with the filter empty, left open with it charged.
 - **Not known: how long it takes.** By the ripple current's loss in the filter's 0.83 ohm alone (0.24 W at 130 V) and 400 uF, some
   70 s from 130 to 10 V; the switching's and the core's losses come on top and shorten it.
 - **Not covered:** a link over the trip's voltage (150 V): the trip comes again, so it is not discharged. The relay for an ordinary output:
@@ -195,14 +196,25 @@ banner's Discharge button, shown only with an FPGA image that has it).
 panel's STOP in the middle of it, then to its end, its time and the current read; (2) 1347 at 1, the relay heard, `vac_out` following
 the filter; (3) from idle.
 
-## The output relay for an ordinary output (written 2026-12-27, simulated, not built, not on the card)
+## The output relay for an ordinary output (written 2026-12-27; 065965a, without the check below, on the card since 21:00, never used)
 
 Up to 6cb823c the FPGA held the output relay (R79, between the output filter and ACOUT1) open always: nothing after it, a load or
 a scope, sees the output. Now the sequencer closes it when the output is armed with the DHB running, whoever arms it (the panel, a
 page, a script's `waveform_run` or `output_test`); the bridge stays armed until register 1348's time later (50 ms), and the relay
 opens when the output is off or at a trip. 1348 at 0: left open, as before (psud's kept setting `output_relay_ms`).
 
-- **Simulated:** `supply_sequencer_tb`, and `output_relay_tb` with the real sequencer and bridge driver: no gate high before the
-  relay's time, the relay open within a few clocks of the output's end.
-- **First on the card,** nothing on the terminals: (1) the supply off, 1348 read back as 50; (2) 0 V on, the relay heard on and off;
-  (3) a 14 V rms sine, `vac_out` following `vfilt_out`; then the scope.
+**Never closed on a voltage** (`relay_guard.vhd`, registers 1350..1352): the relay closes only with the bridge off and both of its
+sides, the filter (`vfilt_out`) and the terminal (`vac_out`), under 5 V for 20 ms in a row, a cycle of 50 Hz: means of 64 of the
+board ADC's readings; no readings, or a converter at 0 or full scale, count as a voltage. Not so within 500 ms of the arm: the
+output is given up with 12 as why, the DHB and the boost stay on, and the page and psud's log say so. A filter left charged by a trip
+is emptied by a discharge, the relay open. 065965a does not have this: it closes the relay at every arm, and in a discharge with the
+bridge running, where the open terminal has read half the link's voltage. Nothing is to be switched on with it.
+
+- **Simulated:** `relay_guard_tb` (DC of either sign on either side, 50 Hz from outside, noise, no readings), `supply_sequencer_tb`,
+  and `output_relay_tb` and `secondary_discharge_tb` with the real sequencer, guard and bridge driver: no gate high before the
+  relay's time, the relay open within a few clocks of the output's end, never closed on 60 or 100 V left in the filter.
+- **Not known: what the open terminal reads with the DHB up and the bridge off.** With the bridge running it was 66 V, half the
+  link. Over 5 V at idle too, the relay would never close and every output be given up.
+- **First on the card,** nothing on the terminals: (1) the supply off, 1350 read back as 84 and 1351 as 1; (2) at idle, the output
+  off, 1351 and 1352 read (the relay stays open); (3) 0 V on, the relay heard on and off; (4) a 14 V rms sine, `vac_out` following
+  `vfilt_out`; then the scope.

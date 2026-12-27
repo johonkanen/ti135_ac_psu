@@ -25,6 +25,7 @@
 --   1320..1331      12      touch screen                source/lcd/touch_reader.vhd
 --   1335..1336       2      version, capabilities       psu/psu_core.vhd
 --   1340..1348       9      supply sequencer            psu/supply_sequencer.vhd
+--   1350..1352       3      the output relay's guard    psu/relay_guard.vhd
 --   1360..1371      12      LCD buttons 1 and 2         source/lcd/lcd_display.vhd
 --   1380..1389      10      memory access (AXI master)  psu/memory_access_test.vhd
 --   1390..1393       4      the scope's ring in memory  psu/scope/scope_subsystem.vhd
@@ -60,6 +61,7 @@ package fpga_registers_pkg is
     constant touch_registers            : register_block := (1320, 12);
     constant version_registers          : register_block := (1335, 2);
     constant sequencer_registers        : register_block := (1340, 9);
+    constant relay_guard_registers      : register_block := (1350, 3);
     constant lcd_button_registers       : register_block := (1360, 12);
     constant memory_access_registers    : register_block := (1380, 10);
     constant scope_ring_registers       : register_block := (1390, 4);
@@ -82,7 +84,7 @@ package fpga_registers_pkg is
         observer_registers, output_control_registers, waveform_registers, program_loader_registers, input_boost_registers,
         lcd_registers, touch_registers, version_registers, sequencer_registers,
         lcd_button_registers, memory_access_registers, scope_ring_registers, measurement_log_registers,
-        link_sync_registers);
+        link_sync_registers, relay_guard_registers);
 
     -- the blocks' names, in all_register_blocks' order, for messages
     function register_block_name(index : natural) return string;
@@ -108,16 +110,18 @@ package body fpga_registers_pkg is
             when 11 => return "output observer";
             when 12 => return "output control";
             when 13 => return "output waveform";
-            when 14 => return "input boost";
-            when 15 => return "LCD";
-            when 16 => return "touch screen";
-            when 17 => return "version";
-            when 18 => return "supply sequencer";
-            when 19 => return "LCD buttons";
-            when 20 => return "memory access";
-            when 21 => return "scope ring";
-            when 22 => return "measurement log";
-            when 23 => return "link sync";
+            when 14 => return "program loader";
+            when 15 => return "input boost";
+            when 16 => return "LCD";
+            when 17 => return "touch screen";
+            when 18 => return "version";
+            when 19 => return "supply sequencer";
+            when 20 => return "LCD buttons";
+            when 21 => return "memory access";
+            when 22 => return "scope ring";
+            when 23 => return "measurement log";
+            when 24 => return "link sync";
+            when 25 => return "relay guard";
             when others => return "block " & integer'image(index);
         end case;
     end function;

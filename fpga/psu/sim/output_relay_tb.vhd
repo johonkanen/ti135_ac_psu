@@ -11,13 +11,14 @@ context vunit_lib.vunit_context;
     use work.output_bridge_test_pkg.all;
     use work.supply_sequencer_pkg.all;
 
--- The output relay with the design's own supply_sequencer and output_bridge_test, connected as psu_core connects them:
+-- The output relay with the design's own supply_sequencer, relay_guard and output_bridge_test, connected as psu_core connects them:
 -- runs armed at the output bridge's own registers with the DHB up, in open loop (ended by its periods), in closed
--- loop (stopped: brought down over 5 ms) and in closed loop ended by a trip. The sequencer's ms are 0.1 ms long and
+-- loop (stopped: brought down over 5 ms) and in closed loop ended by a trip that leaves 60 V in the output filter: the
+-- next arm is given up, and one with the filter empty again runs. The sequencer's ms are 0.1 ms long and
 -- the relay's time 20 of them.
 --
 -- Checked on every clock: no gate high unless the relay has been closed that long; the relay open within a few clocks
--- of the output's end and never opened with a gate high but at the trip; and each run did switch.
+-- of the output's end, never closed on a voltage or with the bridge on, never opened with a gate high but at the trip; and each run did switch.
 entity output_relay_tb is
   generic (runner_cfg : string);
 end;
@@ -44,6 +45,12 @@ architecture vunit_simulation of output_relay_tb is
     signal least_closed        : natural := natural'high;
     signal gates_without_relay, open_too_late : boolean := false;
     signal runs, edges         : natural := 0;
+    signal filter_volts        : real := 0.0;        -- 60 V with the bridge on; a trip leaves it there
+    signal emptied             : boolean := false;
+    signal filter, terminal    : signed(31 downto 0) := (others => '0');
+    signal reading             : std_logic := '0';
+    signal relay_quiet, closed_on_voltage : boolean := false;
+    signal bus_out_guard       : fpga_interconnect_record;
 
 begin
 
@@ -60,7 +67,7 @@ begin
 
         procedure run_seen(expected : natural) is
         begin
-            wait until rising_edge(clock) and test_out.running for 5 ms;
+            wait until rising_edge(clock) and test_out.running for 8 ms;
             check(test_out.running and sequencer_out.output_relay, "running with the relay closed");
             check_equal(runs, expected - 1, "the runs before");
         end procedure;
@@ -105,7 +112,23 @@ begin
         check(not test_out.running and not sequencer_out.output_relay, "a trip: both off at once");
         ended("a trip");
 
-        check_equal(runs, 3, "three runs");
+        -- the filter at 60 V: the next arm given up after 500 of its ms, the relay open all the time
+        trip <= false;
+        write(bridge, 1);
+        wait for 49 ms;
+        check(test_out.active and not test_out.running and not sequencer_out.output_relay, "armed, waiting for no voltage");
+        wait for 2 ms;
+        check(not test_out.active and not sequencer_out.output_relay, "given up: disarmed");
+        check_equal(runs, 3, "no run");
+        emptied <= true;
+        wait for 1 ms;
+        write(bridge, 1);
+        run_seen(4);
+        write(bridge, 2);
+        ended("the filter empty again");
+
+        check_equal(runs, 4, "four runs");
+        check(not closed_on_voltage, "the relay never closed on a voltage");
         check(edges > 100, "the bridge switched: " & integer'image(edges) & " edges");
         check(not gates_without_relay, "no gate high before the relay's time");
         check(not open_too_late, "the relay open when the output is off");
@@ -123,10 +146,38 @@ begin
     u_bridge : entity work.output_bridge_test
     port map(clock => clock, bus_in => bus_in, bus_out => bus_out_bridge, test_in => test_in, test_out => test_out);
 
+    u_guard : entity work.relay_guard
+    generic map(g_base_address => 1350, g_clocks_a_ms => ms_clocks)
+    port map(clock => clock, bus_in => bus_in, bus_out => bus_out_guard, bridge_running => test_out.running,
+             filter => filter, filter_ready => reading, terminal => terminal, terminal_ready => reading, quiet => relay_quiet);
+
+    -- the output filter, the terminal behind the relay, and the board ADC's readings of both, 100 clocks apart
+    readings : process(clock)
+        variable count : natural := 0;
+        variable relay_before, tripped : boolean := false;
+    begin
+        if rising_edge(clock) then
+            if test_out.running then
+                filter_volts <= 60.0;
+            elsif (not trip and not tripped) or emptied then
+                filter_volts <= 0.0;
+            end if;
+            tripped := tripped or trip;
+            count   := (count + 1) mod 100;
+            reading <= '1' when count = 0 else '0';
+            filter   <= to_signed(8153 - integer(16.3 * filter_volts), 32);
+            terminal <= to_signed(8138 + integer(16.8 * filter_volts), 32) when sequencer_out.output_relay else to_signed(8138, 32);
+            if sequencer_out.output_relay and not relay_before and (filter_volts /= 0.0 or test_out.running) then
+                closed_on_voltage <= true;
+            end if;
+            relay_before := sequencer_out.output_relay;
+        end if;
+    end process;
+
     -- as psu_core connects them
     sequencer_in <= (trip => trip, gates_all_on => true, boost => (others => true), dhb => (running => dhb_running),
                      output => (running => test_out.running, active => test_out.active,
-                                discharge_at_zero => test_out.discharge_at_zero),
+                                relay_quiet => relay_quiet, discharge_at_zero => test_out.discharge_at_zero),
                      secondary_voltage => to_fixed(130.0), stop => false);
     test_in <= (allowed => (dhb_running and sequencer_out.output_allowed) or sequencer_out.output.discharge, trip => trip,
                 dc_voltage => to_fixed(130.0), control_u => fixed_zero, control_ready => control_ready,

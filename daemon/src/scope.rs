@@ -63,9 +63,12 @@ fn start_ended(reason: u32) -> Option<&'static str> {
         9 => "the boost not stopped for the relay in time",
         10 => "the secondary DC link not discharged in time",
         11 => "the DHB or the boost not off for the discharge",
+        OUTPUT_REFUSED => "the output not started: a voltage over its relay",
         _ => "a reason this psud does not know",
     })
 }
+/// the sequencer's reason for an output given up at idle: what is up stays up, the run does not end by it
+const OUTPUT_REFUSED: u32 = 12;
 /// the sequencer's state bit of a discharge, from its command to its end (the stop before it, the supplies coming on)
 const SEQUENCER_DISCHARGE: u32 = 1 << 10;
 /// the DHB's run when the supply starts: held running by the sequencer
@@ -168,6 +171,8 @@ struct State {
     panel_started: bool,
     /// the sequencer was in a start, idle or running at the last look
     supply_up: bool,
+    /// the sequencer refused the output (OUTPUT_REFUSED), logged
+    output_refused: bool,
     power_off_at: Option<Instant>,
     power_settled_at: Option<Instant>,
     save_at: Option<Instant>,
@@ -275,6 +280,7 @@ impl Scope {
                 heard: now - CLIENT_SILENCE * 2,
                 panel_started: false,
                 supply_up: false,
+                output_refused: false,
                 power_off_at: None,
                 power_settled_at: None,
                 save_at: None,
@@ -719,8 +725,14 @@ impl Scope {
         // (a discharge needs nobody there and ends by itself: logged as a run, never stopped here)
         let discharging = sequencer & SEQUENCER_DISCHARGE != 0;
         let up = discharging || matches!(step, 1..=8 | 10..=14);
-        if s.supply_up && !up {
-            if let Some(why) = start_ended(sequencer >> 12 & 0xf) {
+        let reason = sequencer >> 12 & 0xf;
+        let refused = reason == OUTPUT_REFUSED;
+        if refused && !s.output_refused {
+            eprintln!("psud: {}", start_ended(reason).unwrap_or_default());
+        }
+        s.output_refused = refused;
+        if s.supply_up && !up && !refused {
+            if let Some(why) = start_ended(reason) {
                 eprintln!("psud: the supply's run ended: {why}");
             }
         }
@@ -1532,6 +1544,7 @@ mod tests {
         assert_eq!(start_ended(0), None);
         assert_eq!(start_ended(7), Some("the boost stopped by itself (its watchdog or its overvoltage stop)"));
         assert!(start_ended(5).is_some());
+        assert_eq!(start_ended(OUTPUT_REFUSED), Some("the output not started: a voltage over its relay"));
     }
 
     #[test]

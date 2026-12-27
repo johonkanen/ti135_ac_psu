@@ -167,6 +167,8 @@ const Banner = (() => {
     if (reasons[ended] && !['running', 'starting', 'idle', 'discharging'].includes(supply)) {
       parts.push(`the last start ended by ${reasons[ended]}`);
     }
+    // the output given up, what is up stayed up
+    if (ended === 12) parts.unshift('the output not started: a voltage over its relay (Discharge empties the output filter)');
     if (last.held) parts.unshift(`${last.held} is running: this page watches, Stop works`);
     if (notice && Date.now() < notice.until) parts.unshift(notice.text);
     detail.textContent = parts.join(' · ');

@@ -36,13 +36,15 @@ library ieee;
 --   the output relay (between the output filter and the terminal), whoever arms the output (the output on, or the
 --          software's tests and waveforms at the output bridge's own registers): closed once the output is armed with
 --          the DHB running, and the output held armed (output_allowed) until output_relay_ms later, so that the
---          contacts close before the bridge switches; opened as soon as the output is no longer active, or at a
---          trip. Register 8 at 0: left open, and the output not held. Its value is taken with the output off.
+--          contacts close before the bridge switches. Never closed on a voltage: only with output.relay_quiet
+--          (relay_guard: both its sides at 0 V, the bridge off). Not so within blocked_ms: the output disarmed, 12 as
+--          why, and what is up stays up; a filter that a trip left charged is emptied by a discharge. The relay is
+--          opened as soon as the output is no longer active, or at a trip. Register 8 at 0: left open, and the output not held. Its value is taken with the output off.
 --   discharge: the secondary DC link emptied by the output bridge's own losses. What is up is stopped first; the
 --          supplies held on, settled and the trip cleared as in a start; then, the DHB and the boost kept off
 --          (output.discharge), the output bridge switches at its constant 40 kHz with an output of 0 V
---          (output_bridge_test's discharge). Once it has the output filter at 0 V the output relay is closed
---          (register 7). Done when the link has been under register 5 for 50 ms: the relay opened, and
+--          (output_bridge_test's discharge). The output relay is closed (register 7) before the bridge starts, if it has
+--          no voltage over it; else, a trip having left the filter charged, it stays open. Done when the link has been under register 5 for 50 ms: the relay opened, and
 --          open_relay_ms later the bridge off; so too after register 6's time, with 10 as why. A stop, a
 --          power off or a trip ends it at once. The supplies are let go at its end if it brought them on.
 --          Nothing of the software's is needed until it is done. A link over the trip's voltage is not
@@ -66,7 +68,7 @@ library ieee;
 --         4 the output not running in time, 6 the boost not at its reference in time, 7 the
 --         boost stopped by itself, 8 the DHB stopped by itself, 9 the boost not stopped for the
 --         relay in 100 ms, 10 the secondary not discharged in time, 11 the DHB or the boost not off for the
---         discharge)
+--         discharge, 12 the output not started: a voltage over its relay)
 --   1  RW settle time after the supplies are on, ms (200)
 --   2  RW the DHB's time to run, ms (2000)
 --   3  RW the boost's time to the reference, ms (3000), each time
@@ -110,6 +112,8 @@ architecture rtl of supply_sequencer is
 
     constant at_reference_ms : natural := 50;
     constant discharged_ms   : natural := 50;    -- the link under its end this long: discharged
+    constant blocked_ms      : natural := 500;   -- an armed output waits so long for no voltage over its relay
+    constant close_relay_ms  : natural := 50;    -- the output relay's contacts closed, for a discharge
     constant open_relay_ms   : natural := 20;    -- the output relay's contacts open
 
     signal settle_r   : std_logic_vector(31 downto 0) := to_slv(200);
@@ -128,7 +132,8 @@ architecture rtl of supply_sequencer is
     signal terminal_on       : boolean := false;   -- closed
     signal terminal_ready    : boolean := false;   -- and its contacts too, or it is not used
     signal terminal_clocks   : natural range 0 to g_clocks_a_ms - 1 := 0;
-    signal terminal_ms       : natural range 0 to 1023 := 0;
+    signal terminal_ms       : natural range 0 to 1023 := 0;    -- ms of the closing, before it of the wait for no voltage
+    signal terminal_blocked  : boolean := false;   -- a clock: given up
     signal bridge_discharges : boolean;
     signal discharge_time    : natural range 0 to 2**20 - 1 := 0;       -- ms of the discharge
     signal low_count         : natural range 0 to discharged_ms := 0;   -- ms under the discharge's end in a row
@@ -224,6 +229,7 @@ begin
             connect_data_to_address(bus_in, bus_out, g_base_address + 8, output_relay_ms_r);
 
             -- the output relay for an output armed or running, not for a discharge
+            terminal_blocked <= false;
             if not sequencer_in.output.active or sequencer_in.trip or bridge_discharges then
                 terminal_used   <= unsigned(output_relay_ms_r(9 downto 0)) /= 0;
                 terminal_on     <= false;
@@ -231,7 +237,22 @@ begin
                 terminal_clocks <= 0;
                 terminal_ms     <= 0;
             elsif terminal_used and not terminal_on then
-                terminal_on <= sequencer_in.dhb.running;
+                -- closed on no voltage only; armed at idle without that for blocked_ms: given up
+                if sequencer_in.dhb.running and sequencer_in.output.relay_quiet then
+                    terminal_on     <= true;
+                    terminal_clocks <= 0;
+                    terminal_ms     <= 0;
+                elsif not sequencer_in.dhb.running then
+                    terminal_clocks <= 0;
+                    terminal_ms     <= 0;
+                elsif terminal_ms >= blocked_ms then
+                    terminal_blocked <= not terminal_blocked;
+                elsif terminal_clocks < g_clocks_a_ms - 1 then
+                    terminal_clocks <= terminal_clocks + 1;
+                else
+                    terminal_clocks <= 0;
+                    terminal_ms     <= terminal_ms + 1;
+                end if;
             elsif terminal_on and not terminal_ready then
                 if terminal_ms >= to_integer(unsigned(output_relay_ms_r(9 downto 0))) then
                     terminal_ready <= true;
@@ -319,6 +340,14 @@ begin
                             fail(1);
                         elsif discharging and (sequencer_in.dhb.running or sequencer_in.boost.running) then
                             fail(11);
+                        elsif discharging and discharge_relay_r(0) = '1' and not output_relay_on
+                            and sequencer_in.output.relay_quiet and elapsed < 40
+                        then
+                            output_relay_on <= true;      -- the bridge off, 0 V on both sides
+                        elsif discharging and ((output_relay_on and elapsed < 40 + close_relay_ms)
+                                               or (not output_relay_on and discharge_relay_r(0) = '1' and elapsed < 40))
+                        then
+                            null;                         -- the contacts closing, or 30 ms for no voltage over them
                         elsif discharging then
                             pulse_arm <= true;
                             low_count <= 0;
@@ -396,6 +425,7 @@ begin
                     if failed then
                         fail_up;
                     elsif command = "001000" then
+                        why       <= 0;
                         pulse_arm <= true;
                         go(s_output);
                     end if;
@@ -403,9 +433,11 @@ begin
                 when s_output =>
                     if failed then
                         fail_up;
+                    elsif terminal_blocked then
+                        go(s_idle);
                     elsif sequencer_in.output.running then
                         go(s_running);
-                    elsif elapsed >= 100 + to_integer(unsigned(output_relay_ms_r(9 downto 0))) then
+                    elsif elapsed >= 100 + blocked_ms + to_integer(unsigned(output_relay_ms_r(9 downto 0))) then
                         fail(4);
                     end if;
 
@@ -441,8 +473,6 @@ begin
                         end if;
                         output_relay_on <= false;
                         go(s_discharge_end);
-                    elsif sequencer_in.output.discharge_at_zero and discharge_relay_r(0) = '1' then
-                        output_relay_on <= true;
                     end if;
 
                 when s_discharge_end =>
@@ -454,6 +484,12 @@ begin
                         go(s_stopping);
                     end if;
             end case;
+
+            -- an output not started for a voltage over its relay, whoever armed it: disarmed
+            if terminal_blocked then
+                pulse_output_stop <= true;
+                why               <= 12;
+            end if;
 
             -- a stop, whatever the state: everything stopped, the supplies kept; power off lets
             -- them go too

@@ -13,7 +13,7 @@ context vunit_lib.vunit_context;
     use work.output_bridge_test_pkg.all;
     use work.supply_sequencer_pkg.all;
 
--- The secondary DC link's discharge with the design's own supply_sequencer and output_bridge_test and a model of
+-- The secondary DC link's discharge with the design's own supply_sequencer, relay_guard and output_bridge_test and a model of
 -- the power stage: asked for from off, the output bridge switches at 40 kHz until its losses have the link under
 -- 10 V.
 --
@@ -26,7 +26,8 @@ context vunit_lib.vunit_context;
 --
 -- Checked, with the filter empty and with 100 V left in it by a trip, either sign: the link discharged; the DHB's
 -- and the boost's starts never given; the bridge's period 3125 clocks throughout; the inductor's current under
--- 3 A (the trip is at 5 A); the relay closed with under 5 V on the filter and opened before the bridge stops.
+-- 3 A (the trip is at 5 A); the filter empty: the relay closed before the bridge starts and opened before it stops;
+-- the filter charged: the relay open throughout, never closed on its voltage.
 entity secondary_discharge_tb is
   generic (
       runner_cfg : string;
@@ -63,6 +64,10 @@ architecture vunit_simulation of secondary_discharge_tb is
     signal v_filter  : real := g_filter;
     signal i_l       : real := 0.0;
     signal gates_all_on : boolean := false;
+    signal reading      : std_logic := '0';      -- the board ADC's, of both sides of the relay, 100 clocks apart
+    signal relay_quiet  : boolean;
+    signal bus_out_guard : fpga_interconnect_record;
+    signal filter_counts, terminal_counts : signed(31 downto 0) := (others => '0');
 
     -- what was seen
     signal started, discharged, finished, wrong_start, both_on, relay_was_closed, relay_after_bridge : boolean := false;
@@ -87,7 +92,11 @@ begin
         check(not wrong_start, "neither the DHB nor the boost started");
         check(not both_on, "never both switches of a leg on");
         check(current_peak < 3.0, "the inductor's current under 3 A: " & to_string(current_peak, 2));
-        check(relay_was_closed and relay_voltage < 5.0, "the relay closed with the filter at 0 V: " & to_string(relay_voltage, 2));
+        if abs g_filter < 5.0 then
+            check(relay_was_closed and relay_voltage < 5.0, "the relay closed with the filter at 0 V: " & to_string(relay_voltage, 2));
+        else
+            check(not relay_was_closed, "the filter charged: the relay left open");
+        end if;
         check(not relay_after_bridge, "the relay opened before the bridge stopped");
         check(shortest = output_period_clocks and longest = output_period_clocks,
               "a constant switching frequency: " & integer'image(shortest) & " to " & integer'image(longest) & " clocks");
@@ -102,10 +111,16 @@ begin
     u_bridge : entity work.output_bridge_test
     port map(clock => clock, bus_in => bus_in, bus_out => bus_out_bridge, test_in => test_in, test_out => test_out);
 
+    u_guard : entity work.relay_guard
+    generic map(g_base_address => 1350, g_clocks_a_ms => 12500)
+    port map(clock => clock, bus_in => bus_in, bus_out => bus_out_guard, bridge_running => test_out.running,
+             filter => filter_counts, filter_ready => reading, terminal => terminal_counts, terminal_ready => reading,
+             quiet => relay_quiet);
+
     -- as psu_core connects them
     sequencer_in <= (trip => false, gates_all_on => gates_all_on, boost => (others => false), dhb => (running => false),
                      output => (running => test_out.running, active => test_out.active,
-                                discharge_at_zero => test_out.discharge_at_zero),
+                                relay_quiet => relay_quiet, discharge_at_zero => test_out.discharge_at_zero),
                      secondary_voltage => to_fixed(link), stop => false);
     test_in <= (allowed => sequencer_out.output.discharge, trip => false, dc_voltage => to_fixed(link),
                 control_u => fixed_zero, control_ready => false, waveform_ref => fixed_zero, waveform_finished => false,
@@ -142,6 +157,9 @@ begin
                 write_data_to_address(bus_in, sequencer, std_logic_vector(to_unsigned(32, 32)));
             end if;
             gates_all_on <= sequencer_out.gates_on;
+            reading         <= '1' when simulation_counter mod 100 = 0 else '0';
+            filter_counts   <= to_signed(8153 - integer(16.327 * v_filter), 32);
+            terminal_counts <= to_signed(8138 + integer(16.7636 * v_filter), 32) when sequencer_out.output_relay else to_signed(8138, 32);
 
             -- the plant
             i := i_l;  v := v_filter;  vdc := link;
@@ -175,7 +193,7 @@ begin
                 relay_was_closed <= true;
                 relay_voltage    <= abs v;
             end if;
-            if sequencer_out.output_relay and not test_out.running then
+            if sequencer_out.output_relay and not test_out.running and started then
                 relay_after_bridge <= true;
             end if;
             relay_before := sequencer_out.output_relay;

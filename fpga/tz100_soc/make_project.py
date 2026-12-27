@@ -126,6 +126,7 @@ SOURCES = [
     "../source/control/input_boost_control_pkg.vhd",
     "../source/control/input_boost_control.vhd",
     "../psu/supply_sequencer_pkg.vhd",
+    "../psu/relay_guard.vhd",
     "../psu/supply_sequencer.vhd",
     "../psu/link_sync.vhd",
     "../source/lcd/lcd_font_pkg.vhd",

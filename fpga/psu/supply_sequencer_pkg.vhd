@@ -17,6 +17,7 @@ package supply_sequencer_pkg is
     type sequencer_output_status is record
         running : boolean;
         active  : boolean;        -- armed or running, its ramp down too
+        relay_quiet : boolean;   -- no voltage on either side of the output relay, the bridge off (relay_guard)
         discharge_at_zero : boolean;   -- a discharge running, the output filter brought to 0 V
     end record;
 
