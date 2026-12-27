@@ -193,6 +193,7 @@ banner's Discharge button, shown only with an FPGA image that has it).
   |---|---|---|
   | 1347 at 0, the relay open throughout | 118 to 9.9 V | 25.7 s (100 V after 2.6 s, 60 V 8.4 s, 20 V 19.1 s) |
   | 1347 at 1, the relay closed for it | 127 to 9.9 V | 26.2 s |
+  | the same, from idle after a sine | 130 to 9.7 V | 26.1 s |
 
   The ripple current -3.3 to 2.8 A at 118 V, one single reading of 5.2 A 0.5 ms after the bridge's start; the filter's sync reading
   within 1.5 V of 0 on average. With the relay open the terminal read half the link (62 V at 118 V). Shorter than the 70 s reckoned
@@ -200,8 +201,7 @@ banner's Discharge button, shown only with an FPGA image that has it).
 - **Not covered:** a link over the trip's voltage (150 V): the trip comes again, so it is not discharged. The relay for an ordinary output:
   below.
 
-**Not yet on the card:** the panel's STOP in the middle of a discharge; a discharge from idle (both were from off); after a trip with the
-filter charged.
+**Not yet on the card:** the panel's STOP in the middle of a discharge; a discharge after a trip with the filter charged.
 
 ## The output relay for an ordinary output (written 2026-12-27, first on the card the same day)
 
@@ -241,8 +241,17 @@ sequencer at 8 (1 ms by design, 5 ms with the ramp down) after an off: wait for 
 **The output at 0 V** (2026-12-27, 5f31eda, nothing on the terminals): the output on from idle, the low sides, the relay, the bridge; 2 s
 of it, the filter's sync reading -0.2 V on average (1.3 V standard deviation), the link 129 to 131 V; the output off, the relay open,
 idle again. No trip. The current: 99.8 % of the readings within -4.4 to 3.4 A, the largest in the steady state -5.5 A, one single reading
-of -7.6 A in the bridge's first ms; more than in a discharge, where the DHB is off. Current or the reading's noise: not known.
-Idle after an output off was seen for 0.45 s only, the script stopping the supply by mistake.
+of -7.6 A in the bridge's first ms; more than in a discharge, where the DHB is off: the reading's noise (below).
+Idle after this output off was seen for 0.45 s only, the script stopping the supply by mistake.
+
+**A 14 V rms, 50 Hz sine** (2026-12-27, 5f31eda, nothing on the terminals, by the output on and off, 3 s of it; no trip): at the filter's
+sync reading 14.13 V rms, offset -0.09 V, THD 1.1 %. The output off: the relay open, 6 s at idle, then a discharge from there.
+- The current's short peaks (to -6.2 A, one of -9.6 A 0.2 ms after the bridge's start) are the reading's, not the current's: a single
+  conversion of 3.2 us at a switching edge, the ones before and after it nearly alike (-0.4, -5.8, -0.8 A). The trip takes 3 in a row.
+- The terminal's own reading (`vac_out`) is in phase with the filter's but 12.0 V rms with 5 V of offset: free running, it has the
+  switching in it, so it does not measure the output. What is on the terminals has not been measured from outside.
+- The link's free running reading (the scope's `sec 0 vdc_out`) is 106 to 147 V in the sine, wrong at the switching edges; the control
+  and the overvoltage trip have link sync's instead, 129 to 131 V in the sines of 2026-12-26 (not recorded in this one).
 
 - **The open terminal at idle** (2026-12-27, 72a2ef0, the scope's probe on ACOUT1 and its ground on ACOUT2, nothing else): a 50 Hz
   waveform, -10.9 to -0.5 V on the scope, -0.8 to 10.6 V as the card reads it (the signs differ: not explained); -3.2 to 1.9 V with
@@ -256,6 +265,5 @@ Idle after an output off was seen for 0.45 s only, the script stopping the suppl
   filter's reading stood still at idle too, which the relay's guard takes as a voltage. Fixed: the ADC goes on with the position whose
   turn it was (`board_adc.vhd`), and the precharge takes the links' readings as the scaler has them. `dhb_start_with_link_sync_tb`
   has the failure with the source before. On the card (f4d06f7): from 91 V to idle, the precharge 141 ms to 115.6 V, the readings alive.
-- **Next on the card,** nothing on the terminals: a 14 V rms sine, `vac_out` following `vfilt_out`, the current's peaks; the output off and
-  some seconds at idle; then the output measured from outside, with a differential probe or an isolated scope: a scope's earthed ground
-  on ACOUT2 is on a switching node once the bridge runs.
+- **Next on the card:** the 14 V rms sine measured from outside, with a battery powered multimeter, a differential probe or an isolated
+  scope: an earthed scope's ground on ACOUT2 is on a switching node once the bridge runs. Then higher levels.
