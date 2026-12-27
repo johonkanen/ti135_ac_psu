@@ -21,11 +21,14 @@ package output_bridge_test_pkg is
         waveform_finished : boolean;
         stop              : boolean;        -- pulses
         arm               : boolean;
+        discharge         : boolean;        -- a level: the run is a discharge of the DC link (output_bridge_test)
+        filter_voltage    : fixed_number;   -- the output filter's, where a discharge begins
     end record;
 
     constant output_bridge_test_in_init : output_bridge_test_in_record :=
         (allowed => false, trip => false, dc_voltage => fixed_zero, control_u => fixed_zero, control_ready => false,
-         waveform_ref => fixed_zero, waveform_finished => false, stop => false, arm => false);
+         waveform_ref => fixed_zero, waveform_finished => false, stop => false, arm => false, discharge => false,
+         filter_voltage => fixed_zero);
 
     type output_bridge_test_out_record is record
         leg1              : dhb_leg_gates;
@@ -48,6 +51,7 @@ package output_bridge_test_pkg is
         waveform_start    : boolean;        -- to the waveform player
         waveform_step     : boolean;
         active            : boolean;        -- armed or running, its ramp down too
+        discharge_at_zero : boolean;        -- a discharge running, the output filter brought to 0 V
         probe             : scope_sample;
     end record;
 

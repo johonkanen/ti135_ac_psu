@@ -69,6 +69,12 @@ library ieee;
 -- ramp_down_periods (5 ms: the control's prefilter takes it there smoothly), then the bridge
 -- stops; nothing else discharges the output filter. The DHB stopping or a trip still stop it at
 -- once.
+--
+-- A discharge (test_in.discharge high, then arm: the supply sequencer's): the bridge switches at its 40 kHz with
+-- an output of 0 V, whatever the registers ask, so that its losses (the ripple in the inductor, the switching)
+-- empty the DC link. It begins at the voltage the filter has (a trip leaves it charged) and goes to 0 V in steps
+-- of discharge_step a period (2 V/ms), discharge_at_zero from then on. It has no end of its own and no
+-- watchdog: the sequencer ends it, with a stop or by taking allowed away.
 entity output_bridge_test is
     generic(
         g_base_address : natural := 1140
@@ -89,6 +95,7 @@ architecture rtl of output_bridge_test is
     constant max_periods : natural := 40000;   -- 1 s: the step's time, the square wave's half
     constant max_total   : natural := 2**30;   -- the run's periods: 7.5 hours
     constant periods_a_ms : natural := 125000 / period;   -- 40: 125 MHz clocks
+    constant discharge_step : fixed_number := to_fixed(0.05);   -- V a period
 
     function to_slv(n : natural) return std_logic_vector is
     begin
@@ -139,6 +146,18 @@ architecture rtl of output_bridge_test is
     signal step_at      : natural range 0 to max_periods := 0;
     signal total        : natural range 0 to max_total := 0;    -- 0: until stopped
     signal finish       : boolean;
+    signal discharge_reference : fixed_number := fixed_zero;   -- the next period's
+
+    -- a step nearer to 0 V
+    function toward_zero(v, step : fixed_number) return fixed_number is
+    begin
+        if v > step then
+            return v - step;
+        elsif v < -step then
+            return v + step;
+        end if;
+        return fixed_zero;
+    end function;
 
     signal driver_in  : output_bridge_driver_in_record := output_bridge_driver_in_init;
     signal driver_out : output_bridge_driver_out_record;
@@ -168,8 +187,12 @@ begin
     test_out.period_start      <= driver_out.period_start;
 
     -- the run's end: its periods done, or in closed loop the waveform's
-    finish <= (total /= 0 and periods_run + 1 >= total)
-              or (driver_out.closed_loop and waveform and test_in.waveform_finished);
+    finish <= not test_in.discharge
+              and ((total /= 0 and periods_run + 1 >= total)
+                   or (driver_out.closed_loop and waveform and test_in.waveform_finished));
+
+    test_out.discharge_at_zero <= test_in.discharge and output_is_running(driver_out)
+                                  and discharge_reference = fixed_zero and driver_out.applied_reference = fixed_zero;
 
     -- the driver's inputs: a stop from the bus, the watchdog (once: not again while the output is brought down)
     -- or stop; an arm from the bus or arm; the settings as the registers have them
@@ -181,12 +204,18 @@ begin
                       mid_delay => limit(mid_delay_r, 0, 1000),
                       settings => (voltage_mode => mode_r(0) = '1' or mode_r(1) = '1',
                                    closed_loop => mode_r(1) = '1', start_duty => signed(before_r),
-                                   start_reference => signed(vbefore_r)),
+                                   start_reference => signed(vbefore_r), from_reference => false),
                       finish => finish, step => periods_run + 1 >= step_at and not stepped,
                       step_duty => signed(after_r), step_reference => signed(vafter_r));
         if mode_r(1) = '1' then
             -- closed loop: the first period at 0 V, then the control's references
             driver_in.settings.start_reference <= fixed_zero;
+        end if;
+        if test_in.discharge then
+            driver_in.settings <= (voltage_mode => true, closed_loop => false, start_duty => to_fixed(0.5),
+                                   start_reference => test_in.filter_voltage, from_reference => true);
+            driver_in.step           <= true;
+            driver_in.step_reference <= discharge_reference;
         end if;
         if (write_is_requested_to_address(bus_in, g_base_address) and get_slv_data(bus_in)(1) = '1')
             or (watchdog_expired and not driver_out.ramping_down) or test_in.stop
@@ -229,10 +258,17 @@ begin
             elsif driver_out.timer_period_end and watchdog_count < 2**26 then
                 watchdog_count <= watchdog_count + 1;
             end if;
-            watchdog_expired <= unsigned(watchdog_r) /= 0 and output_is_active(driver_out)
+            watchdog_expired <= unsigned(watchdog_r) /= 0 and output_is_active(driver_out) and not test_in.discharge
                 and watchdog_count >= to_integer(unsigned(watchdog_r(15 downto 0))) * periods_a_ms;
             if watchdog_expired then
                 watchdog_stopped <= true;
+            end if;
+
+            -- a discharge's references: from the filter's voltage when armed, a step nearer to 0 V each period
+            if driver_out.events.arming then
+                discharge_reference <= test_in.filter_voltage;
+            elsif driver_out.events.starting or driver_out.events.open_period then
+                discharge_reference <= toward_zero(discharge_reference, discharge_step);
             end if;
 
             -- the references and counts alongside the driver's steps
@@ -243,8 +279,8 @@ begin
                 watchdog_stopped <= false;
             elsif driver_out.events.starting then
                 stepped  <= false;
-                waveform <= mode_r(1) = '1' and mode_r(2) = '1';
-                if mode_r(1) = '1' and mode_r(2) = '1' then
+                waveform <= mode_r(1) = '1' and mode_r(2) = '1' and not test_in.discharge;
+                if mode_r(1) = '1' and mode_r(2) = '1' and not test_in.discharge then
                     v_ref_r <= test_in.waveform_ref;   -- the first point, read ahead
                     test_out.waveform_start <= true;
                 else

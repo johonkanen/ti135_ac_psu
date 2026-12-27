@@ -394,6 +394,7 @@ impl Panel {
         rows[ADDRESS_ROW] = format!("IP {}", n.address.as_deref().unwrap_or("..."));
         // the supply: its state, the DC links
         let dc = (f.scaled(crate::fpga::SCALER_PRI_VDC_IN), f.scaled(crate::fpga::SCALER_SEC_VDC_OUT));
+        let state = if state == "discharging" { "draining" } else { state }; // the row's 24 columns
         rows[STATE_ROW] = format!("{state:<8} {:5.1}/{:5.1} V", dc.0, dc.1);
         rows[TOUCH_ROW] = if self.ticks < self.message_until {
             self.message.clone()

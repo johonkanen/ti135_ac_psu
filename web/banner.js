@@ -8,7 +8,9 @@
 // reference (the scope page's boost settings), then the DHB: idle. Output on, from idle, runs the
 // output bridge in closed loop on the loaded waveform (none loaded: 0 V held) until Output off
 // (back to idle), Stop or its end; Stop stops everything switching (the output brought down to
-// 0 V first), the supplies left on; Power on only brings the supplies up; Power off stops, then
+// 0 V first), the supplies left on; Discharge, with nothing starting or stopping, stops what is up and
+// empties the secondary DC link by the output bridge's losses (it switches with 0 V out, the DHB off, the
+// output relay closed), then leaves the supplies as they were; Power on only brings the supplies up; Power off stops, then
 // turns them off.
 //
 // A page with a waveform of its own (the waveform page) gives it to Output on (Banner.runSource):
@@ -33,6 +35,7 @@ const Banner = (() => {
     idle: 'Idle',
     stopping: 'Stopping',
     stopped: 'Stopped',
+    discharging: 'Discharging',
     off: 'Off',
     tripped: 'Tripped',
   };
@@ -64,6 +67,7 @@ const Banner = (() => {
       <button id="supply_run" class="supply_run">Start</button>
       <button id="supply_output" class="supply_run">Output on</button>
       <button id="supply_stop" class="supply_stop">Stop</button>
+      <button id="supply_discharge" hidden>Discharge</button>
       <button id="supply_clear" class="supply_clear" hidden>Clear trip</button>
       <span class="supply_detail" id="supply_detail"></span>`;
     document.body.prepend(element);
@@ -95,6 +99,12 @@ const Banner = (() => {
       send({type: 'output_on'});
     };
     element.querySelector('#supply_stop').onclick = () => send && send({type: 'supply_stop'});
+    element.querySelector('#supply_discharge').onclick = () => {
+      if (!last || !send) return;
+      if ((last.supply === 'running' || last.supply === 'idle') &&
+          !confirm('Discharge: stop the output, the DHB and the boost, then empty the secondary DC link?')) return;
+      send({type: 'supply_discharge'});
+    };
     element.querySelector('#supply_clear').onclick = () => send && send({type: 'dhb_clear_trip'});
     show();
   }
@@ -107,12 +117,13 @@ const Banner = (() => {
     const output = element.querySelector('#supply_output');
     const stop = element.querySelector('#supply_stop');
     const clear = element.querySelector('#supply_clear');
+    const discharge = element.querySelector('#supply_discharge');
     const detail = element.querySelector('#supply_detail');
     if (!last || !send) {
       state.textContent = 'No connection';
       state.className = 'supply_state none';
       power.textContent = 'Power on';
-      for (const b of [power, run, output, stop]) b.disabled = true;
+      for (const b of [power, run, output, stop, discharge]) b.disabled = true;
       clear.hidden = true;
       detail.textContent = '';
       return;
@@ -131,6 +142,10 @@ const Banner = (() => {
     output.title = supply === 'idle' || supply === 'running' ? '' : 'Start first: the output switches on from idle';
     stop.disabled = false;
     clear.hidden = supply !== 'tripped';
+    // (an FPGA image without it: no button)
+    discharge.hidden = !last.can_discharge;
+    discharge.disabled = !!last.held || !['off', 'stopped', 'tripped', 'idle', 'running'].includes(supply);
+    discharge.title = 'the secondary DC link emptied by the output bridge switching with 0 V out; the output relay is closed';
     if (last.held) {
       power.disabled = supply === 'off';
       run.disabled = true;
@@ -146,8 +161,10 @@ const Banner = (() => {
     const reasons = {1: 'a trip', 2: 'the gate driver supplies not on in time', 3: 'the DHB not running in time',
                      4: 'the output not running in time', 6: 'the boost not at its reference in time',
                      7: 'the boost stopping', 8: 'the DHB stopping',
-                     9: 'the boost not stopping for the bypass relay'};
-    if (reasons[ended] && supply !== 'running' && supply !== 'starting' && supply !== 'idle') {
+                     9: 'the boost not stopping for the bypass relay',
+                     10: 'the secondary DC link not discharged in time',
+                     11: 'the DHB or the boost not off for the discharge'};
+    if (reasons[ended] && !['running', 'starting', 'idle', 'discharging'].includes(supply)) {
       parts.push(`the last start ended by ${reasons[ended]}`);
     }
     if (last.held) parts.unshift(`${last.held} is running: this page watches, Stop works`);

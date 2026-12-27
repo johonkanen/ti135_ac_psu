@@ -390,6 +390,17 @@ impl Fpga {
         self.write(SEQUENCER, 16);
     }
 
+    /// the secondary DC link discharged by the output bridge's losses, whatever is up stopped first; the FPGA does
+    /// all of it (bit 10 of its state from here to its end)
+    pub fn sequencer_discharge(&self) {
+        self.write(SEQUENCER, 32);
+    }
+
+    /// the image has the discharge (fpga_registers_pkg's capabilities, bit 7)
+    pub fn can_discharge(&self) -> bool {
+        self.read(FPGA_VERSION + 1) & 1 << 7 != 0
+    }
+
     pub fn sequencer_state(&self) -> u32 {
         self.read(SEQUENCER) & 0xffff
     }

@@ -3,6 +3,7 @@ library ieee;
     use ieee.numeric_std.all;
 
     use work.fpga_interconnect_pkg.all;
+    use work.fixed_format_pkg.all;
     use work.supply_sequencer_pkg.all;
 
 -- The supply's start and stop, in order, whatever the software does in between:
@@ -32,6 +33,15 @@ library ieee;
 --          brought down, then the DHB stopped, the boost held off, as the panel's stop does);
 --          the supplies stay on.
 --   power off: the supplies let go (with a stop first).
+--   discharge: the secondary DC link emptied by the output bridge's own losses. What is up is stopped first; the
+--          supplies held on, settled and the trip cleared as in a start; then, the DHB and the boost kept off
+--          (output.discharge), the output bridge switches at its constant 40 kHz with an output of 0 V
+--          (output_bridge_test's discharge). Once it has the output filter at 0 V the output relay is closed
+--          (register 7). Done when the link has been under register 5 for 50 ms: the relay opened, and
+--          open_relay_ms later the bridge off; so too after register 6's time, with 10 as why. A stop, a
+--          power off or a trip ends it at once. The supplies are let go at its end if it brought them on.
+--          Nothing of the software's is needed until it is done. A link over the trip's voltage is not
+--          discharged: the trip comes again when it is cleared.
 --
 -- A trip in a start or while up ends it (the trip itself stops everything); so does a step not
 -- done in its time (the supplies 2 s, the boost boost_ms, the DHB dhb_ms, the output 100 ms), and
@@ -40,20 +50,25 @@ library ieee;
 --
 -- register map, offsets from g_base_address
 --   0  W  bit0 start (when off), bit1 stop, bit2 power off, bit3 output on (when idle),
---         bit4 output off
+--         bit4 output off, bit5 discharge (alone; from any state)
 --      R  bits 3:0 the state (0 off, 1 the supplies coming on, 2 settling, 3 the trip checked,
 --         4 the boost starting, 5 the DHB starting, 6 idle, 7 the output starting, 8 running,
 --         9 stopping, 10 the boost stopping for the relay, 11 the relay closing, 12 the boost
---         starting again), bit 8 the supplies held on, bit 9 the bypass relay closed,
+--         starting again, 13 discharging, 14 the output relay opening after it), bit 8 the supplies held
+--         on, bit 9 the bypass relay closed, bit 10 a discharge asked or going on, bit 11 the output relay closed,
 --         bits 15:12 why the last start ended (0 none
 --         or a stop, 1 a trip, 2 the supplies not on in time, 3 the DHB not running in time,
 --         4 the output not running in time, 6 the boost not at its reference in time, 7 the
 --         boost stopped by itself, 8 the DHB stopped by itself, 9 the boost not stopped for the
---         relay in 100 ms)
+--         relay in 100 ms, 10 the secondary not discharged in time, 11 the DHB or the boost not off for the
+--         discharge)
 --   1  RW settle time after the supplies are on, ms (200)
 --   2  RW the DHB's time to run, ms (2000)
 --   3  RW the boost's time to the reference, ms (3000), each time
 --   4  RW the bypass relay's time to close, ms (100); 0: the relay not used
+--   5  RW the discharge's end, V on the secondary DC link, 20 fractional bits (10.0)
+--   6  RW its longest time, ms, 20 bits (120000)
+--   7  RW bit0 the output relay closed during a discharge (1)
 entity supply_sequencer is
     generic(
         g_base_address : natural := 1340;
@@ -73,7 +88,7 @@ architecture rtl of supply_sequencer is
 
     -- the register's state numbers: new states at the end
     type state_type is (s_off, s_gates, s_settle, s_check, s_boost, s_dhb, s_idle, s_output, s_running,
-                        s_stopping, s_boost_off, s_relay, s_boost_again);
+                        s_stopping, s_boost_off, s_relay, s_boost_again, s_discharge, s_discharge_end);
     signal state : state_type := s_off;
 
     function to_slv(n : natural) return std_logic_vector is
@@ -88,12 +103,23 @@ architecture rtl of supply_sequencer is
     end function;
 
     constant at_reference_ms : natural := 50;
+    constant discharged_ms   : natural := 50;    -- the link under its end this long: discharged
+    constant open_relay_ms   : natural := 20;    -- the output relay's contacts open
 
     signal settle_r   : std_logic_vector(31 downto 0) := to_slv(200);
     signal dhb_ms_r   : std_logic_vector(31 downto 0) := to_slv(2000);
     signal boost_ms_r : std_logic_vector(31 downto 0) := to_slv(3000);
     signal relay_ms_r : std_logic_vector(31 downto 0) := to_slv(100);
     signal relay_on   : boolean := false;
+    signal discharge_end_r   : std_logic_vector(31 downto 0) := std_logic_vector(to_fixed(10.0));
+    signal discharge_ms_r    : std_logic_vector(31 downto 0) := to_slv(120000);
+    signal discharge_relay_r : std_logic_vector(31 downto 0) := to_slv(1);
+    signal discharging       : boolean := false;   -- asked or going on
+    signal release_after     : boolean := false;   -- the discharge brought the supplies on: let go after it
+    signal output_relay_on   : boolean := false;
+    signal bridge_discharges : boolean;
+    signal discharge_time    : natural range 0 to 2**20 - 1 := 0;       -- ms of the discharge
+    signal low_count         : natural range 0 to discharged_ms := 0;   -- ms under the discharge's end in a row
     signal hold      : boolean := false;
     signal why       : natural range 0 to 15 := 0;
     signal ms_count  : natural range 0 to g_clocks_a_ms - 1 := 0;
@@ -110,8 +136,8 @@ begin
     sequencer_out <= (gates_on => gates_on, clear_trip => clear_trip,
                       boost => (start => boost_start, hold_off => boost_hold_off),
                       dhb => (start => dhb_start, hold => dhb_hold),
-                      output => (arm => output_arm, stop => output_stop), stop => stop_out,
-                      bypass_relay => relay_on);
+                      output => (arm => output_arm, stop => output_stop, discharge => bridge_discharges), stop => stop_out,
+                      bypass_relay => relay_on, output_relay => output_relay_on);
 
     gates_on    <= hold;
     clear_trip  <= pulse_clear;
@@ -122,6 +148,7 @@ begin
     output_arm  <= pulse_arm;
     output_stop <= pulse_output_stop;
     stop_out    <= pulse_stop;
+    bridge_discharges <= discharging and (state = s_check or state = s_discharge or state = s_discharge_end);
 
     process(clock)
         procedure go(next_state : state_type) is
@@ -136,6 +163,8 @@ begin
         begin
             why        <= reason;
             pulse_stop <= true;
+            discharging     <= false;
+            output_relay_on <= false;
             go(s_stopping);
         end procedure;
 
@@ -156,17 +185,29 @@ begin
             end if;
         end procedure;
 
-        variable command : std_logic_vector(4 downto 0);
+        -- the supplies on (a start's or a discharge's first step)
+        procedure begin_supplies is
+        begin
+            why  <= 0;
+            hold <= true;
+            go(s_gates);
+        end procedure;
+
+        variable command : std_logic_vector(5 downto 0);
+        variable stop_asked : boolean;
     begin
         if rising_edge(clock) then
             init_bus(bus_out);
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 0,
-                x"0000" & std_logic_vector(to_unsigned(why, 4)) & "00" & bit_of(relay_on) & bit_of(hold)
+                x"0000" & std_logic_vector(to_unsigned(why, 4)) & bit_of(output_relay_on) & bit_of(discharging) & bit_of(relay_on) & bit_of(hold)
                 & x"0" & std_logic_vector(to_unsigned(state_type'pos(state), 4)));
             connect_data_to_address(bus_in, bus_out, g_base_address + 1, settle_r);
             connect_data_to_address(bus_in, bus_out, g_base_address + 2, dhb_ms_r);
             connect_data_to_address(bus_in, bus_out, g_base_address + 3, boost_ms_r);
             connect_data_to_address(bus_in, bus_out, g_base_address + 4, relay_ms_r);
+            connect_data_to_address(bus_in, bus_out, g_base_address + 5, discharge_end_r);
+            connect_data_to_address(bus_in, bus_out, g_base_address + 6, discharge_ms_r);
+            connect_data_to_address(bus_in, bus_out, g_base_address + 7, discharge_relay_r);
 
             pulse_clear       <= false;
             pulse_boost       <= false;
@@ -188,12 +229,26 @@ begin
                 elsif at_reference_count < at_reference_ms then
                     at_reference_count <= at_reference_count + 1;
                 end if;
+                if state /= s_discharge then
+                    discharge_time <= 0;
+                elsif discharge_time < 2**20 - 1 then
+                    discharge_time <= discharge_time + 1;
+                end if;
+                -- the secondary discharged, the output filter too: the ms in a row
+                if state /= s_discharge or not sequencer_in.output.discharge_at_zero
+                    or sequencer_in.secondary_voltage >= signed(discharge_end_r)
+                then
+                    low_count <= 0;
+                elsif low_count < discharged_ms then
+                    low_count <= low_count + 1;
+                end if;
             end if;
 
-            command := "00000";
+            command := "000000";
             if write_is_requested_to_address(bus_in, g_base_address) then
-                command := get_slv_data(bus_in)(4 downto 0);
+                command := get_slv_data(bus_in)(5 downto 0);
             end if;
+            stop_asked := command(1) = '1' or command(2) = '1' or sequencer_in.stop;
 
             case state is
                 when s_off =>
@@ -201,10 +256,14 @@ begin
                     if not hold then
                         relay_on <= false;
                     end if;
-                    if command = "00001" then
-                        why  <= 0;
-                        hold <= true;
-                        go(s_gates);
+                    -- (not with a stop on the same clock: that takes discharging away, and what began here would
+                    -- go on as a start)
+                    if (discharging or command = "100000") and not stop_asked then
+                        discharging   <= true;
+                        release_after <= release_after or not hold;
+                        begin_supplies;
+                    elsif command = "000001" then
+                        begin_supplies;
                     end if;
 
                 when s_gates =>
@@ -224,6 +283,12 @@ begin
                     if elapsed >= 10 then
                         if sequencer_in.trip then
                             fail(1);
+                        elsif discharging and (sequencer_in.dhb.running or sequencer_in.boost.running) then
+                            fail(11);
+                        elsif discharging then
+                            pulse_arm <= true;
+                            low_count <= 0;
+                            go(s_discharge);
                         else
                             pulse_boost <= true;
                             at_reference_count <= 0;
@@ -296,7 +361,7 @@ begin
                 when s_idle =>
                     if failed then
                         fail_up;
-                    elsif command = "01000" then
+                    elsif command = "001000" then
                         pulse_arm <= true;
                         go(s_output);
                     end if;
@@ -313,7 +378,7 @@ begin
                 when s_running =>
                     if failed then
                         fail_up;
-                    elsif command = "10000" then
+                    elsif command = "010000" then
                         pulse_output_stop <= true;
                     elsif not sequencer_in.output.active and elapsed >= 1 then
                         -- the output off (asked, or its waveform's end): the boost and the DHB on
@@ -324,19 +389,58 @@ begin
                     -- the output brought down, the DHB and the boost stopped (the panel's stop path)
                     if not sequencer_in.output.active and not sequencer_in.dhb.running and not sequencer_in.boost.running and elapsed >= 1 then
                         go(s_off);
+                        if release_after and not discharging then
+                            hold          <= false;
+                            release_after <= false;
+                        end if;
+                    end if;
+
+                when s_discharge =>
+                    -- the bridge runs a period or two after its arm, and by itself does not end
+                    if sequencer_in.trip then
+                        fail(1);
+                    elsif elapsed >= 2 and not sequencer_in.output.running then
+                        fail(4);
+                    elsif low_count >= discharged_ms or discharge_time >= to_integer(unsigned(discharge_ms_r(19 downto 0))) then
+                        if low_count < discharged_ms then
+                            why <= 10;
+                        end if;
+                        output_relay_on <= false;
+                        go(s_discharge_end);
+                    elsif sequencer_in.output.discharge_at_zero and discharge_relay_r(0) = '1' then
+                        output_relay_on <= true;
+                    end if;
+
+                when s_discharge_end =>
+                    -- the relay's contacts opened on 0 V, then the bridge off (output.discharge gone)
+                    if sequencer_in.trip then
+                        fail(1);
+                    elsif elapsed >= open_relay_ms then
+                        discharging <= false;
+                        go(s_stopping);
                     end if;
             end case;
 
             -- a stop, whatever the state: everything stopped, the supplies kept; power off lets
             -- them go too
-            if command(1) = '1' or command(2) = '1' or sequencer_in.stop then
+            if stop_asked then
                 if state /= s_off and state /= s_stopping then
                     pulse_stop <= true;
                     go(s_stopping);
                 end if;
+                discharging     <= false;
+                output_relay_on <= false;
                 if command(2) = '1' then
-                    hold <= false;
+                    hold          <= false;
+                    release_after <= false;
                 end if;
+            elsif command = "100000" and state /= s_off and not discharging then
+                -- a discharge with something up or starting: stopped first
+                if state /= s_stopping then
+                    pulse_stop <= true;
+                    go(s_stopping);
+                end if;
+                discharging <= true;
             end if;
         end if;
     end process;

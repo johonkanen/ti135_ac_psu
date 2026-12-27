@@ -170,3 +170,27 @@ Captures and logs: `bringup/measurements/2026-12-26_power_stage`. No trip but th
 2. The source's highest current limit at 120 V.
 3. The trip limits above: right for a loaded DHB, or others?
 4. The baseboard's revision (it sets the voltage scaling, B4).
+
+## The secondary's discharge (written 2026-12-26, simulated and built, not on the card yet)
+
+After "off" the secondary link stays at 130 V. The discharge empties it with the output bridge's own losses: the DHB and the boost
+off, the bridge switching at its constant 40 kHz with 0 V out, the output relay (R79, `gpio_bypass_rly_iso`, `output_relay` now)
+closed. The FPGA's sequencer does all of it (`supply_sequencer.vhd`); psud gives the command (`supply_discharge` on `/ws`, the
+banner's Discharge button, shown only with an FPGA image that has it).
+
+- **In order:** what is up is stopped; the gate supplies on, settled, the trip cleared; the bridge started at the voltage the filter
+  has (a trip leaves it charged) and brought to 0 V at 2 V/ms; the relay closed; the link under 10 V for 50 ms; the relay opened,
+  20 ms later the bridge off; the gate supplies off if the discharge brought them on.
+- **It ends early** on a trip, a stop (the panel's STOP too), a power off, or after 120 s (why 10). It needs no page or script to stay.
+- **Registers:** 1345 the end's voltage (20 fractional bits), 1346 the longest time in ms, 1347 bit 0 the relay closed during it
+  (0: left open; to be tried without rebuilding).
+- **Simulated** (`secondary_discharge_tb`, the bench's filter, the filter at 0 and +-100 V before it): the current 0.95 A at the
+  most, the relay closed on 0.4 V or less, 3125 clocks a period throughout.
+- **Not known: how long it takes.** By the ripple current's loss in the filter's 0.83 ohm alone (0.24 W at 130 V) and 400 uF, some
+  70 s from 130 to 10 V; the switching's and the core's losses come on top and shorten it.
+- **Not covered:** a link over the trip's voltage (150 V): the trip comes again, so it is not discharged. The relay is not closed
+  for an ordinary output yet (B4, B5).
+
+**First on the card,** nothing on the output terminals, the source off: (1) 1347 at 0, a discharge from what is left on the link, the
+panel's STOP in the middle of it, then to its end, its time and the current read; (2) 1347 at 1, the relay heard, `vac_out` following
+the filter; (3) from idle.

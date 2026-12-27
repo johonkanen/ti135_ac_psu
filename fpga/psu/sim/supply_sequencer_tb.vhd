@@ -1,12 +1,14 @@
 LIBRARY ieee  ;
     USE ieee.NUMERIC_STD.all  ;
     USE ieee.std_logic_1164.all  ;
+    use ieee.math_real.all;
 
 library vunit_lib;
 context vunit_lib.vunit_context;
 
     use work.fpga_interconnect_pkg.all;
     use work.supply_sequencer_pkg.all;
+    use work.fixed_format_pkg.all;
 
 -- supply_sequencer against a model of what it starts (a millisecond here 100 clocks): the gate
 -- supplies all on 5 * sim_ms after held on; a trip latched while they were off, cleared by its pulse
@@ -22,6 +24,9 @@ context vunit_lib.vunit_context;
 -- later and the DHB only after it is at its reference again; kept closed through a stop (the next
 -- start straight from the boost to the DHB), opened at power off once everything has stopped; not
 -- used with relay_ms 0; a boost that does not stop for it ends the start.
+-- The secondary's discharge: from off (the supplies on for it and let go after it) and from running (all of it
+-- stopped first), the output relay closed only with the output at 0 V and opened before the bridge stops, no DHB
+-- and no boost in it; its time limit, a stop, a power off and a trip.
 entity supply_sequencer_tb is
   generic (runner_cfg : string);
 end;
@@ -51,6 +56,8 @@ architecture vunit_simulation of supply_sequencer_tb is
     signal boost_fails   : boolean := false;   -- the boost stops by itself
     signal dhb_never     : boolean := false;   -- the DHB does not come to run
     signal finish_output : boolean := false;   -- the output's waveform ends
+    signal secondary : real := 130.0;          -- the link, down 1 V a sim_ms with the bridge discharging it
+    signal output_discharges, at_zero, output_relay, relay_wrong, beside_discharge : boolean := false;
     signal t_gates, t_clear, t_boost, t_reference, t_dhb, t_arm : time := 0 ns;
 
     signal sequencer_in  : supply_sequencer_in_record := supply_sequencer_in_init;
@@ -66,12 +73,32 @@ begin
     sequencer_in <= (trip => trip, gates_all_on => gates_all_on,
                      boost => (running => boost_running, at_reference => boost_at_reference),
                      dhb => (running => dhb_running),
-                     output => (running => output_running, active => output_active), stop => stop_in);
+                     output => (running => output_running, active => output_active, discharge_at_zero => at_zero),
+                     secondary_voltage => to_fixed(secondary), stop => stop_in);
     gates_on    <= sequencer_out.gates_on;     clear_trip  <= sequencer_out.clear_trip;
     boost_start <= sequencer_out.boost.start;  dhb_start   <= sequencer_out.dhb.start;
     dhb_hold    <= sequencer_out.dhb.hold;     output_arm  <= sequencer_out.output.arm;
     output_stop <= sequencer_out.output.stop;  stop_out    <= sequencer_out.stop;
     boost_hold_off <= sequencer_out.boost.hold_off;  bypass_relay <= sequencer_out.bypass_relay;
+    output_discharges <= sequencer_out.output.discharge;  output_relay <= sequencer_out.output_relay;
+
+    -- the link's voltage, and what must never be in a discharge
+    link : process(clock)
+    begin
+        if rising_edge(clock) then
+            if output_discharges and output_running then
+                secondary <= realmax(0.0, secondary - 0.01);
+            elsif dhb_running then
+                secondary <= 130.0;
+            end if;
+            if output_relay and not (at_zero and output_running) then
+                relay_wrong <= true;
+            end if;
+            if output_discharges and (dhb_start or boost_start) then
+                beside_discharge <= true;
+            end if;
+        end if;
+    end process;
 
     relay_watch : process(clock)
         variable before : boolean := false;
@@ -160,14 +187,25 @@ begin
     end process;
 
     output : process
+        variable discharged : boolean;
     begin
         wait until rising_edge(clock) and output_arm;
         t_arm <= now;
         output_active <= true;
         wait for 1 * sim_ms;
         output_running <= true;
-        wait until rising_edge(clock) and (stop_out or output_stop or finish_output or trip);
-        if not trip then
+        discharged := output_discharges;
+        if discharged then
+            wait until rising_edge(clock) and (not output_discharges or trip) for 3 * sim_ms;
+            at_zero <= output_discharges and not trip;
+            if output_discharges and not trip then
+                wait until rising_edge(clock) and (not output_discharges or trip);
+            end if;
+            at_zero <= false;
+        else
+            wait until rising_edge(clock) and (stop_out or output_stop or finish_output or trip);
+        end if;
+        if not trip and not discharged then
             wait for 2 * sim_ms;      -- brought down
         end if;
         output_running <= false;
@@ -245,7 +283,16 @@ begin
             check(output_running and dhb_running and boost_running, "running: the output on the DHB, the boost");
         end procedure;
 
+        procedure nothing_left(what : string) is
+        begin
+            check(not output_active and not output_relay and not output_discharges and not dhb_running and not boost_running,
+                  what & ": all of it off, the output relay open");
+            check(not relay_wrong, "the output relay closed only with the bridge at 0 V");
+            check(not beside_discharge, "neither the DHB nor the boost started in a discharge");
+        end procedure;
+
         variable v : integer;
+        variable boost_starts_before : natural;
     begin
         test_runner_setup(runner, runner_cfg);
         wait for 100 ns;
@@ -380,6 +427,106 @@ begin
                 wait_state(0, 600 * sim_ms);
                 check_why(3, "the DHB not running in time");
                 check(t_arm = 0 ns and not boost_running, "the output never armed, the boost stopped");
+
+            elsif run("a_discharge_from_off") then
+                bus_write(base, 32);
+                wait until rising_edge(clock) and output_relay for 300 * sim_ms;
+                check(output_relay, "the output relay closed");
+                check(t_clear - t_gates >= 200 * sim_ms and t_arm > t_clear, "the supplies settled, the trip cleared, then the bridge");
+                bus_read(base, v);
+                check_equal(v mod 16, 13, "discharging");
+                check_equal((v / 1024) mod 4, 3, "the register: a discharge, the output relay closed");
+                wait until rising_edge(clock) and not output_relay for 300 * sim_ms;
+                check(secondary < 10.0 and output_running, "the link under 10 V, the relay opened with the bridge still on");
+                wait_state(0, 40 * sim_ms);
+                nothing_left("done");
+                check_why(0, "done");
+                check(not gates_on, "the supplies let go");
+                check(t_boost = 0 ns and t_dhb = 0 ns, "neither the boost nor the DHB ever started");
+                -- a start after it as any
+                start_to_idle;
+
+            elsif run("a_discharge_from_running_and_without_the_relay") then
+                bus_write(base + 7, 0);
+                start_to_idle;
+                output_on;
+                bus_write(base, 32);
+                wait_state(13, 300 * sim_ms);
+                check(not dhb_running and not boost_running, "the DHB and the boost stopped first");
+                wait until rising_edge(clock) and output_relay for 10 * sim_ms;
+                check(not output_relay, "register 7 at 0: the relay open");
+                wait_state(0, 300 * sim_ms);
+                nothing_left("done");
+                check(secondary < 10.0, "discharged");
+                -- the supplies were on by a start: kept on, as after a stop
+                check(gates_on, "the supplies kept");
+
+            elsif run("a_stop_on_the_clock_a_discharge_begins") then
+                stop_in <= true;
+                bus_write(base, 32);
+                wait until rising_edge(clock);
+                stop_in <= false;
+                wait for 400 * sim_ms;
+                check(not gates_on and t_boost = 0 ns and t_arm = 0 ns, "nothing begun, above all no start");
+                -- and on every clock around the one at off between the stop before a discharge and the discharge (some
+                -- 100 clocks after the stop's pulse: the ms the stopping takes at least)
+                for clocks in 90 to 110 loop
+                    start_to_idle;
+                    boost_starts_before := boost_starts;
+                    bus_write(base, 32);
+                    wait until rising_edge(clock) and stop_out for 100 ns;
+                    for k in 1 to clocks loop
+                        wait until rising_edge(clock);
+                    end loop;
+                    stop_in <= true;
+                    wait until rising_edge(clock);
+                    stop_in <= false;
+                    wait for 300 * sim_ms;
+                    check_equal(boost_starts, boost_starts_before, "no start, the stop " & integer'image(clocks) & " clocks on");
+                    nothing_left("stopped");
+                end loop;
+
+            elsif run("a_discharge_not_done_in_time") then
+                bus_write(base + 6, 50);
+                bus_write(base, 32);
+                wait_state(13, 300 * sim_ms);
+                wait_state(0, 100 * sim_ms);
+                check_why(10, "not discharged in time");
+                check(secondary > 10.0, "the link not empty");
+                nothing_left("ended by its time");
+
+            elsif run("a_discharge_stopped_powered_off_or_tripped") then
+                for way in 0 to 3 loop
+                    if way = 3 then
+                        bus_write(base + 7, 1);
+                    end if;
+                    bus_write(base, 32);
+                    wait until rising_edge(clock) and output_relay for 300 * sim_ms;
+                    check(output_relay, "discharging, the relay closed");
+                    case way is
+                        when 0 => bus_write(base, 2);
+                        when 1 => bus_write(base, 4);
+                        when 2 =>
+                            wait until rising_edge(clock);
+                            stop_in <= true;
+                            wait until rising_edge(clock);
+                            stop_in <= false;
+                        when others => real_trip <= true;
+                    end case;
+                    wait until rising_edge(clock) and not output_relay for 10 * 8 ns;
+                    check(not output_relay and not output_discharges, "the bridge off, the relay opened at once");
+                    wait_state(0, 20 * sim_ms);
+                    nothing_left("way " & integer'image(way));
+                    check(not gates_on, "the supplies let go");
+                    if way = 3 then
+                        check_why(1, "ended by a trip");
+                    else
+                        check_why(0, "a stop");
+                    end if;
+                    real_trip <= false;
+                    wait for 300 * sim_ms;
+                    check(not output_active and not gates_on, "and not again by itself");
+                end loop;
 
             elsif run("an_output_that_ends_by_itself") then
                 start_to_idle;

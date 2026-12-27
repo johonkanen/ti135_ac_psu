@@ -48,7 +48,7 @@ begin
 
     test_in <= (allowed => allowed, trip => trip, dc_voltage => dc_voltage, control_u => control_u,
                 control_ready => control_ready, waveform_ref => waveform_ref, waveform_finished => finished,
-                stop => stop, arm => arm);
+                stop => stop, arm => arm, discharge => false, filter_voltage => fixed_zero);
 
     -- the board ADC's and the currents' requests came after the reference was taken (it has none): left out
     compare : process(clock)
@@ -64,6 +64,7 @@ begin
             new_out.adc_after_rising := test_out_reference.adc_after_rising;
             new_out.sync_offset_rising := test_out_reference.sync_offset_rising;
             new_out.sync_offset_falling := test_out_reference.sync_offset_falling;
+            new_out.discharge_at_zero := test_out_reference.discharge_at_zero;
             new_out.timer_period_end := test_out_reference.timer_period_end;
             if new_out /= test_out_reference or bus_out_new /= bus_out_reference then
                 mismatches <= mismatches + 1;

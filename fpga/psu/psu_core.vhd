@@ -201,7 +201,7 @@ architecture rtl of psu_core is
 
 begin
 
-    dhb_in <= (phase => dhb_phase_command, trip => dhb_trip,
+    dhb_in <= (phase => dhb_phase_command, trip => dhb_trip or sequencer_out.output.discharge,   -- kept off in a discharge
                primary_voltage => adc_scope.pri_positions(1),     -- vdc_in
                secondary_voltage => adc_scope.sec_positions(0),   -- vdc_out, the same scaling
                hold => sequencer_out.dhb.hold or output_active, stop => panel_stop_dhb,
@@ -212,10 +212,11 @@ begin
     dhb_primary_gates   <= dhb_out.primary_gates;
     dhb_secondary_gates <= dhb_out.secondary_gates;
 
-    output_in <= (allowed => dhb_running, trip => dhb_trip, dc_voltage => dhb_secondary_filtered,
+    output_in <= (allowed => dhb_running or sequencer_out.output.discharge, trip => dhb_trip, dc_voltage => dhb_secondary_filtered,
                   control_u => control_u, control_ready => control_ready, waveform_ref => waveform_ref,
                   waveform_finished => waveform_finished, stop => panel_stop or sequencer_out.output.stop,
-                  arm => sequencer_out.output.arm);
+                  arm => sequencer_out.output.arm, discharge => sequencer_out.output.discharge,
+                  filter_voltage => scaled.values(scaled_vfilt_out));
     output_leg1         <= output_out.leg1;
     output_leg2         <= output_out.leg2;
     output_sample       <= output_out.sample;
@@ -236,7 +237,9 @@ begin
     sequencer_in <= (trip => dhb_trip, gates_all_on => gates_all_on,
                      boost => (running => boost_running, at_reference => boost_at_reference),
                      dhb => (running => dhb_running),
-                     output => (running => output_running, active => output_active), stop => touch_stop);
+                     output => (running => output_running, active => output_active,
+                                discharge_at_zero => output_out.discharge_at_zero),
+                     secondary_voltage => dhb_secondary_filtered, stop => touch_stop);
     scope_probes <= (status => status_in, adc => adc_scope, observer_probes => observer_probes,
                      control_probes => control_probes, dhb_probe => dhb_probe, output_probe => output_probe,
                      input_probe => input_probe);
@@ -454,7 +457,7 @@ u_lcd : entity work.lcd_display
             connect_read_only_data_to_address(bus_to_slaves, bus_from_version, version_register,
                 std_logic_vector(to_unsigned(build_git_dirty * 8, 4)) & std_logic_vector(to_unsigned(build_git_hash, 28)));
             -- register 1336, the capabilities (fpga_registers_pkg)
-            connect_read_only_data_to_address(bus_to_slaves, bus_from_version, capability_register, x"0000007F");
+            connect_read_only_data_to_address(bus_to_slaves, bus_from_version, capability_register, x"000000FF");
         end if;
     end process;
 
@@ -521,7 +524,7 @@ u_touch : entity work.touch_reader
             panel_stop_dhb <= panel_stopping and (not output_active or panel_count >= panel_hold_clocks / 2);
         end if;
     end process;
-    boost_inhibit <= panel_stopping or sequencer_out.boost.hold_off;
+    boost_inhibit <= panel_stopping or sequencer_out.boost.hold_off or sequencer_out.output.discharge;
     input_leg1  <= boost_leg1;
     input_leg2  <= boost_leg2;
     input_probe <= boost_probe;
@@ -575,7 +578,8 @@ u_output_control : entity work.output_control_processor
     pins_out.input_leg2.low         <= input_leg2.low;
     -- the precharge resistor's bypass relay, the sequencer's
     pins_out.precharge_bypass_relay <= '1' when sequencer_out.bypass_relay else '0';
-    pins_out.unused_relay           <= '0';
+    -- the output filter's to the terminal, closed in a discharge only
+    pins_out.output_relay           <= '1' when sequencer_out.output_relay else '0';
 
     -- the J3 translators enabled once every gate drive has been driven (low) for 10 ms
     process(clock)

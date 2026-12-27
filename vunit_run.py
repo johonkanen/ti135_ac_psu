@@ -136,6 +136,9 @@ for volts in (50.0, 75.0, 100.0):
     for weighted in (True, False):
         lib.test_bench("output_sine_tb").test("sine").add_config(
             name=f"{int(volts)}_v_{'weighted' if weighted else 'half_each'}", generics=dict(g_amplitude=volts, g_weighted=weighted))
+# the secondary link's discharge from an empty output filter and from one a trip left charged
+for volts in (0.0, 100.0, -100.0):
+    lib.test_bench("secondary_discharge_tb").add_config(name=f"filter_{int(volts)}_v", generics=dict(g_filter=volts))
 # the control programs of this source as the file the PSU daemon loads into the FPGA (daemon/programs/control.prog,
 # into the root filesystem with psud): a run of the testbench brings the file up to date
 lib.test_bench("control_program_dump_tb").set_generic(

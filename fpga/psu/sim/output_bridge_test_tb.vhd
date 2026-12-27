@@ -46,6 +46,8 @@ architecture vunit_simulation of output_bridge_test_tb is
     signal waveform_ref  : fixed_number;
     signal waveform_finished, waveform_start, waveform_step : boolean;
     signal active : boolean;
+    signal arm, discharge : boolean := false;
+    signal filter_voltage : fixed_number := fixed_zero;
 
     signal test_in  : output_bridge_test_in_record := output_bridge_test_in_init;
     signal test_out : output_bridge_test_out_record;
@@ -62,7 +64,8 @@ begin
     port map(clock => clock, bus_in => bus_in, bus_out => bus_out, test_in => test_in, test_out => test_out);
     test_in <= (allowed => allowed, trip => trip, dc_voltage => dc_voltage, control_u => control_u,
                 control_ready => control_ready, waveform_ref => waveform_ref,
-                waveform_finished => waveform_finished, stop => false, arm => false);
+                waveform_finished => waveform_finished, stop => false, arm => arm, discharge => discharge,
+                filter_voltage => filter_voltage);
     leg1 <= test_out.leg1;  leg2 <= test_out.leg2;  sample <= test_out.sample;
     running_out <= test_out.running;  applied_reference <= test_out.applied_reference;
     closed_loop_out <= test_out.closed_loop;  voltage_reference <= test_out.voltage_reference;
@@ -386,6 +389,48 @@ begin
                 wait until closed_loop_out for 30 us;
                 wait for 1.5 ms;
                 check(closed_loop_out, "no watchdog: running on past the 1 ms");
+
+            elsif run("a_discharge_from_the_filters_voltage_to_0_v") then
+                -- the filter at 20 V, 94.3 V of link: the first period at (1 + 20 / 94.3) / 2 of 3125 clocks,
+                -- then 0.05 V less each period; neither the registers' run (5 periods, closed loop) nor the watchdog (1 ms) ends it
+                bus_write(base + 7, to_signed(7, 32));
+                bus_write(base + 4, to_signed(5, 32));
+                bus_write(base + 13, to_signed(1, 32));
+                filter_voltage <= to_fixed(20.0);
+                allowed   <= true;
+                discharge <= true;
+                wait until rising_edge(clock);
+                arm <= true;
+                wait until rising_edge(clock);
+                arm <= false;
+                width(v);
+                check(abs(v - (1894 - 13)) <= 2, "the first period at the filter's 20 V: " & integer'image(v));
+                check(not test_out.discharge_at_zero and not closed_loop_out, "not at 0 V yet, open loop");
+                filter_voltage <= fixed_zero;      -- taken at the start only
+                for k in 1 to 200 loop
+                    wait until period_start_out;
+                end loop;
+                width(v);
+                check(abs(v - (1728 - 13)) <= 4, "10 V less after 200 periods: " & integer'image(v));
+                wait until test_out.discharge_at_zero for 6 ms;
+                check(test_out.discharge_at_zero, "at 0 V after 400 periods");
+                for k in 1 to 60 loop              -- over the watchdog's ms
+                    wait until period_start_out;
+                end loop;
+                started := now;
+                wait until period_start_out;
+                check_equal((now - started) / 8 ns, period, "40 kHz all the time");
+                width(v);
+                check(abs(v - (1562 - 13)) <= 2, "at 0 V: half the period: " & integer'image(v));
+                check(running_out and active, "still running");
+                allowed   <= false;
+                discharge <= false;
+                wait until rising_edge(clock);
+                wait until rising_edge(clock);
+                wait for 1 ns;
+                check(leg1 = dhb_leg_gates_off and leg2 = dhb_leg_gates_off, "ended: off at once");
+                check(not test_out.discharge_at_zero, "and no longer at 0 V");
+                check_equal(both_on, 0, "clocks with both switches of a leg on");
 
             elsif run("samples_while_stopped") then
                 -- not armed, no DHB: the timer's samples, half a period apart

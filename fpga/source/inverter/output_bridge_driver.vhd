@@ -16,9 +16,10 @@ library ieee;
 --
 -- An arm starts it once allowed (the DHB running) at the sample timer's next period: the carrier against the
 -- sigma-delta's bits the same every run. It stops at once when the DHB stops, on a trip, or on a stop (all also
--- disarm it). In closed loop a stop, or the user's finish, brings the output down first: the reference at 0 V for
--- ramp_down_periods (5 ms: the control's prefilter takes it there smoothly), then the bridge off; nothing else
--- discharges the output filter. In open loop the user's finish ends the run at a period start, and its step
+-- disarm it). In voltage mode the first period is at 0 V, or with settings.from_reference at the start's reference:
+-- its duty is computed while armed, and the start waits for it. In closed loop a stop, or the user's finish, brings
+-- the output down first: the reference at 0 V for ramp_down_periods (5 ms: the control's prefilter takes it there
+-- smoothly), then the bridge off; nothing else discharges the output filter. In open loop the user's finish ends the run at a period start, and its step
 -- changes the duty (or the voltage reference) from that period on. The samples are the modulator's while it
 -- runs, else a timer's at the same places.
 --
@@ -57,6 +58,7 @@ architecture rtl of output_bridge_driver is
     signal duty         : fixed_number := to_fixed(0.5);
     signal reference    : fixed_number := fixed_zero;
     signal vm_request   : boolean := false;
+    signal start_duty_ready : boolean := false;   -- armed with settings.from_reference: the first period's duty is there
     signal applied_r    : fixed_number := fixed_zero;
     signal enable       : boolean;
     signal sample       : boolean;
@@ -112,7 +114,9 @@ begin
             events.bringing_down <= true;
         elsif driver_in.arm and not running then
             events.arming <= true;
-        elsif armed and driver_in.allowed and timer_count = period - 1 then
+        elsif armed and driver_in.allowed and timer_count = period - 1
+            and (start_duty_ready or not driver_in.settings.from_reference)
+        then
             events.starting <= true;
         else
             taken := false;
@@ -162,6 +166,11 @@ begin
                 ramping_down <= true;
             elsif events.arming then
                 armed <= true;
+                start_duty_ready <= false;
+                if driver_in.settings.from_reference then
+                    reference  <= driver_in.settings.start_reference;
+                    vm_request <= true;
+                end if;
             elsif events.starting then
                 -- the start on the sample timer's period: the carrier always in the same place against the
                 -- sigma-delta modulators' bits (the timer and their clock run from the same PLL since power up)
@@ -171,7 +180,10 @@ begin
                 closed_loop  <= driver_in.settings.closed_loop;
                 ramping_down <= false;
                 ramp_count   <= 0;
-                if driver_in.settings.voltage_mode then
+                if driver_in.settings.voltage_mode and driver_in.settings.from_reference then
+                    -- the first period on the duty computed while armed, the next one's from the same reference
+                    vm_request <= true;
+                elsif driver_in.settings.voltage_mode then
                     -- the first period at duty 0.5, then the reference's
                     duty       <= to_fixed(0.5);
                     reference  <= driver_in.settings.start_reference;
@@ -230,6 +242,9 @@ begin
             -- the duty comes 16 clocks after the request, long before the modulator takes it
             if running and voltage_mode and voltage_modulator_out.ready then
                 duty <= voltage_modulator_out.duty;
+            elsif armed and driver_in.settings.from_reference and voltage_modulator_out.ready and not vm_request then
+                duty             <= voltage_modulator_out.duty;
+                start_duty_ready <= true;
             end if;
         end if;
     end process;

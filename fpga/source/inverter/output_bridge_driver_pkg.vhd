@@ -24,10 +24,12 @@ package output_bridge_driver_pkg is
         closed_loop     : boolean;        -- the reference the control's (control_u); with voltage_mode
         start_duty      : fixed_number;   -- the first periods' duty, open loop
         start_reference : fixed_number;   -- the first periods' voltage reference, voltage mode
+        from_reference  : boolean;        -- voltage mode: the first period at start_reference too, not at 0 V
     end record;
 
     constant output_bridge_settings_init : output_bridge_settings :=
-        (voltage_mode => false, closed_loop => false, start_duty => to_fixed(0.5), start_reference => fixed_zero);
+        (voltage_mode => false, closed_loop => false, start_duty => to_fixed(0.5), start_reference => fixed_zero,
+         from_reference => false);
 
     type output_bridge_driver_in_record is record
         arm             : boolean;          -- a clock's pulse

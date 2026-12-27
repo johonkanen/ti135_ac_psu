@@ -1,7 +1,7 @@
 //! The scope and the supply behind the pages' /ws WebSocket, the protocol of ti60_ac_inout_psu's firmware
 //! (scope.c) and of fpga/scripts/scope/scope_server.py:
 //!   page -> board  JSON {"type": "config", "config": {...}}, run, single, stop, force, heartbeat, and the
-//!                  supply's commands (supply_run, supply_stop, supply_power, output_on, output_off, the tests)
+//!                  supply's commands (supply_run, supply_stop, supply_power, supply_discharge, output_on, output_off, the tests)
 //!   board -> page  JSON hello (the settings, source names, clock), config and status messages, and binary
 //!                  captures: u32 header length (little endian), the JSON header padded with spaces, then the
 //!                  int16 samples, little endian, sample-major.
@@ -61,9 +61,13 @@ fn start_ended(reason: u32) -> Option<&'static str> {
         7 => "the boost stopped by itself (its watchdog or its overvoltage stop)",
         8 => "the DHB stopped by itself",
         9 => "the boost not stopped for the relay in time",
+        10 => "the secondary DC link not discharged in time",
+        11 => "the DHB or the boost not off for the discharge",
         _ => "a reason this psud does not know",
     })
 }
+/// the sequencer's state bit of a discharge, from its command to its end (the stop before it, the supplies coming on)
+const SEQUENCER_DISCHARGE: u32 = 1 << 10;
 /// the DHB's run when the supply starts: held running by the sequencer
 const SUPPLY_DHB_RUN_MS: u32 = 100;
 
@@ -460,10 +464,15 @@ impl Scope {
 
     /// The supply's state as the pages' banner shows it: starting (the sequencer bringing up the supplies, the
     /// boost, the DHB), idle (all up, the output off), running (the output on, or a test's run), stopping, off
+    /// discharging (the secondary DC link, by the output bridge's losses), off
     /// (the gate driver supplies off), tripped (the DHB's protection), stopped (supplies on, nothing switching).
     pub fn supply_state(&self) -> &'static str {
         let f = &self.fpga;
-        match f.sequencer_state() & 0xf {
+        let sequencer = f.sequencer_state();
+        if sequencer & SEQUENCER_DISCHARGE != 0 {
+            return "discharging";
+        }
+        match sequencer & 0xf {
             1..=5 | 10..=12 => return "starting",
             6 => return "idle",
             7 | 8 => return "running",
@@ -534,6 +543,7 @@ impl Scope {
             "supply": self.supply_state(),
             "gate_power": s.config.gate_power,
             "sequencer": f.sequencer_state(),
+            "can_discharge": f.can_discharge(),
             "held": s.holder.as_ref().map(|h| h.name.as_str()),
             "stream_end": s.stream_end,
             "armed_version": s.armed_version,
@@ -585,6 +595,27 @@ impl Scope {
         f.set_gate_power(0x3f);
         eprintln!("psud: start: the gate driver supplies, the boost to {:.1} V, then the DHB", s.config.boost_v_ref);
         f.sequencer_start();
+    }
+
+    /// The secondary DC link discharged: the FPGA's sequencer stops what is up, then the output bridge switches with
+    /// 0 V out until its losses have the link down, the output relay closed. It ends by itself, with nobody there
+    /// too; the supplies are on after it only if they were before.
+    fn supply_discharge(&self, s: &mut State) {
+        let state = self.supply_state();
+        if !self.fpga.can_discharge() {
+            eprintln!("psud: discharge refused: this FPGA image does not have it");
+            return;
+        }
+        if !matches!(state, "off" | "stopped" | "tripped" | "idle" | "running") {
+            eprintln!("psud: discharge refused: the supply is {state}");
+            return;
+        }
+        eprintln!("psud: the secondary DC link's discharge from {:.1} V", self.fpga.scaled(fpga::SCALER_SEC_VDC_OUT));
+        if self.fpga.sequencer_state() & 0xf == 0 {
+            self.supply_stop(); // a test's run that the sequencer did not start
+        }
+        s.power_off_at = None;
+        self.fpga.sequencer_discharge();
     }
 
     /// the output on from idle, in closed loop on the loaded waveform (none loaded: 0 V held)
@@ -685,7 +716,9 @@ impl Scope {
         if step == 0 || step == 9 {
             s.panel_started = false;
         }
-        let up = matches!(step, 1..=8 | 10..=12);
+        // (a discharge needs nobody there and ends by itself: logged as a run, never stopped here)
+        let discharging = sequencer & SEQUENCER_DISCHARGE != 0;
+        let up = discharging || matches!(step, 1..=8 | 10..=14);
         if s.supply_up && !up {
             if let Some(why) = start_ended(sequencer >> 12 & 0xf) {
                 eprintln!("psud: the supply's run ended: {why}");
@@ -698,7 +731,7 @@ impl Scope {
         if now - s.heard < CLIENT_SILENCE || s.panel_started {
             self.fpga.output_kick();
             self.fpga.boost_kick();
-        } else if up {
+        } else if up && !discharging {
             eprintln!(
                 "psud: nothing heard from a page or a script for {} s with the supply up: stopped",
                 CLIENT_SILENCE.as_secs()
@@ -866,6 +899,7 @@ impl Scope {
             "output_on" => self.output_on(&mut s),
             "output_off" => f.sequencer_output_off(),
             "supply_run" => self.supply_run(&mut s),
+            "supply_discharge" => self.supply_discharge(&mut s),
             "supply_stop" => {
                 if s.supply_up {
                     eprintln!("psud: stopped by a page or a script");
@@ -1456,6 +1490,41 @@ mod tests {
         scope.fpga.write(1340, 6);
         assert_eq!(table_writes(&scope, &bus, |s| s.panel_command("output_on")), [0.0], "from 0 V after a restart too");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_discharge() {
+        let scope = scope();
+        let discharge = || scope.handle_command(0, r#"{"type":"supply_discharge"}"#);
+        discharge();
+        assert_eq!(scope.fpga.read(1340), 0, "an image without it: refused");
+        scope.fpga.write(1336, 1 << 7);
+        for (state, done) in [(0, true), (6, true), (8, true), (4, false), (9, false)] {
+            scope.fpga.write(1340, state);
+            discharge();
+            assert_eq!(scope.fpga.read(1340), if done { 32 } else { state }, "from the sequencer's state {state}");
+        }
+        // on its way: its own state, no start, no second one, and with nobody there not stopped
+        for step in [9, 1, 3, 13, 14] {
+            let at_work = SEQUENCER_DISCHARGE | step;
+            scope.fpga.write(1340, at_work);
+            assert_eq!(scope.supply_state(), "discharging");
+            discharge();
+            scope.handle_command(0, r#"{"type":"supply_run"}"#);
+            let later = Instant::now() + Duration::from_secs(60);
+            scope.supply_watch(&mut scope.state.lock().unwrap(), later);
+            assert_eq!(scope.fpga.read(1340), at_work);
+        }
+        scope.handle_command(0, r#"{"type":"supply_stop"}"#);
+        assert_eq!(scope.fpga.read(1340), 2, "a stop stops it");
+        // a page's not done while a script holds the card
+        let (script, page) = (scope.client(), scope.client());
+        scope.fpga.write(1340, 0);
+        scope.handle_command(script.id, r#"{"type":"hold","name":"sine"}"#);
+        scope.handle_command(page.id, r#"{"type":"supply_discharge"}"#);
+        assert_eq!(scope.fpga.read(1340), 0);
+        scope.handle_command(script.id, r#"{"type":"supply_discharge"}"#);
+        assert_eq!(scope.fpga.read(1340), 32, "the script's own");
     }
 
     #[test]
