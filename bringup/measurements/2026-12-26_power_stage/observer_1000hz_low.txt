@@ -1,0 +1,9 @@
+link sync, 1420: 0x00010201
+  4.04 s  off: sequencer 0x0000 off  links [113.91, 128.8]  boost duty 0.090  dhb status 0x200 command +0.0000 phase 0  trips 1
+  7.40 s  started: sequencer 0x0306 idle  links [130.16, 130.22]  boost duty 0.097  dhb status 0x302 command +0.0429 phase 13  trips 0
+ 10.06 s  7 V rms done: sequencer 0x0306 idle  links [130.04, 130.22]  boost duty 0.107  dhb status 0x302 command +0.0487 phase 15  trips 0
+ 12.15 s  14 V rms done: sequencer 0x0306 idle  links [130.1, 129.51]  boost duty 0.099  dhb status 0x302 command +0.0439 phase 14  trips 0
+ 15.92 s  off: sequencer 0x0000 off  links [113.79, 129.98]  boost duty 0.097  dhb status 0x200 command +0.0000 phase 0  trips 1
+   start: 1.9 s recorded, i_dab -1.18 .. 127.25 A, sec link 128.8 V before, 127.8 .. 130.7 V, at its end 130.0 V; pri 109.6 .. 133.6 V
+     7 V:   6.98 V rms, offset +0.00 V, THD  1.30 %, harmonics 2: 0.00 3: 0.01 4: 0.00 5: 0.02 6: 0.01 7: 0.00 V, rest 1.35 V rms | sec link 129.3 .. 130.7 V | i_dab -2.0 .. 2.0 A
+    14 V:  13.96 V rms, offset +0.01 V, THD  1.02 %, harmonics 2: 0.01 3: 0.02 4: 0.05 5: 0.01 6: 0.04 7: 0.07 V, rest 1.24 V rms | sec link 129.3 .. 130.7 V | i_dab -2.4 .. 2.3 A

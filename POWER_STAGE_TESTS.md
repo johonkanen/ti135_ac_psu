@@ -161,8 +161,25 @@ Captures and logs: `bringup/measurements/2026-12-26_power_stage`. No trip but th
   | 64 | 2.0 -> 1.9 % | 107..156 -> 129..131 V | -7.1..5.7 -> -5.3..3.4 A |
 
   On: 1.9 % at 7 V rms, 2.6 % at 35. A start with link sync on, the secondary charged: 1.3 A at the most. So link sync is on
-  on the card, kept (`link_sync_control` 66049). Left from 35 V rms up: about 1 V rms of harmonics with link sync on or off,
-  the cause not found. Not measured: a start from an empty secondary with link sync on, any load.
+  on the card, kept (`link_sync_control` 66049; still on after a restart). Left from 35 V rms up: about 1 V rms of harmonics
+  with link sync on or off, the next point. Not measured: a start from an empty secondary with link sync on, any load.
+- **The harmonics that were left: the observer's voltage loop too slow (`observer_voltage_hz` 200 -> 1000 on the card, kept,
+  2026-12-27; psud's default is still 200).** From the b5 captures and the log, through a model of the observer and the control:
+  the current reading's errors (up to about 25 mA a harmonic; 26 V an ampere at 100 Hz) and an apparent error of the bridge's
+  voltage give the harmonics measured, in size and phase. The current error's own cause is not found. Measured with
+  sine_levels.py, no load, link sync on, no trip (`observer_*` in the 2026-12-26 measurements; harmonics 2 to 39):
+
+  | V rms | THD 200 -> 1000 Hz | harmonics | the DHB's current |
+  |---|---|---|---|
+  | 7 | 1.7 -> 1.3 % | 0.12 -> 0.09 V rms | -1.8..1.6 -> -1.9..2.1 A |
+  | 14 | 2.7 -> 0.9 % | 0.38 -> 0.13 V rms | -2.1..1.8 -> -2.2..2.1 A |
+  | 35 | 2.5 -> 1.3 % | 0.86 -> 0.46 V rms | -3.0..2.4 -> -3.5..2.6 A |
+  | 50 | 1.7 -> 0.9 % | 0.83 -> 0.46 V rms | -3.8..3.0 -> -4.7..3.3 A |
+  | 64 | 1.8 -> 0.8 % | 1.12 -> 0.52 V rms | -5.0..3.3 -> -6.2..4.0 A |
+
+  The amplitude at 64 V: 63.1 -> 63.8 V rms. The DHB's current over 5 A at 1000 Hz: 6 of 47000 readings, never two in a row (the
+  trip takes three). All of it by the card's own voltage reading: an error of that reading is not seen here, a scope on the
+  output would show it. Simulated only: a load's effect, 90 V peak into 100 ohm, the output 7.1 -> 0.3 V rms off.
 
 ## To settle before session B
 
