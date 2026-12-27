@@ -171,7 +171,7 @@ Captures and logs: `bringup/measurements/2026-12-26_power_stage`. No trip but th
 3. The trip limits above: right for a loaded DHB, or others?
 4. The baseboard's revision (it sets the voltage scaling, B4).
 
-## The secondary's discharge (written 2026-12-26, simulated and built, not on the card yet)
+## The secondary's discharge (written 2026-12-26, first on the card 2026-12-27)
 
 After "off" the secondary link stays at 130 V. The discharge empties it with the output bridge's own losses: the DHB and the boost
 off, the bridge switching at its constant 40 kHz with 0 V out, the output relay (R79, `gpio_bypass_rly_iso`, `output_relay` now)
@@ -187,16 +187,23 @@ banner's Discharge button, shown only with an FPGA image that has it).
   (0: left open; to be tried without rebuilding).
 - **Simulated** (`secondary_discharge_tb`, the bench's filter, the filter at 0 and +-100 V before it): 3125 clocks a period
   throughout, the current under 3 A; the relay closed before the bridge with the filter empty, left open with it charged.
-- **Not known: how long it takes.** By the ripple current's loss in the filter's 0.83 ohm alone (0.24 W at 130 V) and 400 uF, some
-  70 s from 130 to 10 V; the switching's and the core's losses come on top and shorten it.
+- **On the card** (2026-12-27, 5f31eda, nothing on the terminals, the primary's source on at 114 V; no trip, each ended by itself):
+
+  | | link | time |
+  |---|---|---|
+  | 1347 at 0, the relay open throughout | 118 to 9.9 V | 25.7 s (100 V after 2.6 s, 60 V 8.4 s, 20 V 19.1 s) |
+  | 1347 at 1, the relay closed for it | 127 to 9.9 V | 26.2 s |
+
+  The ripple current -3.3 to 2.8 A at 118 V, one single reading of 5.2 A 0.5 ms after the bridge's start; the filter's sync reading
+  within 1.5 V of 0 on average. With the relay open the terminal read half the link (62 V at 118 V). Shorter than the 70 s reckoned
+  from the ripple's loss in the filter's 0.83 ohm alone: the switching's and the core's losses come on top.
 - **Not covered:** a link over the trip's voltage (150 V): the trip comes again, so it is not discharged. The relay for an ordinary output:
   below.
 
-**First on the card,** nothing on the output terminals, the source off: (1) 1347 at 0, a discharge from what is left on the link, the
-panel's STOP in the middle of it, then to its end, its time and the current read; (2) 1347 at 1, the relay heard, `vac_out` following
-the filter; (3) from idle.
+**Not yet on the card:** the panel's STOP in the middle of a discharge; a discharge from idle (both were from off); after a trip with the
+filter charged.
 
-## The output relay for an ordinary output (written 2026-12-27; 065965a, without the check below, on the card since 21:00, never used)
+## The output relay for an ordinary output (written 2026-12-27, first on the card the same day)
 
 Up to 6cb823c the FPGA held the output relay (R79, between the output filter and ACOUT1) open always: nothing after it, a load or
 a scope, sees the output. Now the sequencer closes it when the output is armed with the DHB running, whoever arms it (the panel, a
@@ -219,6 +226,7 @@ does; the sequencer's register 0 bit 4), 25 ms later both sides are looked at, t
 let go the bridge may start. ACOUT2 is then on the link's negative side instead of floating, so a scope's earthed ground on it no
 longer moves it against the open terminal. Never with more in the filter: they short it through the inductor (5 V: 0.7 A; 100 V: 13 A).
 They do not empty the link. A discharge does not use them: with the scope connected it runs with the relay open.
+
 On the card (2026-12-27, f6e69a7, the scope plugged in, the link at 130 V, register 1348 at 1000 ms and the supply stopped before
 the bridge started): the 50 Hz gone with the low sides on, 1.3 V on the open terminal by the scope, the relay closed 31 ms later and
 0.0 V until it opened 0.44 s after; no trip, no current over the reading's noise.
@@ -226,12 +234,21 @@ the bridge started): the 50 Hz gone with the low sides on, 1.3 V on the open ter
 **The output off while the relay closes**: the sequencer ignored it until the bridge ran, some 0.1 s after the output on (0.6 s when it
 is refused), and the output came on after an off. Now it disarms the output, the relay opens, the low sides are let go, the supply stays
 at idle; so too the page's own stop of the output, which had the supply stopped by a time-out. `output_off_tb` has the off at 61
-moments of the start with the bridge itself.
+moments of the start with the bridge itself. On the card (5f31eda, 1348 at 1000 ms, the scope plugged in): the relay closed 0.25 s, the off
+opened it, idle again within 0.1 s, no period of the bridge run. psud sends a status right on a command, so a script sees the
+sequencer at 8 (1 ms by design, 5 ms with the ramp down) after an off: wait for the next status before judging.
+
+**The output at 0 V** (2026-12-27, 5f31eda, nothing on the terminals): the output on from idle, the low sides, the relay, the bridge; 2 s
+of it, the filter's sync reading -0.2 V on average (1.3 V standard deviation), the link 129 to 131 V; the output off, the relay open,
+idle again. No trip. The current: 99.8 % of the readings within -4.4 to 3.4 A, the largest in the steady state -5.5 A, one single reading
+of -7.6 A in the bridge's first ms; more than in a discharge, where the DHB is off. Current or the reading's noise: not known.
+Idle after an output off was seen for 0.45 s only, the script stopping the supply by mistake.
 
 - **The open terminal at idle** (2026-12-27, 72a2ef0, the scope's probe on ACOUT1 and its ground on ACOUT2, nothing else): a 50 Hz
   waveform, -10.9 to -0.5 V on the scope, -0.8 to 10.6 V as the card reads it (the signs differ: not explained); -3.2 to 1.9 V with
   the secondary link empty. Over the guard's 5 V, so the relay would not close. It is the scope's connection
   to power and USB: both unplugged, the probe left on, the terminal read -2.2 to -1.1 V and the guard was quiet in 400 of 400. With the bridge running the terminal was 66 V, half the link.
+  A higher limit is not the way round it: the pickup's means peak at 10.2 to 11.4 V, and the low sides held on take it away.
 - **A start from an empty link failed** (72a2ef0, link sync kept on since 8be9a0d; why 3): link_sync's and the output's sample timer's
   conversions leave the secondary ADC one free running conversion in 12.5 us, which went to the same position every time; which one
   hung on the DHB's edges, that move by 2.8 us as the precharge's pulses widen. Past some width the secondary's own reading stood
@@ -239,6 +256,6 @@ moments of the start with the bridge itself.
   filter's reading stood still at idle too, which the relay's guard takes as a voltage. Fixed: the ADC goes on with the position whose
   turn it was (`board_adc.vhd`), and the precharge takes the links' readings as the scaler has them. `dhb_start_with_link_sync_tb`
   has the failure with the source before. On the card (f4d06f7): from 91 V to idle, the precharge 141 ms to 115.6 V, the readings alive.
-- **First on the card,** nothing on the terminals: (1) the supply off, 1350 read back as 84 and 1351 as 1; (2) at idle, the output
-  off, 1351 and 1352 read (the relay stays open); (3) 0 V on, the relay heard on and off; (4) a 14 V rms sine, `vac_out` following
-  `vfilt_out`; then the scope.
+- **Next on the card,** nothing on the terminals: a 14 V rms sine, `vac_out` following `vfilt_out`, the current's peaks; the output off and
+  some seconds at idle; then the output measured from outside, with a differential probe or an isolated scope: a scope's earthed ground
+  on ACOUT2 is on a switching node once the bridge runs.
