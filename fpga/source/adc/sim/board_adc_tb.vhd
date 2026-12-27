@@ -42,6 +42,8 @@ architecture vunit_simulation of board_adc_tb is
     signal sync_b_request  : boolean := false;
     signal sync_b_blank    : boolean := false;
     signal b_results       : natural := 0;
+    type natural_vector is array (natural range <>) of natural;
+    signal position_results : natural_vector(0 to 7) := (others => 0);   -- the positions' results, the syncs' not
     signal b_frame_at      : time := 0 ns;      -- the last frame's start on position 0 (the second sync's)
 
     function mux_value(p : natural) return natural is
@@ -84,12 +86,21 @@ begin
         end if;
         if falling_edge(cs_n) then
             cs_fell_at <= now;
-            if to_integer(unsigned(mux)) = 0 then
+            -- (one of position 0's own turn may follow the sync's at once: a frame is 0.4 us; the first is kept, which is
+            -- the sync's, since none starts from its request, 3 us before, until then)
+            if to_integer(unsigned(mux)) = 0 and now - b_frame_at > 600 ns then
                 b_frame_at <= now;
             end if;
         end if;
         if falling_edge(cs_n) and now - mux_switched_at < settle_ns * 1 ns and now > 20 us then
             wrong_settling <= wrong_settling + 1;
+        end if;
+    end process;
+
+    count_position_results : process(clock)
+    begin
+        if rising_edge(clock) and adc_out.is_new then
+            position_results(adc_out.new_position) <= position_results(adc_out.new_position) + 1;
         end if;
     end process;
 
@@ -136,6 +147,7 @@ begin
         variable window : std_logic_vector(0 to 8);
         variable started : time;
         variable count_before, converted, dropped : natural := 0;
+        variable counts_before : natural_vector(0 to 7);
     begin
         test_runner_setup(runner, runner_cfg);
 
@@ -417,6 +429,47 @@ begin
                     bus_read(base + 8 + p, w);
                     check_equal(w, mux_value(p), "position " & integer'image(p) & " still right");
                 end loop;
+
+            elsif run("the_positions_in_turn_beside_the_syncs") then
+                -- link_sync's requests every 6.25 us (the DHB's period), then the output's every 12.5 us too, with the
+                -- card's three positions and with all eight: every position converted, about as often as the others
+                wait until is_calibrated for 50 us;
+                for round in 0 to 3 loop
+                    if round < 2 then bus_write(base + 0, 16#0701#); else bus_write(base + 0, 16#FF01#); end if;
+                    wait for 10 us;
+                    counts_before := position_results;
+                    count_before  := b_results;
+                    for k in 0 to 79 loop
+                        wait until rising_edge(clock);
+                        sync_b_request <= true;
+                        wait until rising_edge(clock);
+                        sync_b_request <= false;
+                        wait for 3 us;
+                        if round mod 2 = 1 and k mod 2 = 1 then
+                            wait until rising_edge(clock);
+                            sync_request <= true;
+                            wait until rising_edge(clock);
+                            sync_request <= false;
+                        end if;
+                        wait for 3230 ns;
+                    end loop;
+                    check(b_results - count_before >= 38, "the second sync's conversions: " & integer'image(b_results - count_before));
+                    for p in 0 to 7 loop
+                        v := position_results(p) - counts_before(p);
+                        if p <= 2 or round >= 2 then
+                            check((round < 2 and v >= 12) or (round >= 2 and v >= 4), "position " & integer'image(p) & " in round " & integer'image(round)
+                                  & ": " & integer'image(v) & " conversions");
+                        else
+                            check_equal(v, 0, "a position not enabled");
+                        end if;
+                        if v > 0 then
+                            bus_read(base + 8 + p, w);
+                            check_equal(w, mux_value(p), "position " & integer'image(p) & " right");
+                        end if;
+                    end loop;
+                end loop;
+                check_equal(wrong_settling, 0, "conversions before the mux settled");
+                check_equal(wrong_hold, 0, "mux switched within 100 ns of the sample");
 
             elsif run("single_position_back_to_back") then
                 bus_write(base + 0, 16#0801#);           -- position 3 only

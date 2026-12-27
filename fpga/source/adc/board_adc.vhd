@@ -26,7 +26,9 @@ library ieee;
 -- set point of a switching period away from its edges. From the request no other frame starts:
 -- the running one ends, the mux moves to the sync position and settles (a frame is ~0.4 us and
 -- the settling 2 us, so a lead of 3 us does), and the frame starts at the lead's end; the
--- positions go on in turn after it. Its result is sync_result with sync_is_new, apart from the
+-- positions go on in turn after it, with the one whose turn it was: requests every few microseconds
+-- (link_sync's, 160 kHz) leave time for one or two conversions between them, and going on from the sync position
+-- had only the position after it converted, the others never. Its result is sync_result with sync_is_new, apart from the
 -- positions' results; a request without the sync enabled, or while the ADC is stopped, does
 -- nothing.
 --
@@ -154,6 +156,8 @@ architecture rtl of board_adc is
     signal settle_count      : natural range 0 to 2**16-1 := 0;
     signal hold_count        : natural range 0 to 255 := 0;
     signal switch_pending    : boolean := false;            -- the mux moves on after hold
+    signal switch_to         : natural range 0 to 7 := 0;   -- to this
+    signal turn              : natural range 0 to 7 := 0;   -- the position to convert next, the syncs apart
     signal sync_sync         : std_logic_vector(2 downto 0) := "000";
     signal sync_enable       : boolean := true;
     signal sync_position     : natural range 0 to 7 := g_sync_position;
@@ -325,6 +329,7 @@ begin
     adc_out.cs_n <= ads7056_out.cs_n;
 
     sequencer : process(adc_clock)
+        variable next_position : natural range 0 to 7;
     begin
         if rising_edge(adc_clock) then
             calibrated_bit <= to_std(is_calibrated);
@@ -428,6 +433,7 @@ begin
                 else
                     -- the selected position was disabled, move on without a sample
                     position     <= next_enabled(mask, position);
+                    turn         <= next_enabled(mask, position);
                     settle_count <= 0;
                 end if;
             end if;
@@ -441,10 +447,14 @@ begin
                 start_is_sync    <= false;
                 start_is_b       <= false;
                 hold_count       <= 0;
-                switch_pending   <= next_enabled(mask, position) /= position;
+                -- after a sync conversion the position whose turn it was
+                next_position := turn when start_is_sync else next_enabled(mask, position);
+                turn             <= next_position;
+                switch_to        <= next_position;
+                switch_pending   <= next_position /= position;
             elsif switch_pending then
                 if hold_count + 1 >= hold then
-                    position       <= next_enabled(mask, position);
+                    position       <= switch_to;
                     settle_count   <= 0;
                     switch_pending <= false;
                 else

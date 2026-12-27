@@ -204,8 +204,10 @@ architecture rtl of psu_core is
 begin
 
     dhb_in <= (phase => dhb_phase_command, trip => dhb_trip or sequencer_out.output.discharge,   -- kept off in a discharge
-               primary_voltage => adc_scope.pri_positions(1),     -- vdc_in
-               secondary_voltage => adc_scope.sec_positions(0),   -- vdc_out, the same scaling
+               -- vdc_in and vdc_out, the same scaling, as the scaler has them: with link_sync on its conversions, which
+               -- take the free running ones' time while the DHB switches
+               primary_voltage => std_logic_vector(adc_measurements.values(9)(15 downto 0)),
+               secondary_voltage => std_logic_vector(adc_measurements.values(0)(15 downto 0)),
                hold => sequencer_out.dhb.hold or output_active, stop => panel_stop_dhb,
                start => sequencer_out.dhb.start,
                align => output_out.timer_period_end);   -- the 40 kHz sample timer's (the boost's period is the same count)
