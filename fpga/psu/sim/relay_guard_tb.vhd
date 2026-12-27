@@ -31,7 +31,7 @@ architecture vunit_simulation of relay_guard_tb is
     signal filter_on, terminal_on : boolean := true;              -- its readings come
     signal filter, terminal   : signed(31 downto 0) := (others => '0');
     signal filter_ready, terminal_ready : std_logic := '0';
-    signal quiet              : boolean;
+    signal quiet, filter_quiet : boolean;
     signal ever_quiet, clear_ever : boolean := false;
 
 begin
@@ -76,7 +76,7 @@ begin
         read(0, v);
         check_equal(to_integer(unsigned(v)), 84, "the limit");
         read(1, v);
-        check_equal(to_integer(unsigned(v(2 downto 0))), 1, "quiet, neither over");
+        check_equal(to_integer(unsigned(v(3 downto 0))), 9, "quiet, neither over");
 
         filter_volts <= 3.5;  terminal_volts <= -3.5;
         wait for 30 * ms;
@@ -86,11 +86,13 @@ begin
             filter_volts <= levels(k);  terminal_volts <= 0.0;
             never_quiet(40 * ms, "the filter at " & real'image(levels(k)));
             read(1, v);
-            check_equal(to_integer(unsigned(v(2 downto 0))), 2, "the filter over");
+            check_equal(to_integer(unsigned(v(3 downto 0))), 2, "the filter over");
+            check(not filter_quiet, "the filter not quiet");
             read(2, v);
             check(abs(real(to_integer(signed(v(15 downto 0)))) / (-16.327) - levels(k)) < 0.5, "its reading");
             filter_volts <= 0.0;  terminal_volts <= levels(k);
             never_quiet(40 * ms, "the terminal at " & real'image(levels(k)));
+            check(filter_quiet, "the filter alone quiet");
             read(2, v);
             check(abs(real(to_integer(signed(v(31 downto 16)))) / 16.7636 - levels(k)) < 0.5, "its reading");
             terminal_volts <= 0.0;
@@ -108,14 +110,14 @@ begin
         wait for 3 * clock_period;
         check(not quiet, "the bridge running: not quiet at once");
         wait for 40 * ms;
-        check(not quiet, "nor later");
+        check(not quiet and not filter_quiet, "nor later");
         bridge_running <= false;
         quiet_after(19 * ms, 22 * ms, "the bridge off");
 
         for side in 0 to 1 loop
             if side = 0 then filter_on <= false; else terminal_on <= false; end if;
             wait for 7 * ms;
-            check(not quiet, "no readings: not quiet");
+            check(not quiet and filter_quiet = (side = 1), "no readings: not quiet");
             never_quiet(40 * ms, "no readings");
             filter_on <= true;  terminal_on <= true;
             quiet_after(19 * ms, 23 * ms, "readings again");
@@ -156,6 +158,6 @@ begin
 
     dut : entity work.relay_guard
     generic map(g_base_address => base, g_clocks_a_ms => 1000)
-    port map(clock, bus_in, bus_out, bridge_running, filter, filter_ready, terminal, terminal_ready, quiet);
+    port map(clock, bus_in, bus_out, bridge_running, filter, filter_ready, terminal, terminal_ready, quiet, filter_quiet);
 
 end vunit_simulation;

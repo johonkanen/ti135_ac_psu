@@ -64,7 +64,11 @@ architecture vunit_simulation of supply_sequencer_tb is
     signal t_terminal, t_running : time := 0 ns;        -- the output relay closed, the output let run
     signal secondary : real := 130.0;          -- the link, down 1 V a sim_ms with the bridge discharging it
     signal output_discharges, at_zero, output_relay, relay_wrong, beside_discharge : boolean := false;
-    signal voltage_over_relay : boolean := false;       -- a charged filter, or a source on the terminals
+    signal source_on_terminals : boolean := false;      -- a voltage there from outside
+    signal filter_charged     : boolean := false;       -- a trip's
+    signal scope_connected    : boolean := false;       -- its ground on ACOUT2: 50 Hz over the open terminal, but with the low sides held on
+    signal voltage_over_relay : boolean;
+    signal filter_quiet, held_wrongly, was_held, forget_held : boolean := false;
     signal relay_quiet        : boolean := false;       -- as relay_guard: 20 ms after the bridge
     signal closed_on_voltage  : boolean := false;       -- never
     signal t_gates, t_clear, t_boost, t_reference, t_dhb, t_arm : time := 0 ns;
@@ -82,7 +86,7 @@ begin
     sequencer_in <= (trip => trip, gates_all_on => gates_all_on,
                      boost => (running => boost_running, at_reference => boost_at_reference),
                      dhb => (running => dhb_running),
-                     output => (running => output_running, active => output_active, relay_quiet => relay_quiet,
+                     output => (running => output_running, active => output_active, relay_quiet => relay_quiet, filter_quiet => filter_quiet,
                                 discharge_at_zero => at_zero),
                      secondary_voltage => to_fixed(secondary), stop => stop_in);
     gates_on    <= sequencer_out.gates_on;     clear_trip  <= sequencer_out.clear_trip;
@@ -111,13 +115,26 @@ begin
     end process;
 
     quiet : process(clock)
-        variable count : natural := 0;
+        variable count, filter_count : natural := 0;
     begin
         if rising_edge(clock) then
+            filter_count := 0 when output_running or filter_charged else minimum(filter_count + 1, 2000);
+            filter_quiet <= filter_count = 2000;
+            if forget_held then
+                was_held <= false;
+            end if;
+            if sequencer_out.output.hold_low then
+                was_held <= true;
+                if output_running or filter_charged or output_discharges or not dhb_running then
+                    held_wrongly <= true;
+                end if;
+            end if;
             count := 0 when output_running or voltage_over_relay else minimum(count + 1, 2000);
             relay_quiet <= count = 2000;
         end if;
     end process;
+
+    voltage_over_relay <= source_on_terminals or filter_charged or (scope_connected and not sequencer_out.output.hold_low);
 
     -- the link's voltage, and what must never be in a discharge
     link : process(clock)
@@ -329,7 +346,7 @@ begin
         procedure output_on is
         begin
             bus_write(base, 8);
-            wait_state(8, 100 * sim_ms);
+            wait_state(8, 130 * sim_ms);
             check(output_running and dhb_running and boost_running, "running: the output on the DHB, the boost");
             check(output_relay or relay_unused, "the output relay closed");
             check(not run_without_relay, "never running with the relay open");
@@ -536,7 +553,7 @@ begin
                     direct_arm <= true;
                     wait until rising_edge(clock);
                     direct_arm <= false;
-                    wait until rising_edge(clock) and output_running for 100 * sim_ms;
+                    wait until rising_edge(clock) and output_running for 130 * sim_ms;
                     check(output_running and output_relay, "running, the relay closed");
                     check(t_running - t_terminal >= 50 * sim_ms, "50 ms before");
                     read_state(state_now, why_now);
@@ -551,7 +568,7 @@ begin
                 direct_arm <= true;
                 wait until rising_edge(clock);
                 direct_arm <= false;
-                wait for 30 * sim_ms;
+                wait for 60 * sim_ms;
                 check(output_relay and not output_running, "closing");
                 bus_write(base, 2);
                 wait_state(0, 20 * sim_ms);
@@ -677,7 +694,7 @@ begin
 
             elsif run("the_output_relay_never_closed_on_a_voltage") then
                 start_to_idle;
-                voltage_over_relay <= true;
+                source_on_terminals <= true;
                 -- the sequencer's output on, then the software's own arm: given up after 500 ms, what is up stays up
                 for k in 1 to 2 loop
                     if k = 1 then
@@ -700,15 +717,18 @@ begin
                 bus_write(base, 8);
                 check_why(0, "a new try");
                 wait for 200 * sim_ms;
-                voltage_over_relay <= false;
+                source_on_terminals <= false;
                 wait for 15 * sim_ms;
                 check(not output_relay, "not at once");
-                wait_state(8, 100 * sim_ms);
+                wait_state(8, 130 * sim_ms);
                 check(output_relay and output_running and not run_without_relay, "running");
                 -- a trip that leaves the filter charged: the discharge without the relay
                 real_trip <= true;
-                voltage_over_relay <= true;
+                filter_charged <= true;
                 wait_state(0, 20 * sim_ms);
+                forget_held <= true;
+                wait for 100 ns;
+                forget_held <= false;
                 real_trip <= false;
                 bus_write(base, 32);
                 wait_state(13, 400 * sim_ms);
@@ -718,6 +738,39 @@ begin
                 wait_state(0, 300 * sim_ms);
                 nothing_left("done");
                 check(secondary < 10.0, "discharged");
+                -- up again with the filter charged: given up without the low sides held on, which would short it
+                start_to_idle;
+                bus_write(base, 8);
+                wait for 510 * sim_ms;
+                check(not output_active and not output_relay, "given up");
+                check_why(12, "a voltage over the relay");
+                check(not was_held and not held_wrongly, "the low sides never on with the filter charged");
+
+            elsif run("the_low_sides_held_on_with_a_scopes_ground_on_the_output") then
+                scope_connected <= true;
+                start_to_idle;
+                check(not was_held, "idle: not held");
+                output_on;
+                check(was_held and not sequencer_out.output.hold_low, "held on for the relay, let go for the bridge");
+                check(t_running - t_terminal >= 50 * sim_ms and t_running - t_terminal < 53 * sim_ms, "the relay's time");
+                check(t_terminal - t_arm >= 24 * sim_ms, "looked at with the low sides on first: " & time'image(t_terminal - t_arm));
+                bus_write(base, 16);
+                wait_state(6, 10 * sim_ms);
+                -- a trip while held: off the next clock
+                wait for 25 * sim_ms;
+                bus_write(base, 8);
+                wait until rising_edge(clock) and sequencer_out.output.hold_low for 40 * sim_ms;
+                check(sequencer_out.output.hold_low, "held on");
+                bus_read(base, v);
+                check_equal((v / 16) mod 2, 1, "the register: held on");
+                wait for 5 * sim_ms;
+                real_trip <= true;
+                wait until rising_edge(clock);
+                wait for 1 ns;
+                check(not sequencer_out.output.hold_low, "a trip: let go at once");
+                wait_state(0, 20 * sim_ms);
+                real_trip <= false;
+                check(not output_relay and not held_wrongly and not closed_on_voltage and not run_without_relay, "never otherwise");
 
             elsif run("an_output_that_ends_by_itself") then
                 start_to_idle;

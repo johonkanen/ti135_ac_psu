@@ -65,7 +65,7 @@ architecture vunit_simulation of secondary_discharge_tb is
     signal i_l       : real := 0.0;
     signal gates_all_on : boolean := false;
     signal reading      : std_logic := '0';      -- the board ADC's, of both sides of the relay, 100 clocks apart
-    signal relay_quiet  : boolean;
+    signal relay_quiet, filter_quiet : boolean;
     signal bus_out_guard : fpga_interconnect_record;
     signal filter_counts, terminal_counts : signed(31 downto 0) := (others => '0');
 
@@ -115,12 +115,12 @@ begin
     generic map(g_base_address => 1350, g_clocks_a_ms => 12500)
     port map(clock => clock, bus_in => bus_in, bus_out => bus_out_guard, bridge_running => test_out.running,
              filter => filter_counts, filter_ready => reading, terminal => terminal_counts, terminal_ready => reading,
-             quiet => relay_quiet);
+             quiet => relay_quiet, filter_quiet => filter_quiet);
 
     -- as psu_core connects them
     sequencer_in <= (trip => false, gates_all_on => gates_all_on, boost => (others => false), dhb => (running => false),
                      output => (running => test_out.running, active => test_out.active,
-                                relay_quiet => relay_quiet, discharge_at_zero => test_out.discharge_at_zero),
+                                relay_quiet => relay_quiet, filter_quiet => filter_quiet, discharge_at_zero => test_out.discharge_at_zero),
                      secondary_voltage => to_fixed(link), stop => false);
     test_in <= (allowed => sequencer_out.output.discharge, trip => false, dc_voltage => to_fixed(link),
                 control_u => fixed_zero, control_ready => false, waveform_ref => fixed_zero, waveform_finished => false,
@@ -182,7 +182,7 @@ begin
             link <= vdc - dt * i_link / c_link;
 
             -- what is seen
-            if sequencer_out.dhb.start or sequencer_out.dhb.hold or sequencer_out.boost.start then
+            if sequencer_out.output.hold_low or sequencer_out.dhb.start or sequencer_out.dhb.hold or sequencer_out.boost.start then
                 wrong_start <= true;
             end if;
             if (test_out.leg1.high and test_out.leg1.low) = '1' or (test_out.leg2.high and test_out.leg2.low) = '1' then

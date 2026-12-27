@@ -18,6 +18,7 @@ package supply_sequencer_pkg is
         running : boolean;
         active  : boolean;        -- armed or running, its ramp down too
         relay_quiet : boolean;   -- no voltage on either side of the output relay, the bridge off (relay_guard)
+        filter_quiet : boolean;  -- none in the output filter, the bridge off (relay_guard)
         discharge_at_zero : boolean;   -- a discharge running, the output filter brought to 0 V
     end record;
 
@@ -32,6 +33,7 @@ package supply_sequencer_pkg is
     type sequencer_output_command is record
         arm  : boolean;           -- pulses
         stop : boolean;           -- the output alone stopped
+        hold_low : boolean;       -- a level: both of the bridge's low side switches held on (output_low_hold)
         discharge : boolean;      -- a level: the output bridge the secondary link's discharge (with arm it starts), the
                                   -- DHB and the boost kept off
     end record;

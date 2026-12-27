@@ -49,7 +49,10 @@ architecture vunit_simulation of output_relay_tb is
     signal emptied             : boolean := false;
     signal filter, terminal    : signed(31 downto 0) := (others => '0');
     signal reading             : std_logic := '0';
-    signal relay_quiet, closed_on_voltage : boolean := false;
+    signal relay_quiet, filter_quiet, closed_on_voltage : boolean := false;
+    signal leg1, leg2          : dhb_leg_gates;     -- at the pins
+    signal held, held_wrongly, both_on, gates_differ : boolean := false;
+    signal holds               : natural := 0;
     signal bus_out_guard       : fpga_interconnect_record;
 
 begin
@@ -129,6 +132,10 @@ begin
 
         check_equal(runs, 4, "four runs");
         check(not closed_on_voltage, "the relay never closed on a voltage");
+        check_equal(holds, 4, "the low sides held on before each run, not with the filter charged");
+        check(not held_wrongly, "never with a voltage in the filter or the bridge on");
+        check(not both_on, "never both switches of a leg on");
+        check(not gates_differ, "the bridge's gates at the pins, a clock late");
         check(edges > 100, "the bridge switched: " & integer'image(edges) & " edges");
         check(not gates_without_relay, "no gate high before the relay's time");
         check(not open_too_late, "the relay open when the output is off");
@@ -149,12 +156,18 @@ begin
     u_guard : entity work.relay_guard
     generic map(g_base_address => 1350, g_clocks_a_ms => ms_clocks)
     port map(clock => clock, bus_in => bus_in, bus_out => bus_out_guard, bridge_running => test_out.running,
-             filter => filter, filter_ready => reading, terminal => terminal, terminal_ready => reading, quiet => relay_quiet);
+             filter => filter, filter_ready => reading, terminal => terminal, terminal_ready => reading, quiet => relay_quiet,
+             filter_quiet => filter_quiet);
+
+    u_low_hold : entity work.output_low_hold
+    port map(clock => clock, leg1_in => test_out.leg1, leg2_in => test_out.leg2, hold => sequencer_out.output.hold_low,
+             trip => trip, leg1_out => leg1, leg2_out => leg2, held => held);
 
     -- the output filter, the terminal behind the relay, and the board ADC's readings of both, 100 clocks apart
     readings : process(clock)
         variable count : natural := 0;
-        variable relay_before, tripped : boolean := false;
+        variable relay_before, tripped, held_before : boolean := false;
+        variable leg1_before, leg2_before : dhb_leg_gates := dhb_leg_gates_off;
     begin
         if rising_edge(clock) then
             if test_out.running then
@@ -166,7 +179,24 @@ begin
             count   := (count + 1) mod 100;
             reading <= '1' when count = 0 else '0';
             filter   <= to_signed(8153 - integer(16.3 * filter_volts), 32);
-            terminal <= to_signed(8138 + integer(16.8 * filter_volts), 32) when sequencer_out.output_relay else to_signed(8138, 32);
+            -- (behind the open relay -10 V from a scope's ground on ACOUT2, but with the low sides held on)
+            terminal <= to_signed(8138 + integer(16.8 * filter_volts), 32) when sequencer_out.output_relay else
+                        to_signed(8138, 32) when held else to_signed(8138 - 168, 32);
+            if held and not held_before then
+                holds <= holds + 1;
+            end if;
+            held_before := held;
+            if held and (filter_volts /= 0.0 or test_out.running) then
+                held_wrongly <= true;
+            end if;
+            if (leg1.high and leg1.low) = '1' or (leg2.high and leg2.low) = '1' then
+                both_on <= true;
+            end if;
+            if test_out.running and not trip and (leg1 /= leg1_before or leg2 /= leg2_before) then
+                gates_differ <= true;
+            end if;
+            leg1_before := test_out.leg1;
+            leg2_before := test_out.leg2;
             if sequencer_out.output_relay and not relay_before and (filter_volts /= 0.0 or test_out.running) then
                 closed_on_voltage <= true;
             end if;
@@ -177,7 +207,7 @@ begin
     -- as psu_core connects them
     sequencer_in <= (trip => trip, gates_all_on => true, boost => (others => true), dhb => (running => dhb_running),
                      output => (running => test_out.running, active => test_out.active,
-                                relay_quiet => relay_quiet, discharge_at_zero => test_out.discharge_at_zero),
+                                relay_quiet => relay_quiet, filter_quiet => filter_quiet, discharge_at_zero => test_out.discharge_at_zero),
                      secondary_voltage => to_fixed(130.0), stop => false);
     test_in <= (allowed => (dhb_running and sequencer_out.output_allowed) or sequencer_out.output.discharge, trip => trip,
                 dc_voltage => to_fixed(130.0), control_u => fixed_zero, control_ready => control_ready,

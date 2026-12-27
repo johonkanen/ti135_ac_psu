@@ -17,7 +17,7 @@ library ieee;
 --
 -- register map, offsets from g_base_address
 --   0  R  the limit, ADC counts (84: 5 V); fixed, so that nothing written can take the protection away
---   1  R  bit0 quiet, bit1 the filter's last average over the limit, bit2 the terminal's
+--   1  R  bit0 quiet, bit1 the filter's last average over the limit, bit2 the terminal's, bit3 the filter alone quiet
 --   2  R  the last averages less their zeros, counts, signed: bits 15:0 the filter's (-16.3 a volt), bits 31:16 the
 --         terminal's (16.8 a volt)
 entity relay_guard is
@@ -39,7 +39,8 @@ entity relay_guard is
         filter_ready   : in std_logic;
         terminal       : in signed(31 downto 0);
         terminal_ready : in std_logic;
-        quiet          : out boolean
+        quiet          : out boolean;
+        filter_quiet   : out boolean     -- the same of the filter alone: its terminals may be shorted
     );
 end entity relay_guard;
 
@@ -64,6 +65,8 @@ architecture rtl of relay_guard is
     signal clocks      : natural range 0 to g_clocks_a_ms - 1 := 0;
     signal quiet_count : natural range 0 to g_quiet_ms := 0;
     signal quiet_r     : boolean := false;
+    signal filter_count   : natural range 0 to g_quiet_ms := 0;
+    signal filter_quiet_r : boolean := false;
 
     function bit_of(b : boolean) return std_logic is
     begin
@@ -98,7 +101,8 @@ architecture rtl of relay_guard is
 
 begin
 
-    quiet <= quiet_r;
+    quiet        <= quiet_r;
+    filter_quiet <= filter_quiet_r;
 
     process(clock)
         variable ms : boolean;
@@ -107,7 +111,7 @@ begin
             init_bus(bus_out);
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 0, std_logic_vector(to_unsigned(g_limit, 32)));
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 1,
-                (31 downto 3 => '0') & bit_of(terminal_average.over) & bit_of(filter_average.over) & bit_of(quiet_r));
+                (31 downto 4 => '0') & bit_of(filter_quiet_r) & bit_of(terminal_average.over) & bit_of(filter_average.over) & bit_of(quiet_r));
             connect_read_only_data_to_address(bus_in, bus_out, g_base_address + 2,
                 std_logic_vector(terminal_average.mean) & std_logic_vector(filter_average.mean));
 
@@ -125,6 +129,14 @@ begin
                 quiet_r     <= false;
             elsif ms and quiet_count < g_quiet_ms then
                 quiet_count <= quiet_count + 1;
+            end if;
+
+            filter_quiet_r <= filter_count = g_quiet_ms;
+            if bridge_running or filter_average.over or filter_average.age > g_fresh_ms then
+                filter_count   <= 0;
+                filter_quiet_r <= false;
+            elsif ms and filter_count < g_quiet_ms then
+                filter_count <= filter_count + 1;
             end if;
         end if;
     end process;

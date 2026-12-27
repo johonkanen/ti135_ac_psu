@@ -213,17 +213,24 @@ bridge running, where the open terminal has read half the link's voltage. Nothin
 - **Simulated:** `relay_guard_tb` (DC of either sign on either side, 50 Hz from outside, noise, no readings), `supply_sequencer_tb`,
   and `output_relay_tb` and `secondary_discharge_tb` with the real sequencer, guard and bridge driver: no gate high before the
   relay's time, the relay open within a few clocks of the output's end, never closed on 60 or 100 V left in the filter.
+**The low sides held on for it** (written 2026-12-27, simulated): with the output armed and the filter under 5 V for 20 ms, both of the
+bridge's low side switches are held on (`output_low_hold.vhd`, which keeps the dead time and the trip whatever the sequencer
+does; the sequencer's register 0 bit 4), 25 ms later both sides are looked at, the relay closes on them, and 1 us after they are
+let go the bridge may start. ACOUT2 is then on the link's negative side instead of floating, so a scope's earthed ground on it no
+longer moves it against the open terminal. Never with more in the filter: they short it through the inductor (5 V: 0.7 A; 100 V: 13 A).
+They do not empty the link. A discharge does not use them: with the scope connected it runs with the relay open.
+
 - **The open terminal at idle** (2026-12-27, 72a2ef0, the scope's probe on ACOUT1 and its ground on ACOUT2, nothing else): a 50 Hz
   waveform, -10.9 to -0.5 V on the scope, -0.8 to 10.6 V as the card reads it (the signs differ: not explained); -3.2 to 1.9 V with
-  the secondary link empty. Over the guard's 5 V, so the relay would not close. Where it comes from is not known, the scope's own
-  ground perhaps: to be read again without the scope. With the bridge running the terminal was 66 V, half the link.
+  the secondary link empty. Over the guard's 5 V, so the relay would not close. It is the scope's connection
+  to power and USB: both unplugged, the probe left on, the terminal read -2.2 to -1.1 V and the guard was quiet in 400 of 400. With the bridge running the terminal was 66 V, half the link.
 - **A start from an empty link failed** (72a2ef0, link sync kept on since 8be9a0d; why 3): link_sync's and the output's sample timer's
   conversions leave the secondary ADC one free running conversion in 12.5 us, which went to the same position every time; which one
   hung on the DHB's edges, that move by 2.8 us as the precharge's pulses widen. Past some width the secondary's own reading stood
   still, the precharge compared that and never ended (the link at 124 V of 130). From 115 V, within the margin, it reached idle. The
   filter's reading stood still at idle too, which the relay's guard takes as a voltage. Fixed: the ADC goes on with the position whose
   turn it was (`board_adc.vhd`), and the precharge takes the links' readings as the scaler has them. `dhb_start_with_link_sync_tb`
-  has the failure with the source before.
+  has the failure with the source before. On the card (f4d06f7): from 91 V to idle, the precharge 141 ms to 115.6 V, the readings alive.
 - **First on the card,** nothing on the terminals: (1) the supply off, 1350 read back as 84 and 1351 as 1; (2) at idle, the output
   off, 1351 and 1352 read (the relay stays open); (3) 0 V on, the relay heard on and off; (4) a 14 V rms sine, `vac_out` following
   `vfilt_out`; then the scope.

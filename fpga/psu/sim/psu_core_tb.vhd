@@ -121,6 +121,14 @@ begin
         check_equal(gate_power_pwm, std_logic_vector'("000000"), "gate supplies");
         check_equal(outputs_enable, '0', "the translators not yet enabled");
 
+        -- the sequencer's hold of the output bridge's low sides, forced: those two gates at the pins and no other
+        << signal dut.u_output_low_hold.hold : boolean >> <= force true;
+        wait for 1 us;
+        check_equal(gates, std_logic_vector'(x"0A0"), "both low sides of the output bridge on");
+        << signal dut.u_output_low_hold.hold : boolean >> <= force false;
+        wait for 1 us;
+        check_equal(gates, std_logic_vector'(x"000"), "and off");
+
         test_runner_cleanup(runner);
     end process;
 

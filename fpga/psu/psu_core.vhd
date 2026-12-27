@@ -107,6 +107,8 @@ architecture rtl of psu_core is
     signal dhb_running          : boolean;
     signal bus_from_output      : fpga_interconnect_record := init_fpga_interconnect;
     signal output_leg1, output_leg2 : dhb_leg_gates;
+    signal output_leg1_held, output_leg2_held : dhb_leg_gates;   -- to the pins: the low sides held on in them
+    signal filter_quiet : boolean;
     signal output_probe         : scope_sample;
     signal bus_from_output_control : fpga_interconnect_record := init_fpga_interconnect;
     signal bus_from_waveform    : fpga_interconnect_record := init_fpga_interconnect;
@@ -242,7 +244,7 @@ begin
                      boost => (running => boost_running, at_reference => boost_at_reference),
                      dhb => (running => dhb_running),
                      output => (running => output_running, active => output_active,
-                                relay_quiet => relay_quiet, discharge_at_zero => output_out.discharge_at_zero),
+                                relay_quiet => relay_quiet, filter_quiet => filter_quiet, discharge_at_zero => output_out.discharge_at_zero),
                      secondary_voltage => dhb_secondary_filtered, stop => touch_stop);
     scope_probes <= (status => status_in, adc => adc_scope, observer_probes => observer_probes,
                      control_probes => control_probes, dhb_probe => dhb_probe, output_probe => output_probe,
@@ -485,7 +487,12 @@ u_touch : entity work.touch_reader
     generic map(g_base_address => relay_guard_registers.base)
     port map(clock => clock, bus_in => bus_to_slaves, bus_out => bus_from_relay_guard, bridge_running => output_running,
              filter => adc_measurements.values(2), filter_ready => adc_measurements.ready(2),
-             terminal => adc_measurements.values(1), terminal_ready => adc_measurements.ready(1), quiet => relay_quiet);
+             terminal => adc_measurements.values(1), terminal_ready => adc_measurements.ready(1), quiet => relay_quiet, filter_quiet => filter_quiet);
+
+    -- the output bridge's gates to the pins, its low sides held on while the output relay closes
+    u_output_low_hold : entity work.output_low_hold
+    port map(clock => clock, leg1_in => output_leg1, leg2_in => output_leg2, hold => sequencer_out.output.hold_low,
+             trip => dhb_trip, leg1_out => output_leg1_held, leg2_out => output_leg2_held, held => open);
 
     u_sequencer : entity work.supply_sequencer
     generic map(g_base_address => sequencer_registers.base)
@@ -574,10 +581,10 @@ u_output_control : entity work.output_control_processor
         ,control_in => output_control_in
         ,control_out => output_control_out
     );
-    pins_out.output_leg1.high <= output_leg1.high;
-    pins_out.output_leg1.low  <= output_leg1.low;
-    pins_out.output_leg2.high <= output_leg2.high;
-    pins_out.output_leg2.low  <= output_leg2.low;
+    pins_out.output_leg1.high <= output_leg1_held.high;
+    pins_out.output_leg1.low  <= output_leg1_held.low;
+    pins_out.output_leg2.high <= output_leg2_held.high;
+    pins_out.output_leg2.low  <= output_leg2_held.low;
 
     pins_out.dhb_primary.high       <= dhb_primary_gates.high;
     pins_out.dhb_primary.low        <= dhb_primary_gates.low;
